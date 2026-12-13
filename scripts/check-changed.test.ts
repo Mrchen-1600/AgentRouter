@@ -50,6 +50,8 @@ describe("check:changed", () => {
 
   it.each([
     ["a server change", ["apps/server/src/orchestration-v2/ProviderTurnStartService.ts"], false],
+    ["a fixture manifest change", ["scripts/public-fixtures.json"], false],
+    ["a fixture restorer change", ["scripts/restore-public-fixtures.py"], false],
     ["a main push", ["README.md"], true],
   ] as const)("runs server tests only in their dedicated job for %s", (_, files, full) => {
     const { affected, outputs } = decide(files, readWorkspace(), full);

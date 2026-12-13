@@ -31,6 +31,7 @@ const EXTRA_OWNERS = [
   [/^native\/browser-secret\//, ["@agentrouter/desktop"]],
   [/^native\/kde-snap-shot\//, ["@agentrouter/desktop"]],
   [/^native\/libghostty-vt\//, ["@agentrouter/web"]],
+  [/^scripts\/(?:public-fixtures\.json|restore-public-fixtures\.py)$/, [SERVER_PACKAGE]],
   // apps/server/src/cloud/ConnectReachability.test.ts checks the guide's headings.
   [/^docs\/user\/t3-connect-troubleshooting\.md$/, [SERVER_PACKAGE]],
 ];

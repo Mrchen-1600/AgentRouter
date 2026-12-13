@@ -54,6 +54,30 @@ jobs:
         id: detect
         uses: ./.github/actions/ci-changes
 
+  public_fixtures:
+    name: Prepare public test fixtures
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.outputs.test != 'false' || needs.changes.outputs.test_server != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /scripts/restore-public-fixtures.py
+            /scripts/public-fixtures.json
+          sparse-checkout-cone-mode: false
+
+      - name: Restore and verify the published fixtures
+        run: python3 scripts/restore-public-fixtures.py --output-dir "$RUNNER_TEMP/public-test-fixtures"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: public-test-fixtures
+          path: ${{ runner.temp }}/public-test-fixtures/
+          if-no-files-found: error
+          retention-days: 7
+
   # Lint and the desktop build each get a runner so they run side by side.
   # Typecheck shares the build's install. Lint always runs: it formats every
   # file, docs included. The `Check` job at the end of this file passes only
@@ -242,8 +266,8 @@ jobs:
       contents: read
       id-token: write
     name: Test
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.test != 'false' }}
+    needs: [changes, public_fixtures]
+    if: ${{ !cancelled() && needs.changes.outputs.test != 'false' && needs.public_fixtures.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -255,6 +279,13 @@ jobs:
             !/.repos/
             !/apps/mobile/modules/agentrouter-terminal/Vendor/**/*.a
           sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: public-test-fixtures
+
+      - name: Verify public test fixtures
+        run: python3 scripts/restore-public-fixtures.py --verify-only
 
       # The desktop tests compile the browser secret helper. The install runs in
       # the background while Vite+ installs; the step before the tests waits for it.
@@ -374,13 +405,13 @@ jobs:
   # isolation that flag buys is preserved exactly. One file at a time keeps
   # about 1.5 cores busy, so 4 vCPU runners lose nothing against 8. The shards
   # split files by recorded duration (apps/server/src/testUtils/weightedShardSequencer.ts).
-  # The shards are the longest jobs, so they gate themselves instead of waiting
-  # ~15s for `changes`: a shard the change cannot affect stops after checkout.
   test_server:
     permissions:
       contents: read
       id-token: write
     name: Test Server ${{ matrix.shard }}
+    needs: [changes, public_fixtures]
+    if: ${{ !cancelled() && needs.changes.outputs.test_server != 'false' && needs.public_fixtures.result == 'success' }}
     runs-on: ubuntu-24.04
     # Shards take 2-5 minutes. When the shared task cache throttles reads, each
     # failed fetch stalls vp for 15-90s, which pushed shards past 10 minutes.
@@ -390,23 +421,23 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
-      # Depth 2 brings the base commit the change is diffed against.
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          fetch-depth: 2
           sparse-checkout: |
             /*
             !/.repos/
             !/apps/mobile/modules/agentrouter-terminal/Vendor/**/*.a
           sparse-checkout-cone-mode: false
 
-      - name: Detect affected jobs
-        id: changes
-        uses: ./.github/actions/ci-changes
+      - uses: actions/download-artifact@v8
+        with:
+          name: public-test-fixtures
+
+      - name: Verify public test fixtures
+        run: python3 scripts/restore-public-fixtures.py --verify-only
 
       - name: Setup Vite+
-        if: steps.changes.outputs.test_server != 'false'
         uses: ./.github/actions/setup-ci-deps
         with:
           task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
@@ -417,23 +448,20 @@ jobs:
       # Cache the pinned browser and skip apt unless shared libraries are missing.
       - name: Resolve Playwright version
         id: playwright_version
-        if: steps.changes.outputs.test_server != 'false'
         run: echo "version=$(node -p "require('./apps/server/node_modules/playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Chromium
         id: chromium_cache
-        if: steps.changes.outputs.test_server != 'false'
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
 
       - name: Install Chromium for server browser integration tests
-        if: steps.changes.outputs.test_server != 'false' && steps.chromium_cache.outputs.cache-hit != 'true'
+        if: steps.chromium_cache.outputs.cache-hit != 'true'
         run: node apps/server/node_modules/playwright-core/cli.js install --only-shell chromium
 
       - name: Install missing Chromium system dependencies
-        if: steps.changes.outputs.test_server != 'false'
         run: |
           browser=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
           test -n "$browser"
@@ -442,7 +470,6 @@ jobs:
           fi
 
       - name: Test
-        if: steps.changes.outputs.test_server != 'false'
         env:
           AGENTROUTER_TRANSFER_BUDGET_REPORT_PATH: ${{ runner.temp }}/agentrouter-transfer-budget.md
           AGENTROUTER_TRANSFER_BUDGET_RESULT_PATH: ${{ runner.temp }}/thread-transfer-result.json
@@ -452,7 +479,7 @@ jobs:
           --verify-hits 1 --report "${{ runner.temp }}/test-cache-${{ matrix.shard }}.json" apps/server
 
       - name: Upload test cache measurements
-        if: always() && steps.changes.outputs.test_server != 'false'
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: test-cache-${{ matrix.shard }}
@@ -594,6 +621,7 @@ jobs:
     needs:
       [
         changes,
+        public_fixtures,
         lint,
         build,
         test,
@@ -612,10 +640,10 @@ jobs:
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           # A job may skip only when `changes` said every gate it represents was
-          # not needed. Gates are keyed by job name, except merged Build and the
-          # macOS lint.
+          # not needed.
           echo "$RESULTS" | jq -e '.changes.outputs as $gates
-            | {build: ["build", "typecheck"], mobile_native_static_analysis: ["mobile_native"]} as $renamed
+            | {build: ["build", "typecheck"], mobile_native_static_analysis: ["mobile_native"],
+                public_fixtures: ["test", "test_server"]} as $renamed
             | all(to_entries[];
                 .value.result == "success"
                 or (.value.result == "skipped"

@@ -21,16 +21,18 @@ def blob_id(data):
     return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
 
 
-def restore(name, upstream):
+def restore(name, output_dir, upstream, verify_only):
     spec = MANIFEST["files"][name]
     expected = spec.get("resultBlob", spec["upstreamBlob"])
-    target = ROOT / name
-    if not target.resolve().is_relative_to(ROOT) or target.is_symlink():
+    target = output_dir / name
+    if not target.resolve().is_relative_to(output_dir) or target.is_symlink():
         raise ValueError(f"Unexpected fixture path: {name}")
     if target.exists():
         if blob_id(target.read_bytes()) == expected:
             return
         raise ValueError(f"Existing file differs from the expected fixture: {name}")
+    if verify_only:
+        raise ValueError(f"Missing public fixture: {name}")
     if upstream:
         data = subprocess.check_output(["git", "-C", upstream, "show", f"{MANIFEST['commit']}:{name}"])
     else:
@@ -58,8 +60,15 @@ def restore(name, upstream):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--upstream", help="Read the pinned public Git objects from an existing checkout.")
+    parser.add_argument("--output-dir", type=Path, default=ROOT, help="Write or verify the manifest paths under this directory.")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--upstream", help="Read the pinned public Git objects from an existing checkout.")
+    source.add_argument("--verify-only", action="store_true", help="Verify existing files without downloading missing ones.")
     args = parser.parse_args()
+    output_dir = args.output_dir.resolve()
     with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(lambda name: restore(name, args.upstream), MANIFEST["files"]))
+        list(pool.map(
+            lambda name: restore(name, output_dir, args.upstream, args.verify_only),
+            MANIFEST["files"],
+        ))
     print(f"Verified {len(MANIFEST['files'])} public test fixtures.")
