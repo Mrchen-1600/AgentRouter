@@ -39,13 +39,36 @@ describe("check:changed", () => {
 
   it("runs the server tests for the one guide they read and leaves other docs inert", () => {
     const packages = readWorkspace();
-    assert.isTrue(
-      decide(["docs/user/t3-connect-troubleshooting.md"], packages, false).outputs.test_server,
-    );
+    const guide = decide(["docs/user/t3-connect-troubleshooting.md"], packages, false);
+    assert.isTrue(guide.outputs.test_server);
+    assert.include(guide.affected, "agentrouter");
     assert.deepStrictEqual(docReaderTests(["docs/user/t3-connect-troubleshooting.md"]), [
       "apps/server/src/cloud/ConnectReachability.test.ts",
     ]);
     assert.deepStrictEqual(decide(["docs/user/install.md"], packages, false).affected, []);
+  });
+
+  it.each([
+    ["a server change", ["apps/server/src/orchestration-v2/ProviderTurnStartService.ts"], false],
+    ["a main push", ["README.md"], true],
+  ] as const)("runs server tests only in their dedicated job for %s", (_, files, full) => {
+    const { affected, outputs } = decide(files, readWorkspace(), full);
+    assert.isTrue(outputs.test_server);
+    assert.isTrue(outputs.build);
+    assert.includeMembers(affected, ["@agentrouter/evals", "@agentrouter/scripts"]);
+    assert.notInclude(outputs.test_packages.split(" "), "agentrouter");
+  });
+
+  it("builds and tests the web without running server tests for a web-only change", () => {
+    const { affected, outputs } = decide(
+      ["apps/web/src/components/ChatView.tsx"],
+      readWorkspace(),
+      false,
+    );
+    assert.isTrue(outputs.build);
+    assert.isTrue(outputs.test_web);
+    assert.isFalse(outputs.test_server);
+    assert.notInclude(affected, "agentrouter");
   });
 
   it.effect(
