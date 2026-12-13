@@ -1,46 +1,49 @@
-# AgentRouter Harness
+# AgentRouter
 
-AgentRouter is a local runtime for business agents and an early AGI research prototype. Our goal is an AI employee that can take responsibility for a job. Today, an operator gives one agent a workspace and an assignment. The agent works from those records, delivers a file, and flags decisions that need human judgment.
+**English** · [简体中文](README.zh-CN.md)
 
-## GitTree and Files
+AgentRouter is a local workspace for running and reviewing agent tasks, built on [T3 Code](https://github.com/pingdotgg/t3code). Open a local folder as a project, choose a model provider, and give an agent a task. You can follow its work, inspect the files it produces, and decide whether to accept the result.
 
-**GitTree** shows how a task unfolded. Select an event with a recorded workspace file to open that file in **Files**. If an event refers to several files, choose the one you want. **Show in timeline** takes you back to the original conversation entry.
+## What you can do
 
-**Files** opens the workspace explorer and file previews. After inspecting the result, choose **GitTree** to return to the selected event.
+- **Agent Trace (GitTree).** Follow a task through messages, tool calls, and file changes. Select a node to see its details, then select an associated file to open it in **Files**. [Activity log guide](docs/user/activity-log.md)
+- **Versioned deliverables.** Submit a workspace file or a finished assistant reply for review. Accept or return the submitted version, then submit a revision under the same delivery to keep its review history. Ordinary threads, scheduled tasks, and webhooks share this review flow. [Delivery guide](docs/user/thread-sidebar.md#submit-and-review-a-deliverable)
+- **Multi-agent collaboration.** A main agent can delegate work to a child agent with an available provider and model. On web and desktop, choose **Develop and review** in a new thread to fill in an editable prompt for development, independent review, and fixes. Check the model requirements in the [template](agentrouter-development-review-prompt.md) before sending it.
+- **Shared knowledge.** The main agent and its child agents share a task blackboard, including when they work in separate Git worktrees on the same host. Agents can write findings to the blackboard for handoffs. Project and global knowledge are available for reuse across tasks.
 
-## Try a business task
+## Try it with sample data
 
-[Review a product listing](examples/product-claims-review/README.md) using a fictional draft, product specifications, care instructions, and packing records. AgentRouter displays the agent's proposed copy, supporting quotations, and any question the records leave open. The exercise includes a separate offline checker and a [report from a completed run](examples/product-claims-review/sample-review.json).
+In the [product listing review example](examples/product-claims-review/README.md), an agent compares draft product claims with fictional source records and writes a report with proposed edits, supporting quotes, and questions for the reviewer. The example includes an offline checker and a [completed sample report](examples/product-claims-review/sample-review.json).
 
 ## Run locally
 
 ### Install `vp`
 
-Install [Vite+](https://viteplus.dev/guide/). From the repository root, run:
+Install [Vite+](https://viteplus.dev/guide/), then clone and run the project:
 
 ```sh
+git clone https://github.com/Mrchen-1600/AgentRouter.git
+cd AgentRouter
 vp i
 vp run dev
 ```
 
-Open the local pairing URL printed by the launcher. For the Electron app, use `vp run dev:desktop`. The launchers keep development state in `.agentrouter-runtime` within this checkout. Configure your preferred model provider before starting a task. A hosted provider can receive workspace text that the agent reads.
+Open the pairing URL printed in the terminal. Before starting your first task, configure and sign in to a [model provider](docs/user/install.md#providers), such as Codex, Claude Code, or OpenCode.
 
-See the [development guide](docs/operations/development.md) and the [task history guide](docs/user/activity-log.md).
+For Electron, run `vp run dev:desktop` instead. For native iOS or Android development, see the [mobile guide](apps/mobile/README.md). The development launchers keep runtime state in `.agentrouter-runtime` inside this checkout. A hosted model provider can receive workspace content the agent reads.
 
-## AgentRouter series
-
-This checkout develops **AgentRouter Harness**, the local business runtime in the [AgentRouter series](https://github.com/raylee-ai/agentrouter). The website builder is a separate direction within the series.
+See the [user documentation](docs/README.md) and [development guide](docs/operations/development.md) for more.
 
 ## Public test fixtures
 
-The public source snapshot omits provider replay payloads, compressed evaluation templates, and a desktop smoke-test database. Running the app and the fictional product review example requires none of these files. To run the corresponding test suites, use Python 3.9 or later:
+Provider replay data, some evaluation templates, and a desktop test database are omitted from the public snapshot. The app and the product listing example run without them. To restore them for the relevant tests, use Python 3.9 or later:
 
 ```sh
 python3 scripts/restore-public-fixtures.py
 ```
 
-The script downloads fixtures from a pinned public T3 Code commit and verifies their Git blob hashes before and after applying the AgentRouter name changes. It also supports an offline checkout through `--upstream /path/to/checkout`.
+The script restores verified fixtures from a pinned public T3 Code commit. To use an offline checkout, pass `--upstream /path/to/checkout`.
 
-## Upstream
+## License
 
-AgentRouter builds on [T3 Code](https://github.com/pingdotgg/t3code). The source commands above run AgentRouter Harness. The upstream project distributes its own packages and hosted services. See the [license](LICENSE).
+AgentRouter builds on [T3 Code](https://github.com/pingdotgg/t3code) and is distributed under the [MIT License](LICENSE).
