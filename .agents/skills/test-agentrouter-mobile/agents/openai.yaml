@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test AgentRouter Mobile"
+  short_description: "Test iOS and Android in AgentRouter’s Device panel"
+  default_prompt: "Use $test-agentrouter-mobile to verify the affected native mobile flow through AgentRouter’s Device panel and AgentDevice."

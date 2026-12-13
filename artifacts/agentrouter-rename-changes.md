@@ -1,0 +1,1762 @@
+# AgentRouter 改名逐文件清单
+
+相对当前分支 HEAD，涉及 1,754 个 Git 跟踪文件，其中 350 个文件更名。另有 2 个本机或未跟踪文件。行号以当前工作区为准，纯路径变更没有对应行号。
+
+工作区原有的 `ChatView.tsx`、`chat.ts` 与锁文件修改也反映在相对 HEAD 的行号中。
+
+- `.agents/skills/contribution-triage/SKILL.md`：修改；行号 3, 41
+- `.agents/skills/test-agentrouter-app/SKILL.md`：更名并修改；行号 2–3, 6, 8, 11, 17, 33, 46
+- `.agents/skills/test-agentrouter-app/agents/openai.yaml`：更名并修改；行号 2–4
+- `.agents/skills/test-agentrouter-app/references/sqlite-fixtures.md`：更名并修改；行号 3, 18, 26, 34, 36
+- `.agents/skills/test-agentrouter-mobile/SKILL.md`：更名并修改；行号 2–3, 6, 11, 15, 22, 25, 28, 51, 64, 69
+- `.agents/skills/test-agentrouter-mobile/agents/openai.yaml`：更名并修改；行号 2–4
+- `.agents/skills/test-agentrouter-mobile/scripts/pair-client.sh`：更名并修改；行号 22, 43, 47
+- `.cursor/rules/cursor-cloud.mdc`：修改；行号 2, 8, 31–32
+- `.devcontainer/devcontainer.json`：修改；行号 1, 5, 24, 26, 45, 49, 64
+- `.devcontainer/on-create.sh`：修改；行号 30
+- `.env.example`：修改；行号 1, 7–9, 12, 14–16, 20, 24, 27–29
+- `.github/ISSUE_TEMPLATE/bug_report.yml`：修改；行号 12
+- `.github/ISSUE_TEMPLATE/config.yml`：修改；行号 4
+- `.github/SECURITY.md`：修改；行号 3
+- `.github/actions/setup-ci-deps/action.yml`：修改；行号 148
+- `.github/scripts/mirror-play-apk.cjs`：修改；行号 159, 191, 196–201
+- `.github/scripts/relay-state-output.test.cjs`：修改；行号 58–60
+- `.github/triage/PLAYBOOK.md`：修改；行号 1, 3, 33, 46, 118
+- `.github/workflows/ci.yml`：修改；行号 75, 131, 260, 311, 342, 408, 454–455, 486–487, 516, 582
+- `.github/workflows/deploy-relay.yml`：修改；行号 29, 75
+- `.github/workflows/desktop-macos-preview-publish.yml`：修改；行号 229
+- `.github/workflows/desktop-macos-preview.yml`：修改；行号 95
+- `.github/workflows/mobile-android-apk.yml`：修改；行号 18, 24
+- `.github/workflows/mobile-eas-preview-fork.yml`：修改；行号 124, 126
+- `.github/workflows/mobile-eas-preview.yml`：修改；行号 94, 96
+- `.github/workflows/mobile-eas-production.yml`：修改；行号 78, 171, 173, 175, 199, 202, 230–231, 283–284, 309, 311–312
+- `.github/workflows/publish-aur.yml`：修改；行号 40
+- `.github/workflows/relay-preview-cleanup.yml`：修改；行号 27, 104, 128
+- `.github/workflows/relay-preview.yml`：修改；行号 23, 77
+- `.github/workflows/release-desktop.yml`：修改；行号 132–135, 200, 209–210, 240, 282, 361, 392, 400, 560–561, 569, 610, 613–614, 624, 715, 734, 805, 871
+- `.github/workflows/release.yml`：修改；行号 53, 207, 298, 445, 455–457, 477, 481, 525–528, 565, 587, 596, 623, 842, 871, 1042, 1049, 1095, 1097, 1112–1113, 1142–1145, 1149, 1176, 1197, 1214–1220, 1245–1247, 1274–1276, 1316, 1349, 1457
+- `.github/workflows/windows-tests.yml`：修改；行号 75
+- `.gitignore`：修改；行号 52–54
+- `.macroscope/ignore.md`：修改；行号 275, 281, 285
+- `.pnpmfile.cjs`：修改；行号 31
+- `.trae/environments/run.json`：本机启动动作名称；行号 7
+- `AGENTS.md`：修改；行号 1, 3, 18, 20, 24, 47, 74–75, 92, 94, 96, 100, 110, 122, 158–159
+- `CONTRIBUTING.md`：修改；行号 22, 108, 129
+- `README.md`：修改；行号 1, 3, 13, 26, 30, 32, 42, 46
+- `agentrouter-development-review-prompt.md`：原有未跟踪文件更名并修改；行号 1, 8
+- `agentrouter.json`：更名并修改；行号 2
+- `apps/desktop/gnome-extension/bundle.json`：修改；行号 2
+- `apps/desktop/gnome-extension/captureFeedback.js`：修改；行号 57, 86, 111
+- `apps/desktop/gnome-extension/captureFeedback.test.js`：修改；行号 110, 122, 137, 139, 148, 157, 159, 167
+- `apps/desktop/gnome-extension/captureService.js`：修改；行号 2–3, 45
+- `apps/desktop/gnome-extension/captureService.test.js`：修改；行号 26, 36, 92
+- `apps/desktop/gnome-extension/extension.js`：修改；行号 76
+- `apps/desktop/gnome-extension/feedbackGeometry.js`：修改；行号 1
+- `apps/desktop/gnome-extension/feedbackGeometry.test.js`：修改；行号 7–13, 18–24
+- `apps/desktop/gnome-extension/metadata.json`：修改；行号 2–4, 7
+- `apps/desktop/resources/dmg/dmg-background-latest.svg`：修改；行号 20
+- `apps/desktop/resources/dmg/dmg-background-nightly.svg`：修改；行号 27
+- `apps/desktop/resources/installer.nsh`：修改；行号 4, 7, 14–15, 18, 20–21, 25–27
+- `apps/desktop/resources/linux/ai.agentrouter.harness.metainfo.xml`：更名并修改；行号 3, 8–9, 13, 20–21, 23, 28–30
+- `apps/desktop/scripts/browser-secret-native.test.mjs`：修改；行号 8, 10, 17–20, 60–65
+- `apps/desktop/scripts/build-browser-secret.mjs`：修改；行号 7, 9, 21–22
+- `apps/desktop/scripts/dev-electron.mjs`：修改；行号 52–53, 73–74
+- `apps/desktop/scripts/electron-launcher.mjs`：修改；行号 16, 29, 112–119, 271–273
+- `apps/desktop/scripts/electron-launcher.test.mjs`：修改；行号 22–24, 33, 79–83, 86, 90, 101, 155
+- `apps/desktop/scripts/ensure-electron-runtime.mjs`：修改；行号 9, 11
+- `apps/desktop/scripts/verify-preload-bundle.mjs`：修改；行号 93
+- `apps/desktop/src/app/ClerkTokenStore.test.ts`：修改；行号 12
+- `apps/desktop/src/app/DesktopApp.ts`：修改；行号 75, 147, 204
+- `apps/desktop/src/app/DesktopAppActivation.ts`：修改；行号 165–168
+- `apps/desktop/src/app/DesktopAppActivationBroker.ts`：修改；行号 47, 92, 105–109, 118
+- `apps/desktop/src/app/DesktopAppIdentity.test.ts`：修改；行号 24, 26, 43, 151, 157, 163, 169, 203, 205
+- `apps/desktop/src/app/DesktopAppIdentity.ts`：修改；行号 19, 59
+- `apps/desktop/src/app/DesktopAssets.ts`：修改；行号 71
+- `apps/desktop/src/app/DesktopClerk.test.ts`：修改；行号 125, 131, 137, 143, 154, 221, 224–225, 288, 327
+- `apps/desktop/src/app/DesktopClerk.ts`：修改；行号 27, 83, 85
+- `apps/desktop/src/app/DesktopCliCommand.test.ts`：修改；行号 28, 104, 116, 118, 132, 137, 148–150, 152, 159, 166, 173, 175, 177, 180, 182–188, 191, 195, 197, 200–201, 206–210, 216, 219, 222–224, 226, 235, 238, 241–243, 247–249, 252–253, 257, 261–265, 267–271, 276, 284, 288, 293, 296, 299–300, 303, 311, 316, 320, 327, 337, 339, 341, 343, 347, 350, 355, 360–388, 407, 448, 452–455
+- `apps/desktop/src/app/DesktopCliCommand.ts`：修改；行号 97, 109, 120, 175, 204, 243, 256, 289–290, 297–298, 304, 312–314, 325, 328, 331, 339, 372, 389, 402, 405–406, 410, 416–418, 420, 432–434, 439, 444–445, 447, 452–455, 460, 468
+- `apps/desktop/src/app/DesktopCliShim.test.ts`：修改；行号 30, 42, 76, 85–89, 100, 103, 114, 127–129
+- `apps/desktop/src/app/DesktopCliShim.ts`：修改；行号 13, 22, 53–54, 57, 74, 76, 120, 146, 155, 160–163
+- `apps/desktop/src/app/DesktopConfig.ts`：修改；行号 40, 42–51, 54–55, 58, 60–62
+- `apps/desktop/src/app/DesktopConnectionCatalogStore.test.ts`：修改；行号 71
+- `apps/desktop/src/app/DesktopEarlyElectronStartup.test.ts`：修改；行号 16, 30, 136
+- `apps/desktop/src/app/DesktopEarlyElectronStartup.ts`：修改；行号 35, 58
+- `apps/desktop/src/app/DesktopEnvironment.test.ts`：修改；行号 63, 65, 67–69, 81–82
+- `apps/desktop/src/app/DesktopEnvironment.ts`：修改；行号 233
+- `apps/desktop/src/app/DesktopLegacyLocalStorage.ts`：修改；行号 24–25
+- `apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts`：修改；行号 37, 172, 184, 200, 206, 214, 232–233, 244, 247, 259–260, 273, 281, 288, 329, 336, 356, 561, 571, 573, 591, 627–629
+- `apps/desktop/src/app/DesktopLinuxUrlHandler.ts`：修改；行号 136
+- `apps/desktop/src/app/DesktopObservability.test.ts`：修改；行号 66
+- `apps/desktop/src/app/DesktopPreReadyPlatform.test.ts`：修改；行号 79, 134, 140, 162, 164–165, 168, 188, 194, 196
+- `apps/desktop/src/app/DesktopPreReadyPlatform.ts`：修改；行号 58
+- `apps/desktop/src/app/DesktopStartupRecovery.ts`：修改；行号 21, 92, 97–98, 102–103, 107, 121, 132, 137, 236, 271
+- `apps/desktop/src/app/DesktopStatePaths.ts`：修改；行号 20–21
+- `apps/desktop/src/app/DesktopUserData.test.ts`：修改；行号 10, 15, 18, 26, 30, 33–36
+- `apps/desktop/src/app/DesktopUserData.ts`：修改；行号 43–44
+- `apps/desktop/src/backend/DesktopBackendConfiguration.test.ts`：修改；行号 84–87, 89–91, 240–243, 386, 438, 481, 483, 522, 537, 554, 564, 611, 695–696, 717, 744, 747, 769–770, 898–899, 939, 963
+- `apps/desktop/src/backend/DesktopBackendConfiguration.ts`：修改；行号 74–82, 89–90, 92, 94–95, 97–99, 167, 402, 537–538, 647, 663
+- `apps/desktop/src/backend/DesktopBackendManager.ts`：修改；行号 76
+- `apps/desktop/src/backend/DesktopBackendPool.ts`：修改；行号 127, 138, 179–180
+- `apps/desktop/src/backend/DesktopServerExposure.test.ts`：修改；行号 88, 102, 515–516
+- `apps/desktop/src/compileCache.ts`：修改；行号 12
+- `apps/desktop/src/electron/ElectronProtocol.ts`：修改；行号 17, 22
+- `apps/desktop/src/electron/WindowsForeground.ts`：修改；行号 218
+- `apps/desktop/src/ipc/methods/localEnvironment.ts`：修改；行号 34
+- `apps/desktop/src/ipc/methods/window.test.ts`：修改；行号 214
+- `apps/desktop/src/main.ts`：修改；行号 23, 112
+- `apps/desktop/src/permissions/MacPermissionHelper.ts`：修改；行号 62–63, 95
+- `apps/desktop/src/preload.ts`：修改；行号 45
+- `apps/desktop/src/preview/BrowserImport/ChromiumKeys.test.ts`：修改；行号 60
+- `apps/desktop/src/preview/BrowserImport/LinuxBrowserSecret.test.ts`：修改；行号 17–19, 27, 35, 37
+- `apps/desktop/src/preview/BrowserImport/LinuxBrowserSecret.ts`：修改；行号 19, 29
+- `apps/desktop/src/preview/BrowserSession.ts`：修改；行号 31
+- `apps/desktop/src/preview/CdpRelay.test.ts`：修改；行号 21
+- `apps/desktop/src/preview/DesktopBrowserHost.test.ts`：修改；行号 95
+- `apps/desktop/src/preview/Passkeys.test.ts`：修改；行号 67
+- `apps/desktop/src/preview/Passkeys.ts`：修改；行号 21, 126
+- `apps/desktop/src/settings/DesktopAppSettings.test.ts`：修改；行号 59
+- `apps/desktop/src/settings/DesktopClientSettings.test.ts`：修改；行号 93
+- `apps/desktop/src/settings/DesktopSavedEnvironments.test.ts`：修改；行号 120
+- `apps/desktop/src/shell/DesktopShellEnvironment.test.ts`：修改；行号 41, 43, 230
+- `apps/desktop/src/shell/DesktopShellEnvironment.ts`：修改；行号 110–111, 206–207, 487–488
+- `apps/desktop/src/snapShot/CaptureShortcutConfig.test.ts`：修改；行号 9, 20
+- `apps/desktop/src/snapShot/DesktopSnapShot.test.ts`：修改；行号 496, 498, 1789, 1802, 2162, 2179
+- `apps/desktop/src/snapShot/DesktopSnapShot.ts`：修改；行号 110, 112, 114, 953, 1071, 1225, 1249
+- `apps/desktop/src/snapShot/GnomeCaptureSetup.ts`：修改；行号 57–59, 186, 198, 203, 215
+- `apps/desktop/src/snapShot/HyprlandSnapShot.test.ts`：修改；行号 122, 128–129
+- `apps/desktop/src/snapShot/HyprlandSnapShot.ts`：修改；行号 15, 99
+- `apps/desktop/src/snapShot/KdeSnapShot.ts`：修改；行号 17–19, 36, 118–119, 164
+- `apps/desktop/src/snapShot/LinuxSnapShot.test.ts`：修改；行号 39
+- `apps/desktop/src/snapShot/LinuxSnapShot.ts`：修改；行号 307
+- `apps/desktop/src/snapShot/NiriCaptureShortcut.ts`：修改；行号 57
+- `apps/desktop/src/snapShot/NiriSnapShot.test.ts`：修改；行号 110, 114, 142, 198
+- `apps/desktop/src/snapShot/NiriSnapShot.ts`：修改；行号 176
+- `apps/desktop/src/snapShot/PortalCaptureShortcut.test.ts`：修改；行号 117
+- `apps/desktop/src/snapShot/PortalCaptureShortcut.ts`：修改；行号 132–134, 161, 301, 324
+- `apps/desktop/src/snapShot/SnapShotTransition.ts`：修改；行号 117
+- `apps/desktop/src/snapShot/captureConfigEdit.test.ts`：修改；行号 10, 107
+- `apps/desktop/src/snapShot/linuxCaptureSession.ts`：修改；行号 20–21
+- `apps/desktop/src/ssh/DesktopSshEnvironment.ts`：修改；行号 71, 103
+- `apps/desktop/src/ssh/DesktopSshPasswordPrompts.ts`：修改；行号 66
+- `apps/desktop/src/updates/DesktopUpdatePolicy.ts`：修改；行号 79
+- `apps/desktop/src/updates/DesktopUpdates.test.ts`：修改；行号 46–47, 969, 1001, 1034
+- `apps/desktop/src/updates/DesktopUpdates.ts`：修改；行号 353, 569, 1239
+- `apps/desktop/src/updates/updatesTestHarness.ts`：修改；行号 190–192, 285–287
+- `apps/desktop/src/window/DesktopApplicationMenu.ts`：修改；行号 77
+- `apps/desktop/src/window/DesktopWindow.test.ts`：修改；行号 208
+- `apps/desktop/src/wsl/DesktopWslBackend.test.ts`：修改；行号 152
+- `apps/desktop/src/wsl/DesktopWslBackend.ts`：修改；行号 131
+- `apps/desktop/src/wsl/DesktopWslEnvironment.test.ts`：修改；行号 114, 116–117, 119, 143–145, 253, 291, 293, 365–366, 369, 371, 389, 391, 402
+- `apps/desktop/src/wsl/DesktopWslEnvironment.ts`：修改；行号 254–255, 268, 272, 276, 328, 357, 408, 424, 464, 600
+- `apps/desktop/src/wsl/DesktopWslServerTree.test.ts`：修改；行号 38–39, 140
+- `apps/desktop/src/wsl/DesktopWslServerTree.ts`：修改；行号 17
+- `apps/desktop/vite.config.ts`：修改；行号 12, 14–15, 36
+- `apps/marketing/src/layouts/Layout.astro`：修改；行号 17, 24
+- `apps/marketing/src/pages/404.astro`：修改；行号 5–6
+- `apps/marketing/src/pages/download.astro`：修改；行号 5–7
+- `apps/marketing/src/pages/index.astro`：修改；行号 5, 8
+- `apps/marketing/src/pages/legal.astro`：修改；行号 5
+- `apps/marketing/src/pages/llms.txt.ts`：修改；行号 5
+- `apps/marketing/src/pages/privacy-policy.astro`：修改；行号 5, 7
+- `apps/marketing/src/pages/schema/agentrouter.json.ts`：更名并修改；行号 3, 6
+- `apps/marketing/src/pages/security-policy.astro`：修改；行号 5
+- `apps/marketing/src/pages/terms-of-service.astro`：修改；行号 5, 7
+- `apps/mobile/.swiftlint.yml`：修改；行号 3–7, 12
+- `apps/mobile/README.md`：修改；行号 1, 4, 13–15, 37, 87–88, 101–102, 133–134
+- `apps/mobile/app.config.test.ts`：修改；行号 29–32
+- `apps/mobile/app.config.ts`：修改；行号 14, 19, 24–25, 37, 83–85, 90–92, 97–99, 118–120, 144, 194, 230, 233, 242, 250, 253–255, 273–274, 279, 294–295, 309–318, 383, 392–393, 404, 464, 468, 489
+- `apps/mobile/assets/widget/AgentRouterMark.svg`：仅更名；行号 —
+- `apps/mobile/eas.json`：修改；行号 62, 70
+- `apps/mobile/fingerprint.config.js`：修改；行号 8–9
+- `apps/mobile/global.css`：修改；行号 43, 47, 51
+- `apps/mobile/modules/agentrouter-agent-notifications/android/build.gradle`：更名并修改；行号 6, 10
+- `apps/mobile/modules/agentrouter-agent-notifications/android/src/main/AndroidManifest.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-agent-notifications/android/src/main/java/expo/modules/agentrouteragentnotifications/AgentActivityPresentation.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-agent-notifications/android/src/main/java/expo/modules/agentrouteragentnotifications/AgentNotifications.kt`：更名并修改；行号 1, 45, 129, 259
+- `apps/mobile/modules/agentrouter-agent-notifications/android/src/main/java/expo/modules/agentrouteragentnotifications/AgentRouterAgentNotificationsModule.kt`：更名并修改；行号 1, 10, 12
+- `apps/mobile/modules/agentrouter-agent-notifications/android/src/main/res/drawable/agent_activity_mark.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-agent-notifications/android/src/main/res/values-night/agent_activity_colors.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-agent-notifications/android/src/main/res/values/agent_activity_colors.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-agent-notifications/android/src/test/java/expo/modules/agentrouteragentnotifications/AgentNotificationsTest.kt`：更名并修改；行号 1, 49, 183, 208, 211, 219, 222, 249, 300, 329, 346, 526–527, 530, 532
+- `apps/mobile/modules/agentrouter-agent-notifications/expo-module.config.json`：更名并修改；行号 3–5
+- `apps/mobile/modules/agentrouter-composer-editor/LICENSE`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-composer-editor/android/build.gradle`：更名并修改；行号 4, 8
+- `apps/mobile/modules/agentrouter-composer-editor/android/src/main/AndroidManifest.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-composer-editor/android/src/main/java/expo/modules/agentroutercomposereditor/AgentRouterChipIcons.kt`：更名并修改；行号 1, 12
+- `apps/mobile/modules/agentrouter-composer-editor/android/src/main/java/expo/modules/agentroutercomposereditor/AgentRouterComposerEditorModule.kt`：更名并修改；行号 1, 11, 14, 25, 43, 48, 68, 70, 73, 76–77, 80, 83, 86, 89, 92, 95, 98, 102, 105, 108, 111, 114, 117, 120, 123, 126, 142, 145, 148
+- `apps/mobile/modules/agentrouter-composer-editor/android/src/main/java/expo/modules/agentroutercomposereditor/AgentRouterComposerEditorView.kt`：更名并修改；行号 1, 41, 464, 467–468, 475, 530, 744, 750, 754
+- `apps/mobile/modules/agentrouter-composer-editor/android/src/main/java/expo/modules/agentroutercomposereditor/AgentRouterContextChip.kt`：更名并修改；行号 1, 16, 34, 41, 50, 72
+- `apps/mobile/modules/agentrouter-composer-editor/android/src/test/java/expo/modules/agentroutercomposereditor/ComposerContentWidthTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-composer-editor/android/src/test/java/expo/modules/agentroutercomposereditor/ComposerPasteTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-composer-editor/android/src/test/java/expo/modules/agentroutercomposereditor/ComposerPlaceholderTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-composer-editor/expo-module.config.json`：更名并修改；行号 4, 7
+- `apps/mobile/modules/agentrouter-composer-editor/ios/AgentRouterComposerEditor.podspec`：更名并修改；行号 2, 4, 6–7
+- `apps/mobile/modules/agentrouter-composer-editor/ios/AgentRouterComposerEditorModule.swift`：更名并修改；行号 4, 9, 44–45, 50, 54–55, 58, 61, 64, 67, 70, 73, 76, 79, 82, 85, 88, 91, 94, 97, 100, 103, 106, 109, 126, 129, 132, 135
+- `apps/mobile/modules/agentrouter-composer-editor/ios/AgentRouterComposerEditorView.swift`：更名并修改；行号 204, 232, 314, 428
+- `apps/mobile/modules/agentrouter-composer-editor/tests/ios/main.swift`：更名并修改；行号 10, 27, 35–36
+- `apps/mobile/modules/agentrouter-composer-editor/tests/run-ios.sh`：更名并修改；行号 13, 26
+- `apps/mobile/modules/agentrouter-highlights/AgentRouterHighlightsNative.podspec`：更名并修改；行号 6, 8, 10, 12, 23, 31
+- `apps/mobile/modules/agentrouter-highlights/Vendor/highlights/highlights.c`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/Vendor/highlights/highlights.h`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/Vendor/simde/LICENSE`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/Vendor/simde/wasm/simd128.h`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/Vendor/wasm2c/LICENSE`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/Vendor/wasm2c/wasm-rt-impl-tableops.inc`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/Vendor/wasm2c/wasm-rt-impl.c`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/Vendor/wasm2c/wasm-rt-impl.h`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/Vendor/wasm2c/wasm-rt-mem-impl-helper.inc`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/Vendor/wasm2c/wasm-rt-mem-impl.c`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/Vendor/wasm2c/wasm-rt.h`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/android/.gitignore`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/android/CMakeLists.txt`：更名并修改；行号 3, 7, 10, 12–17, 20, 23–25, 31, 36, 39
+- `apps/mobile/modules/agentrouter-highlights/android/build.gradle`：更名并修改；行号 3, 5, 9
+- `apps/mobile/modules/agentrouter-highlights/android/src/main/AndroidManifest.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/android/src/main/cpp/cpp-adapter.cpp`：更名并修改；行号 4, 7
+- `apps/mobile/modules/agentrouter-highlights/android/src/main/java/com/margelo/nitro/agentrouterhighlights/AgentRouterHighlightsPackage.kt`：更名并修改；行号 1, 8–9, 16
+- `apps/mobile/modules/agentrouter-highlights/cpp/HybridAgentRouterHighlights.cpp`：更名并修改；行号 1, 6, 8, 15, 23, 32
+- `apps/mobile/modules/agentrouter-highlights/cpp/HybridAgentRouterHighlights.hpp`：更名并修改；行号 3, 5, 7, 9, 15
+- `apps/mobile/modules/agentrouter-highlights/cpp/SourceText.hpp`：更名并修改；行号 8, 15, 22–24, 29, 35
+- `apps/mobile/modules/agentrouter-highlights/cpp/Utf16ToUtf8.cpp`：更名并修改；行号 6, 58
+- `apps/mobile/modules/agentrouter-highlights/cpp/Utf16ToUtf8.hpp`：更名并修改；行号 6, 11
+- `apps/mobile/modules/agentrouter-highlights/cpp/agentrouter_highlights.c`：更名并修改；行号 1, 98
+- `apps/mobile/modules/agentrouter-highlights/cpp/agentrouter_highlights.h`：更名并修改；行号 1–2, 20
+- `apps/mobile/modules/agentrouter-highlights/cpp/generated/id_ranges.inc`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/nitro.json`：更名并修改；行号 3, 5, 8–9, 12, 15
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/.gitattributes`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/android/agentrouterhighlights+autolinking.cmake`：更名并修改；行号 2, 13, 17, 32, 34, 36, 44, 64, 73, 78
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/android/agentrouterhighlights+autolinking.gradle`：更名并修改；行号 2, 13, 16
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/android/agentrouterhighlightsOnLoad.cpp`：更名并修改；行号 2, 8–9, 12, 18, 20, 24, 32, 39, 41–42, 44, 49
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/android/agentrouterhighlightsOnLoad.hpp`：更名并修改；行号 2, 12, 18, 25–26, 34
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/android/kotlin/com/margelo/nitro/agentrouterhighlights/agentrouterhighlightsOnLoad.kt`：更名并修改；行号 2, 8, 12, 14, 17, 24–26, 29
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/ios/AgentRouterHighlightsNative+autolinking.rb`：更名并修改；行号 2, 17, 23, 40
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/ios/AgentRouterHighlightsNative-Swift-Cxx-Bridge.cpp`：更名并修改；行号 2, 8, 13, 17
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/ios/AgentRouterHighlightsNative-Swift-Cxx-Bridge.hpp`：更名并修改；行号 2, 23, 27
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/ios/AgentRouterHighlightsNative-Swift-Cxx-Umbrella.hpp`：更名并修改；行号 2, 17, 29, 31–32, 34–35, 37
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/ios/AgentRouterHighlightsNativeAutolinking.mm`：更名并修改；行号 2, 13, 15, 18, 22, 25, 27–28, 30
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/ios/AgentRouterHighlightsNativeAutolinking.swift`：更名并修改；行号 2, 12–13
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/shared/c++/HybridAgentRouterHighlightsSpec.cpp`：更名并修改；行号 2, 8, 10, 12, 17, 21
+- `apps/mobile/modules/agentrouter-highlights/nitrogen/generated/shared/c++/HybridAgentRouterHighlightsSpec.hpp`：更名并修改；行号 2, 22, 27–28, 32, 34, 39, 42, 45, 61, 64
+- `apps/mobile/modules/agentrouter-highlights/package.json`：更名并修改；行号 5
+- `apps/mobile/modules/agentrouter-highlights/src/AgentRouterHighlights.nitro.ts`：更名并修改；行号 6
+- `apps/mobile/modules/agentrouter-highlights/tests/run.sh`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-highlights/tests/utf16-to-utf8.cpp`：更名并修改；行号 8
+- `apps/mobile/modules/agentrouter-highlights/tests/utf16-to-utf8.test.ts`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-native-controls/android/build.gradle`：更名并修改；行号 12, 16
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/AndroidManifest.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/java/expo/modules/agentrouternativecontrols/AgentRouterFoldPostureModule.kt`：更名并修改；行号 1, 21, 23, 25, 35
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/java/expo/modules/agentrouternativecontrols/AgentRouterKeyboardCommandsModule.kt`：更名并修改；行号 1, 11, 13, 15–16, 24
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/java/expo/modules/agentrouternativecontrols/AgentRouterNativeControlsModule.kt`：更名并修改；行号 1, 19, 24, 77, 98, 111
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/java/expo/modules/agentrouternativecontrols/AgentRouterSecretInputModule.kt`：更名并修改；行号 1, 23, 25, 27–29, 33, 36–37, 40–41, 44, 55
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/java/expo/modules/agentrouternativecontrols/AgentRouterWorkspaceNavigationModule.kt`：更名并修改；行号 1, 67, 69–72, 75, 80–83, 86, 89, 92, 95, 98, 101, 104, 107, 110, 119, 317, 365, 428–431
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/res/drawable/agentrouter_chats.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/res/drawable/agentrouter_menu.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/res/drawable/agentrouter_new_thread.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/res/drawable/agentrouter_pull_requests.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/res/drawable/agentrouter_settings.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-native-controls/android/src/main/res/drawable/agentrouter_usage.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-native-controls/expo-module.config.json`：更名并修改；行号 4, 6–8, 13–17
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterBackgroundGraceSubscriber.swift`：更名并修改；行号 4, 9
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterFrostedCutoutView.swift`：更名并修改；行号 6
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterKeyboardCommandsModule.swift`：更名并修改；行号 4, 6, 8–9, 17, 29, 168, 175, 178
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterLayoutMetricsView.swift`：更名并修改；行号 6, 14, 30, 68
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterMenuDismissTouchGate.swift`：更名并修改；行号 7, 9, 12, 61, 73
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterNativeControls.podspec`：更名并修改；行号 2, 4, 6–7, 18
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterNativeControlsModule.swift`：更名并修改；行号 8–12, 24, 27–36, 39–47, 52, 101, 103, 109, 111–118, 120, 169, 217, 246, 259, 264, 283, 287, 311, 313, 327, 339
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterNativeFilePresentation.swift`：更名并修改；行号 58, 63, 79, 176, 304
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterNativePresentation.swift`：更名并修改；行号 4, 28–29, 42, 71, 96, 104
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterNativeVideoPresentation.swift`：更名并修改；行号 4, 58, 70, 76
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterScrollEdgeBleedView.swift`：更名并修改；行号 9, 27, 95
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterSegmentedControlView.swift`：更名并修改；行号 4
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterSidebarTabBarView.swift`：更名并修改；行号 32, 103
+- `apps/mobile/modules/agentrouter-native-controls/ios/AgentRouterWorkspaceOrientationSubscriber.swift`：更名并修改；行号 4
+- `apps/mobile/modules/agentrouter-native-controls/ios/Resources/Icons/pull-request.png`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-native-controls/ios/Resources/Icons/pull-request@2x.png`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-native-controls/ios/Resources/Icons/pull-request@3x.png`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-review-diff/AgentRouterReviewDiffNative.podspec`：更名并修改；行号 6, 8, 10, 12
+- `apps/mobile/modules/agentrouter-review-diff/android/build.gradle`：更名并修改；行号 4, 8
+- `apps/mobile/modules/agentrouter-review-diff/android/src/main/AndroidManifest.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-review-diff/android/src/main/java/expo/modules/agentrouterreviewdiff/AgentRouterReviewDiffModule.kt`：更名并修改；行号 1, 7, 9, 11–12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 43–44, 47, 50, 53, 66, 69, 72, 76, 80, 87
+- `apps/mobile/modules/agentrouter-review-diff/android/src/main/java/expo/modules/agentrouterreviewdiff/AgentRouterReviewDiffView.kt`：更名并修改；行号 1, 26
+- `apps/mobile/modules/agentrouter-review-diff/android/src/main/java/expo/modules/agentrouterreviewdiff/ReviewDiffCanvasDrawing.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-review-diff/android/src/main/java/expo/modules/agentrouterreviewdiff/ReviewDiffCodeLayout.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-review-diff/android/src/test/java/expo/modules/agentrouterreviewdiff/ReviewDiffCodeLayoutTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-review-diff/expo-module.config.json`：更名并修改；行号 4–5, 8
+- `apps/mobile/modules/agentrouter-review-diff/ios/AgentRouterReviewDiffModule.swift`：更名并修改；行号 3, 5, 7–8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 94, 98, 105, 110, 114
+- `apps/mobile/modules/agentrouter-review-diff/ios/AgentRouterReviewDiffView.swift`：更名并修改；行号 318, 320
+- `apps/mobile/modules/agentrouter-review-diff/ios/ReviewDiffCodeLayout.swift`：更名并修改；行号 24
+- `apps/mobile/modules/agentrouter-review-diff/package.json`：更名并修改；行号 8, 13
+- `apps/mobile/modules/agentrouter-review-diff/tests/android/.gitignore`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-review-diff/tests/android/README.md`：更名并修改；行号 6
+- `apps/mobile/modules/agentrouter-review-diff/tests/android/build.gradle`：更名并修改；行号 48, 50, 72, 74
+- `apps/mobile/modules/agentrouter-review-diff/tests/android/settings.gradle`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-review-diff/tests/android/src/test/kotlin/expo/modules/agentrouterreviewdiff/ReviewDiffGeometryTest.kt`：更名并修改；行号 1, 23, 82, 118, 207, 224–225
+- `apps/mobile/modules/agentrouter-review-diff/tests/android/src/test/kotlin/expo/modules/agentrouterreviewdiff/ReviewDiffTokenDecodeTest.kt`：更名并修改；行号 1, 95, 257, 259, 279
+- `apps/mobile/modules/agentrouter-review-diff/tests/android/src/test/kotlin/expo/modules/agentrouterreviewdiff/ReviewDiffViewportTest.kt`：更名并修改；行号 1, 28, 53, 107, 148
+- `apps/mobile/modules/agentrouter-review-diff/tests/android/stubs/expo/modules/kotlin/AppContext.kt`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-review-diff/tests/android/stubs/expo/modules/kotlin/viewevent/EventDispatcher.kt`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-review-diff/tests/android/stubs/expo/modules/kotlin/views/ExpoView.kt`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-review-diff/tests/ios/anchor.swift`：更名并修改；行号 2, 53
+- `apps/mobile/modules/agentrouter-review-diff/tests/ios/geometry.swift`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-review-diff/tests/ios/main.swift`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-review-diff/tests/ios/row-decode.swift`：更名并修改；行号 46, 95, 103, 167, 175, 183, 214, 241, 255, 261–262
+- `apps/mobile/modules/agentrouter-review-diff/tests/ios/token-decode.swift`：更名并修改；行号 59, 83, 167, 182, 203
+- `apps/mobile/modules/agentrouter-review-diff/tests/run-android.sh`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-review-diff/tests/run-ios.sh`：更名并修改；行号 13
+- `apps/mobile/modules/agentrouter-source-text/AgentRouterSourceText.podspec`：更名并修改；行号 7, 9, 11, 13
+- `apps/mobile/modules/agentrouter-source-text/LICENSE`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-source-text/UPSTREAM.md`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-source-text/index.ts`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceText.h`：更名并修改；行号 4–5, 8
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceText.mm`：更名并修改；行号 1, 3–4, 7–9, 14–17, 28, 32, 36–44, 47, 64, 68, 76, 78, 94, 107–110, 113–114, 120–124, 126, 128, 134, 140, 145, 165–166, 170, 176–177, 183–184, 231, 233, 244, 247, 250, 253, 268, 291, 294, 299–302
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceTextComponentDescriptor.h`：更名并修改；行号 3, 9–10, 12
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceTextManager.mm`：更名并修改；行号 4, 7, 9, 17, 20, 22
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceTextRun.h`：更名并修改；行号 6–7, 11
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceTextRun.mm`：更名并修改；行号 1, 3–5, 9, 13, 19, 25, 34, 36, 50–51
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceTextRunComponentDescriptor.h`：更名并修改；行号 3, 9–10, 12
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceTextRunShadowNode.cpp`：更名并修改；行号 1, 5
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceTextRunShadowNode.h`：更名并修改；行号 3–5, 9, 11–13
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceTextShadowNode.h`：更名并修改；行号 3–4, 12, 14, 19–22, 26
+- `apps/mobile/modules/agentrouter-source-text/ios/AgentRouterSourceTextShadowNode.mm`：更名并修改；行号 1–2, 11, 15, 34, 51, 57, 59, 61, 63, 65, 67, 74, 78, 86, 89, 92, 95, 99, 101, 103, 105, 107, 140, 142, 144, 165, 167
+- `apps/mobile/modules/agentrouter-source-text/package.json`：更名并修改；行号 11, 22, 27–28
+- `apps/mobile/modules/agentrouter-source-text/react-native.config.js`：更名并修改；行号 5
+- `apps/mobile/modules/agentrouter-source-text/src/AgentRouterSourceTextNativeComponent.ts`：更名并修改；行号 23
+- `apps/mobile/modules/agentrouter-source-text/src/AgentRouterSourceTextRunNativeComponent.ts`：更名并修改；行号 37
+- `apps/mobile/modules/agentrouter-source-text/src/SourceText.tsx`：更名并修改；行号 3–4, 39, 53–58, 60
+- `apps/mobile/modules/agentrouter-source-text/src/util.test.ts`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-source-text/src/util.ts`：更名并修改；行号 2
+- `apps/mobile/modules/agentrouter-subscription-widget/android/src/main/res/values-v32/bools.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-subscription-widget/android/src/main/res/values/bools.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/AgentRouterTerminalNative.podspec`：更名并修改；行号 6, 8–10, 12
+- `apps/mobile/modules/agentrouter-terminal/README.md`：更名并修改；行号 12, 36, 49
+- `apps/mobile/modules/agentrouter-terminal/THIRD_PARTY_NOTICES.md`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/Vendor/libghostty/GhosttyKit.xcframework/Info.plist`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/Vendor/libghostty/GhosttyKit.xcframework/ios-arm64-simulator/Headers/ghostty.h`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/Vendor/libghostty/GhosttyKit.xcframework/ios-arm64-simulator/Headers/module.modulemap`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/Vendor/libghostty/GhosttyKit.xcframework/ios-arm64-simulator/libghostty-fat.a`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/Vendor/libghostty/GhosttyKit.xcframework/ios-arm64/Headers/ghostty.h`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/Vendor/libghostty/GhosttyKit.xcframework/ios-arm64/Headers/module.modulemap`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/Vendor/libghostty/GhosttyKit.xcframework/ios-arm64/libghostty-fat.a`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/Vendor/libghostty/VERSION`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/android/.gitignore`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/android/build.gradle`：更名并修改；行号 4, 8
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/AndroidManifest.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/assets/fonts/MesloLGS-NF-Bold.ttf`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/assets/fonts/MesloLGS-NF-Regular.ttf`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/cpp/CMakeLists.txt`：更名并修改；行号 3, 12, 15, 20, 23
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/cpp/agentrouter_terminal_jni.cpp`：更名并修改；行号 201, 229, 234, 249, 263, 276, 286, 308, 321, 338, 349, 376
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/java/expo/modules/agentrouterterminal/AgentRouterTerminalModule.kt`：更名并修改；行号 1, 6, 8, 17–18, 23, 25, 29, 33, 37, 41, 45, 49, 53, 57, 61, 65, 69, 73, 78, 82
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/java/expo/modules/agentrouterterminal/AgentRouterTerminalView.kt`：更名并修改；行号 1, 22, 84
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/java/expo/modules/agentrouterterminal/GhosttyBridge.kt`：更名并修改；行号 1, 6
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/java/expo/modules/agentrouterterminal/TerminalCanvasView.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/java/expo/modules/agentrouterterminal/TerminalEnterListener.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/java/expo/modules/agentrouterterminal/TerminalFrame.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/java/expo/modules/agentrouterterminal/TerminalInputConnection.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/java/expo/modules/agentrouterterminal/TerminalNavigationKeyListener.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/java/expo/modules/agentrouterterminal/TerminalOutputBuffer.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/jniLibs/arm64-v8a/libghostty-vt.so`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/jniLibs/armeabi-v7a/libghostty-vt.so`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/jniLibs/x86/libghostty-vt.so`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/android/src/main/jniLibs/x86_64/libghostty-vt.so`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/android/src/test/java/expo/modules/agentrouterterminal/TerminalEnterListenerTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-terminal/android/src/test/java/expo/modules/agentrouterterminal/TerminalInputConnectionTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-terminal/android/src/test/java/expo/modules/agentrouterterminal/TerminalNavigationKeyListenerTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-terminal/expo-module.config.json`：更名并修改；行号 4–5, 8
+- `apps/mobile/modules/agentrouter-terminal/ios/AgentRouterTerminalModule.swift`：更名并修改；行号 3, 5, 14–15, 19, 23, 27, 31, 35, 39, 43, 47, 51, 55, 59, 63, 67, 71, 76
+- `apps/mobile/modules/agentrouter-terminal/ios/AgentRouterTerminalView.swift`：更名并修改；行号 191, 244, 685, 818
+- `apps/mobile/modules/agentrouter-terminal/ios/TerminalOutputBuffer.swift`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/package.json`：更名并修改；行号 8, 13
+- `apps/mobile/modules/agentrouter-terminal/scripts/build-libghostty-android.sh`：更名并修改；行号 11, 53
+- `apps/mobile/modules/agentrouter-terminal/scripts/build-libghostty-ios16.sh`：更名并修改；行号 37
+- `apps/mobile/modules/agentrouter-terminal/scripts/libghostty-android-patches/0001-link-android-libvt-with-libc.patch`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-terminal/scripts/libghostty-android-patches/0002-align-android-libvt-to-16kb-pages.patch`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-voice-transcription/android/build.gradle`：更名并修改；行号 4, 8
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/main/AndroidManifest.xml`：仅更名；行号 —
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/main/java/expo/modules/agentroutervoicetranscription/AgentRouterVoiceTranscriptionModule.kt`：更名并修改；行号 1, 23, 30
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/main/java/expo/modules/agentroutervoicetranscription/GoogleVoiceTranscriber.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/main/java/expo/modules/agentroutervoicetranscription/LivePcmCapture.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/main/java/expo/modules/agentroutervoicetranscription/LiveVoiceRecorder.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/main/java/expo/modules/agentroutervoicetranscription/PcmOutput.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/main/java/expo/modules/agentroutervoicetranscription/PcmPipe.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/main/java/expo/modules/agentroutervoicetranscription/RecordedPcm.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/main/java/expo/modules/agentroutervoicetranscription/RecordingPcmConverter.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/main/java/expo/modules/agentroutervoicetranscription/VoiceTranscriptionFailure.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/test/java/expo/modules/agentroutervoicetranscription/GoogleVoiceTranscriberTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/test/java/expo/modules/agentroutervoicetranscription/LivePcmCaptureTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/test/java/expo/modules/agentroutervoicetranscription/LiveVoiceRecorderTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/test/java/expo/modules/agentroutervoicetranscription/PcmReplayTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/android/src/test/java/expo/modules/agentroutervoicetranscription/RecordingPcmConverterTest.kt`：更名并修改；行号 1
+- `apps/mobile/modules/agentrouter-voice-transcription/expo-module.config.json`：更名并修改；行号 4–5, 8
+- `apps/mobile/modules/agentrouter-voice-transcription/ios/AgentRouterVoiceTranscription.podspec`：更名并修改；行号 2, 4–6
+- `apps/mobile/modules/agentrouter-voice-transcription/ios/AgentRouterVoiceTranscriptionModule.swift`：更名并修改；行号 5, 7
+- `apps/mobile/modules/agentrouter-web-socket/expo-module.config.json`：更名并修改；行号 3
+- `apps/mobile/modules/agentrouter-web-socket/ios/AgentRouterWebSocket.podspec`：更名并修改；行号 2, 4, 6–7
+- `apps/mobile/modules/agentrouter-web-socket/ios/AgentRouterWebSocketModule.swift`：更名并修改；行号 19, 31, 171, 173
+- `apps/mobile/modules/agentrouter-widget-expiry/android/build.gradle`：更名并修改；行号 4, 8
+- `apps/mobile/modules/agentrouter-widget-expiry/android/src/main/AndroidManifest.xml`：更名并修改；行号 4
+- `apps/mobile/modules/agentrouter-widget-expiry/android/src/main/java/expo/modules/agentrouterwidgetexpiry/AgentRouterWidgetExpiryModule.kt`：更名并修改；行号 1, 6, 8
+- `apps/mobile/modules/agentrouter-widget-expiry/android/src/main/java/expo/modules/agentrouterwidgetexpiry/WidgetExpiryReceiver.kt`：更名并修改；行号 1, 46–48, 62
+- `apps/mobile/modules/agentrouter-widget-expiry/android/src/test/java/expo/modules/agentrouterwidgetexpiry/WidgetExpiryReceiverTest.kt`：更名并修改；行号 1, 53
+- `apps/mobile/modules/agentrouter-widget-expiry/expo-module.config.json`：更名并修改；行号 3
+- `apps/mobile/package.json`：修改；行号 8–11, 16, 49, 55–61, 78 之后移除
+- `apps/mobile/plugins/withAndroidTabletOrientation.test.ts`：修改；行号 21, 48, 55
+- `apps/mobile/plugins/withWidgetLogoAsset.cjs`：修改；行号 12–13
+- `apps/mobile/scripts/generate-highlights.mts`：修改；行号 3, 20, 148
+- `apps/mobile/scripts/generate-highlights.test.ts`：修改；行号 16
+- `apps/mobile/scripts/measure-renders.mts`：修改；行号 88, 90, 355
+- `apps/mobile/src/App.tsx`：修改；行号 128–130, 211
+- `apps/mobile/src/Stack.tsx`：修改；行号 456, 463
+- `apps/mobile/src/components/BrandMark.tsx`：修改；行号 6, 20, 30–32, 34
+- `apps/mobile/src/components/CompactBrandTitle.tsx`：修改；行号 41, 54, 57, 71
+- `apps/mobile/src/components/ComposerEditor.ios.test.tsx`：修改；行号 27, 104–107, 153
+- `apps/mobile/src/components/ComposerEditor.tsx`：修改；行号 10–11, 67, 280
+- `apps/mobile/src/components/ComposerToolbar.tsx`：修改；行号 93–95, 402
+- `apps/mobile/src/components/FilePreview.ios.tsx`：修改；行号 23, 43, 81
+- `apps/mobile/src/components/FilePreview.tsx`：修改；行号 76, 103
+- `apps/mobile/src/components/FilePreviewModal.tsx`：修改；行号 103
+- `apps/mobile/src/components/LoadingScreen.tsx`：修改；行号 27, 31
+- `apps/mobile/src/components/MediaPreviewHeader.tsx`：修改；行号 19
+- `apps/mobile/src/components/MediaVideoPlayer.tsx`：修改；行号 39, 81, 161
+- `apps/mobile/src/components/NewThreadButton.shared.tsx`：修改；行号 35–37
+- `apps/mobile/src/components/ProjectFavicon.tsx`：修改；行号 151
+- `apps/mobile/src/components/RenderErrorBoundary.tsx`：修改；行号 102
+- `apps/mobile/src/components/StatusPill.tsx`：修改；行号 28
+- `apps/mobile/src/components/VideoPreviewModal.ios.tsx`：修改；行号 34, 68
+- `apps/mobile/src/components/VideoPreviewModal.tsx`：修改；行号 154
+- `apps/mobile/src/components/brandAssets.ts`：修改；行号 5
+- `apps/mobile/src/components/ui/AppBar.tsx`：修改；行号 54
+- `apps/mobile/src/components/ui/Button.tsx`：修改；行号 59
+- `apps/mobile/src/components/ui/Chip.tsx`：修改；行号 44
+- `apps/mobile/src/components/ui/ControlPill.tsx`：修改；行号 69
+- `apps/mobile/src/components/ui/EmptyState.tsx`：修改；行号 18, 40
+- `apps/mobile/src/components/ui/FrostedCutout.ios.tsx`：修改；行号 7
+- `apps/mobile/src/components/ui/ListSection.tsx`：修改；行号 26–29
+- `apps/mobile/src/components/ui/ListToggleRow.tsx`：修改；行号 30–32
+- `apps/mobile/src/components/ui/NativePresentation.ios.tsx`：修改；行号 6
+- `apps/mobile/src/components/ui/Notice.tsx`：修改；行号 19, 47
+- `apps/mobile/src/components/ui/OverlayPortal.tsx`：修改；行号 41, 49
+- `apps/mobile/src/components/ui/SecretTextInput.android.tsx`：修改；行号 21
+- `apps/mobile/src/components/ui/SegmentedControl.ios.tsx`：修改；行号 22
+- `apps/mobile/src/components/ui/SegmentedControl.shared.tsx`：修改；行号 80
+- `apps/mobile/src/components/ui/SelectionRow.tsx`：修改；行号 72
+- `apps/mobile/src/components/ui/SheetHeader.tsx`：修改；行号 182
+- `apps/mobile/src/components/ui/SliderRow.tsx`：修改；行号 40
+- `apps/mobile/src/components/ui/SplitButton.tsx`：修改；行号 33
+- `apps/mobile/src/components/ui/Toast.tsx`：修改；行号 63, 96, 161
+- `apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx`：修改；行号 114, 119
+- `apps/mobile/src/features/agent-awareness/androidNotifications.ts`：修改；行号 15, 24
+- `apps/mobile/src/features/agent-awareness/remoteRegistration.test.ts`：修改；行号 207
+- `apps/mobile/src/features/agent-awareness/remoteRegistration.ts`：修改；行号 467
+- `apps/mobile/src/features/archive/ArchivedThreadsScreen.tsx`：修改；行号 153, 210, 274
+- `apps/mobile/src/features/browser/BrowserPreviewRouteScreen.tsx`：修改；行号 78
+- `apps/mobile/src/features/browser/PreviewStreamWebView.tsx`：修改；行号 297
+- `apps/mobile/src/features/browser/browser-preview-button.tsx`：修改；行号 26, 31–33
+- `apps/mobile/src/features/cloud/publicConfig.ts`：修改；行号 9, 102
+- `apps/mobile/src/features/connection/CloudEnvironmentRows.tsx`：修改；行号 101–103, 157, 346
+- `apps/mobile/src/features/connection/ConnectionDiagnosisDetails.tsx`：修改；行号 71
+- `apps/mobile/src/features/connection/ConnectionEnvironmentRow.tsx`：修改；行号 118, 279
+- `apps/mobile/src/features/connection/ConnectionFormField.tsx`：修改；行号 17
+- `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx`：修改；行号 215–217, 340–343, 370
+- `apps/mobile/src/features/connection/EnvironmentConnectionNotice.tsx`：修改；行号 80
+- `apps/mobile/src/features/connection/LinkedEnvironmentsSection.tsx`：修改；行号 62
+- `apps/mobile/src/features/connection/LocalEnvironmentList.tsx`：修改；行号 40
+- `apps/mobile/src/features/connection/PullRequestRoutingSettings.tsx`：修改；行号 64
+- `apps/mobile/src/features/connection/pairing.test.ts`：修改；行号 29
+- `apps/mobile/src/features/connection/pairing.ts`：修改；行号 81
+- `apps/mobile/src/features/development/ComponentCatalogScreen.tsx`：修改；行号 105, 152, 173, 217–219
+- `apps/mobile/src/features/devices/DevicePreviewRouteScreen.tsx`：修改；行号 63, 115, 119, 340–343
+- `apps/mobile/src/features/devices/DeviceStreamWebView.tsx`：修改；行号 122
+- `apps/mobile/src/features/devices/device-preview-button.tsx`：修改；行号 31, 36–38
+- `apps/mobile/src/features/diagnostics/crash-log-model.ts`：修改；行号 54
+- `apps/mobile/src/features/diffs/nativeReviewDiffSurface.test.tsx`：修改；行号 53–55, 436, 441, 447
+- `apps/mobile/src/features/diffs/nativeReviewDiffSurface.ts`：修改；行号 17, 191, 203, 336, 341
+- `apps/mobile/src/features/files/AudioFilePreview.tsx`：修改；行号 24, 29
+- `apps/mobile/src/features/files/DelimitedFilePreview.tsx`：修改；行号 27
+- `apps/mobile/src/features/files/FilePreviewFeedback.tsx`：修改；行号 28
+- `apps/mobile/src/features/files/FileTreeBrowser.tsx`：修改；行号 83, 85–86, 146, 151, 163, 253–255, 275
+- `apps/mobile/src/features/files/SourceFileSurface.tsx`：修改；行号 162–164, 254
+- `apps/mobile/src/features/files/WorkspaceFileWebPreview.tsx`：修改；行号 98
+- `apps/mobile/src/features/files/ZipArchiveView.tsx`：修改；行号 186, 334, 622, 624
+- `apps/mobile/src/features/files/useFileTreeEntries.ts`：修改；行号 3–7, 185
+- `apps/mobile/src/features/home/HomeScreen.tsx`：修改；行号 344, 503
+- `apps/mobile/src/features/home/WorkspaceConnectionTitle.tsx`：修改；行号 65, 146
+- `apps/mobile/src/features/home/thread-swipe-actions.tsx`：修改；行号 167, 293, 307, 315, 346, 683
+- `apps/mobile/src/features/keyboard/CommandPalette.tsx`：修改；行号 44, 162, 195–198, 551, 572, 613, 721
+- `apps/mobile/src/features/keyboard/HardwareKeyboardCommandProvider.tsx`：修改；行号 22, 93, 198, 200
+- `apps/mobile/src/features/keyboard/hardwareKeyboardCommands.ts`：修改；行号 30
+- `apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx`：修改；行号 160, 184, 815, 866, 871
+- `apps/mobile/src/features/layout/WorkspaceEmptyDetail.tsx`：修改；行号 53, 78–80
+- `apps/mobile/src/features/layout/createWorkspaceStackNavigator.ios.tsx`：修改；行号 326
+- `apps/mobile/src/features/layout/inspector-panes.ts`：修改；行号 36
+- `apps/mobile/src/features/layout/workspace-inspector-pane.tsx`：修改；行号 44
+- `apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx`：修改；行号 58
+- `apps/mobile/src/features/layout/workspace/PullRequestToolbar.android.tsx`：修改；行号 40, 57, 60
+- `apps/mobile/src/features/layout/workspace/WorkspaceListHeader.android.tsx`：修改；行号 40
+- `apps/mobile/src/features/layout/workspace/WorkspaceListHeader.types.ts`：修改；行号 5
+- `apps/mobile/src/features/layout/workspace/WorkspaceNativeTabs.ios.tsx`：修改；行号 43
+- `apps/mobile/src/features/layout/workspace/WorkspaceRootScreen.tsx`：修改；行号 59
+- `apps/mobile/src/features/layout/workspace/WorkspaceSidebarTabs.ios.tsx`：修改；行号 20
+- `apps/mobile/src/features/layout/workspace/WorkspaceToolbar.ios.tsx`：修改；行号 115
+- `apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx`：修改；行号 89
+- `apps/mobile/src/features/layout/workspace/useSearchScrollRestoration.ts`：修改；行号 10
+- `apps/mobile/src/features/observability/tracing.ts`：修改；行号 2–5, 43
+- `apps/mobile/src/features/projects/AddProjectScreen.tsx`：修改；行号 157–158, 248, 380, 460, 1478
+- `apps/mobile/src/features/pull-requests/PullRequestActivityFilters.tsx`：修改；行号 36
+- `apps/mobile/src/features/pull-requests/PullRequestCompletionSuggestions.tsx`：修改；行号 32–35, 49–52
+- `apps/mobile/src/features/pull-requests/PullRequestControls.tsx`：修改；行号 70–71
+- `apps/mobile/src/features/pull-requests/PullRequestDescription.tsx`：修改；行号 127
+- `apps/mobile/src/features/pull-requests/PullRequestDiscussionScreen.tsx`：修改；行号 198
+- `apps/mobile/src/features/pull-requests/PullRequestFiles.tsx`：修改；行号 111
+- `apps/mobile/src/features/pull-requests/PullRequestListRow.tsx`：修改；行号 139, 164
+- `apps/mobile/src/features/pull-requests/PullRequestPresentation.tsx`：修改；行号 60–63, 79–84, 89–91
+- `apps/mobile/src/features/pull-requests/PullRequestReactions.tsx`：修改；行号 87–89, 192
+- `apps/mobile/src/features/pull-requests/PullRequestReviewSheet.tsx`：修改；行号 205
+- `apps/mobile/src/features/pull-requests/PullRequestReviewersScreen.tsx`：修改；行号 193
+- `apps/mobile/src/features/pull-requests/PullRequestRouteScreen.tsx`：修改；行号 179, 191, 196, 966, 981
+- `apps/mobile/src/features/pull-requests/PullRequestSectionHeading.tsx`：修改；行号 5
+- `apps/mobile/src/features/pull-requests/PullRequestStatusRows.tsx`：修改；行号 70, 299, 317
+- `apps/mobile/src/features/pull-requests/PullRequestTimeline.tsx`：修改；行号 97–99, 179, 226
+- `apps/mobile/src/features/pull-requests/SourceControlAppAccessNotice.tsx`：修改；行号 55
+- `apps/mobile/src/features/pull-requests/guide/GuideNotice.tsx`：修改；行号 35
+- `apps/mobile/src/features/pull-requests/guide/GuideOutline.tsx`：修改；行号 27, 79, 86
+- `apps/mobile/src/features/pull-requests/guide/PullRequestGuideScreen.tsx`：修改；行号 118, 165, 171, 204, 208, 211, 242, 280
+- `apps/mobile/src/features/pull-requests/pullRequestAgentTasks.ts`：修改；行号 65
+- `apps/mobile/src/features/pull-requests/usePullRequestDiff.ts`：修改；行号 52
+- `apps/mobile/src/features/pull-requests/usePullRequestEnvironmentFallback.ts`：修改；行号 17
+- `apps/mobile/src/features/pull-requests/usePullRequestReviewDraft.ts`：修改；行号 78
+- `apps/mobile/src/features/review/ReviewCommentComposerSheet.tsx`：修改；行号 143, 151, 212
+- `apps/mobile/src/features/review/ReviewSheet.tsx`：修改；行号 153–155, 179, 260–261, 268, 271, 581, 730–732, 761
+- `apps/mobile/src/features/review/useNativeReviewDiffHighlighting.ts`：修改；行号 53, 73
+- `apps/mobile/src/features/review/useReviewDiffData.ts`：修改；行号 248
+- `apps/mobile/src/features/review/useReviewDiffPrewarming.ts`：修改；行号 108
+- `apps/mobile/src/features/review/useReviewHeaderPresentation.android.ts`：修改；行号 3
+- `apps/mobile/src/features/settings/OutdatedServerUpdateSection.tsx`：修改；行号 57, 92
+- `apps/mobile/src/features/settings/SettingsAuthRouteScreen.tsx`：修改；行号 39
+- `apps/mobile/src/features/settings/SettingsEnvironmentDetailRouteScreen.tsx`：修改；行号 270, 341
+- `apps/mobile/src/features/settings/SettingsLegalRouteScreen.tsx`：修改；行号 12–14, 25, 29–30
+- `apps/mobile/src/features/settings/SettingsNotificationsRouteScreen.tsx`：修改；行号 348, 480
+- `apps/mobile/src/features/settings/SettingsOpenSourceLicensesRouteScreen.tsx`：修改；行号 148, 161
+- `apps/mobile/src/features/settings/SettingsProjectOverviewRouteScreen.tsx`：修改；行号 313, 324, 454–456
+- `apps/mobile/src/features/settings/SettingsScheduledTasksRouteScreen.tsx`：修改；行号 731
+- `apps/mobile/src/features/settings/SettingsServerControlsRouteScreen.tsx`：修改；行号 84, 103
+- `apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx`：修改；行号 305
+- `apps/mobile/src/features/settings/ThreadSettingsSections.tsx`：修改；行号 58
+- `apps/mobile/src/features/settings/VoiceModelSection.tsx`：修改；行号 52, 140, 151–154, 302
+- `apps/mobile/src/features/settings/appearance/components/AppearancePreviews.tsx`：修改；行号 60
+- `apps/mobile/src/features/settings/appearance/sections/ThemeAppearanceSection.tsx`：修改；行号 172, 273, 284–286
+- `apps/mobile/src/features/settings/components/BranchNamingSettings.tsx`：修改；行号 54
+- `apps/mobile/src/features/settings/components/SettingsLegalDocumentRouteScreen.tsx`：修改；行号 60, 82
+- `apps/mobile/src/features/settings/components/SettingsSection.tsx`：修改；行号 23–26
+- `apps/mobile/src/features/settings/environmentUpdateCheck.ts`：修改；行号 29
+- `apps/mobile/src/features/showcase/nativeShowcaseScene.ts`：修改；行号 29
+- `apps/mobile/src/features/showcase/showcaseAgentActivity.ts`：修改；行号 70
+- `apps/mobile/src/features/showcase/showcasePendingTasks.ts`：修改；行号 15
+- `apps/mobile/src/features/terminal/NativeTerminalSurface.tsx`：修改；行号 191, 236, 248
+- `apps/mobile/src/features/terminal/nativeTerminalModule.ts`：修改；行号 7
+- `apps/mobile/src/features/terminal/useTerminalExitNavigation.ts`：修改；行号 42
+- `apps/mobile/src/features/threads/ChatGptSharingStatus.tsx`：修改；行号 37
+- `apps/mobile/src/features/threads/ChildThreadApprovals.tsx`：修改；行号 24
+- `apps/mobile/src/features/threads/ComposerCommandPopover.tsx`：修改；行号 191–194, 222
+- `apps/mobile/src/features/threads/ComposerPopoverAnchor.android.tsx`：修改；行号 31, 54
+- `apps/mobile/src/features/threads/ComposerPopoverAnchor.tsx`：修改；行号 9
+- `apps/mobile/src/features/threads/CustomSnoozeSheet.android.tsx`：修改；行号 58–60, 66
+- `apps/mobile/src/features/threads/CustomSnoozeSheet.shared.tsx`：修改；行号 44
+- `apps/mobile/src/features/threads/HtmlRenderWebView.tsx`：修改；行号 91
+- `apps/mobile/src/features/threads/LinkRequestCard.tsx`：修改；行号 136
+- `apps/mobile/src/features/threads/LinkedPullRequestList.tsx`：修改；行号 160
+- `apps/mobile/src/features/threads/McpAppFullscreenScreen.tsx`：修改；行号 105
+- `apps/mobile/src/features/threads/McpAppWebView.tsx`：修改；行号 187, 234, 253, 302
+- `apps/mobile/src/features/threads/NativeChildWorkSheet.tsx`：修改；行号 79–81, 96
+- `apps/mobile/src/features/threads/NewTaskContextPickerScreens.tsx`：修改；行号 88, 150
+- `apps/mobile/src/features/threads/NewTaskDraftRouteScreen.tsx`：修改；行号 166
+- `apps/mobile/src/features/threads/NewTaskDraftScreen.tsx`：修改；行号 373, 400, 505, 733, 753, 757–759, 769, 775
+- `apps/mobile/src/features/threads/NewTaskRouteScreen.tsx`：修改；行号 271, 371, 397, 459, 533
+- `apps/mobile/src/features/threads/PendingApprovalCard.tsx`：修改；行号 42, 45, 64
+- `apps/mobile/src/features/threads/PendingUserInputCard.tsx`：修改；行号 158, 200, 203–205, 236, 273
+- `apps/mobile/src/features/threads/ProjectCloneBanner.tsx`：修改；行号 26, 47
+- `apps/mobile/src/features/threads/ProposedPlanCard.tsx`：修改；行号 7–10, 62–65
+- `apps/mobile/src/features/threads/ProviderSubagentBar.tsx`：修改；行号 5–9, 51–54
+- `apps/mobile/src/features/threads/QuestionAttachments.tsx`：修改；行号 53, 65, 73
+- `apps/mobile/src/features/threads/SecretRequestCard.tsx`：修改；行号 129
+- `apps/mobile/src/features/threads/SubagentRow.tsx`：修改；行号 57, 70
+- `apps/mobile/src/features/threads/TaskDelivery.tsx`：修改；行号 48, 478, 518
+- `apps/mobile/src/features/threads/ThreadArrangementSheet.tsx`：修改；行号 274, 279, 548, 569
+- `apps/mobile/src/features/threads/ThreadBackgroundWorkSheet.tsx`：修改；行号 87
+- `apps/mobile/src/features/threads/ThreadComposer.tsx`：修改；行号 4, 16–19, 620, 623, 708, 740, 1080
+- `apps/mobile/src/features/threads/ThreadCreationFailedCard.tsx`：修改；行号 12
+- `apps/mobile/src/features/threads/ThreadDetailScreen.tsx`：修改；行号 26, 443, 457, 495, 641, 906, 1193
+- `apps/mobile/src/features/threads/ThreadFeed.tsx`：修改；行号 825, 1163, 1293, 1410, 1443, 1505, 1543, 1548, 1562, 1600, 1625, 1997–1998, 2187, 2197, 2202, 2314, 2362, 2365, 2574–2576, 2785, 3390, 3502, 3732, 3851
+- `apps/mobile/src/features/threads/ThreadGuestShareBar.tsx`：修改；行号 73
+- `apps/mobile/src/features/threads/ThreadInlineFilePreview.tsx`：修改；行号 44, 87, 95
+- `apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx`：修改；行号 529, 656
+- `apps/mobile/src/features/threads/ThreadPullRequestsSheet.tsx`：修改；行号 48
+- `apps/mobile/src/features/threads/ThreadQueueControl.tsx`：修改；行号 94, 110, 139, 316, 345, 405–407
+- `apps/mobile/src/features/threads/ThreadRouteScreen.tsx`：修改；行号 215, 481
+- `apps/mobile/src/features/threads/ThreadScreenHost.tsx`：修改；行号 66, 81
+- `apps/mobile/src/features/threads/ThreadSettingsRows.shared.tsx`：修改；行号 68, 75–77, 82, 157
+- `apps/mobile/src/features/threads/ThreadSettingsSheet.tsx`：修改；行号 158, 163, 214, 244, 359, 833–835, 896–898, 993
+- `apps/mobile/src/features/threads/ThreadWorkflowGroup.tsx`：修改；行号 188, 202–205
+- `apps/mobile/src/features/threads/UsageLimitRecoveryCard.tsx`：修改；行号 139, 213–214
+- `apps/mobile/src/features/threads/floating-working-control.tsx`：修改；行号 121, 151, 227–230, 249, 280, 299, 405, 424, 440, 460, 482, 504, 526, 550, 570, 592
+- `apps/mobile/src/features/threads/git/GitBranchesSheet.tsx`：修改；行号 86, 114, 163, 208
+- `apps/mobile/src/features/threads/git/GitCommitSheet.tsx`：修改；行号 104, 121–123, 185
+- `apps/mobile/src/features/threads/git/GitConfirmSheet.tsx`：修改；行号 137, 141
+- `apps/mobile/src/features/threads/git/GitOverviewSheet.tsx`：修改；行号 54
+- `apps/mobile/src/features/threads/guestMessageStyle.tsx`：修改；行号 5, 10
+- `apps/mobile/src/features/threads/new-task-context-presentation.ts`：修改；行号 118
+- `apps/mobile/src/features/threads/new-task-flow-provider.tsx`：修改；行号 329
+- `apps/mobile/src/features/threads/new-task-project-selection.test.ts`：修改；行号 48
+- `apps/mobile/src/features/threads/thread-context-divider.tsx`：修改；行号 25, 36–37
+- `apps/mobile/src/features/threads/thread-list-v2-items.tsx`：修改；行号 192, 331–332, 449, 483, 1146, 1196, 1220
+- `apps/mobile/src/features/threads/thread-search-match.tsx`：修改；行号 33, 49
+- `apps/mobile/src/features/threads/thread-subagent-group.tsx`：修改；行号 165
+- `apps/mobile/src/features/threads/thread-work-log.tsx`：修改；行号 60, 131, 169, 279, 713, 735, 958–959, 965, 1160
+- `apps/mobile/src/features/threads/thread-workflow-opening.tsx`：修改；行号 118–121, 137, 195
+- `apps/mobile/src/features/threads/use-composer-command-menu.test.ts`：修改；行号 89
+- `apps/mobile/src/features/threads/use-composer-command-menu.ts`：修改；行号 106, 271
+- `apps/mobile/src/features/threads/use-new-task-project-defaults.ts`：修改；行号 5–10, 20, 41, 47, 54–59, 61, 66, 77, 80
+- `apps/mobile/src/features/threads/useFileChipShare.ts`：修改；行号 25
+- `apps/mobile/src/features/threads/work-log-layout.tsx`：修改；行号 65–66
+- `apps/mobile/src/features/usage/ChatGptUsageSummary.tsx`：修改；行号 33
+- `apps/mobile/src/features/usage/UsageLimitsPooled.tsx`：修改；行号 67, 203–205, 207, 274, 279, 300, 315, 348, 354, 358, 378, 448, 476, 486, 504–507, 512, 566, 589–592, 616, 631–633
+- `apps/mobile/src/features/usage/UsageLimitsSection.tsx`：修改；行号 90, 188, 215, 303–304
+- `apps/mobile/src/features/usage/UsageRouteScreen.tsx`：修改；行号 4–8, 441, 497, 740–742
+- `apps/mobile/src/features/voice-input/GlobalVoiceInputControl.tsx`：修改；行号 171
+- `apps/mobile/src/features/voice-input/useVoiceInputController.ts`：修改；行号 30
+- `apps/mobile/src/features/voice-input/voiceDestination.ts`：修改；行号 90, 175
+- `apps/mobile/src/lib/appLinking.test.ts`：修改；行号 13, 21–24, 29, 39–42, 50–54
+- `apps/mobile/src/lib/appLinking.ts`：修改；行号 15
+- `apps/mobile/src/lib/attachmentDocument.ts`：修改；行号 100
+- `apps/mobile/src/lib/attachmentDownload.ts`：修改；行号 189
+- `apps/mobile/src/lib/authClientMetadata.ts`：修改；行号 10
+- `apps/mobile/src/lib/backHandler.ts`：修改；行号 17
+- `apps/mobile/src/lib/composerContextClipboard.ts`：修改；行号 20–23, 58
+- `apps/mobile/src/lib/enrichedLinkPresentation.ts`：修改；行号 61–63
+- `apps/mobile/src/lib/highlights.testing.ts`：修改；行号 10
+- `apps/mobile/src/lib/highlights.ts`：修改；行号 1, 22, 24–25
+- `apps/mobile/src/lib/mobileTheme.test.ts`：修改；行号 6–7, 76–77
+- `apps/mobile/src/lib/mobileTheme.ts`：修改；行号 4–5, 29, 456
+- `apps/mobile/src/lib/previewPresentation.ts`：修改；行号 28
+- `apps/mobile/src/lib/protectedData.ts`：修改；行号 6
+- `apps/mobile/src/lib/saveImageToLibrary.ts`：修改；行号 18, 22
+- `apps/mobile/src/lib/shareFileFromSource.ios.ts`：修改；行号 6
+- `apps/mobile/src/lib/threadActivity.ts`：修改；行号 40, 57–62
+- `apps/mobile/src/lib/useMediaVideoPlayback.ts`：修改；行号 23
+- `apps/mobile/src/lib/videoAudioSession.ts`：修改；行号 7, 59
+- `apps/mobile/src/native/AgentRouterComposerEditor.android.tsx`：更名并修改；行号 1, 6
+- `apps/mobile/src/native/AgentRouterComposerEditor.ios.tsx`：更名并修改；行号 39–44, 252, 261, 417
+- `apps/mobile/src/native/AgentRouterComposerEditor.native.tsx`：更名并修改；行号 41–46, 241, 250, 402
+- `apps/mobile/src/native/AgentRouterComposerEditor.tsx`：更名并修改；行号 8, 75
+- `apps/mobile/src/native/AgentRouterComposerEditor.types.ts`：仅更名；行号 —
+- `apps/mobile/src/native/AgentRouterKeyboardCommands.native.tsx`：更名并修改；行号 14–16, 18
+- `apps/mobile/src/native/AgentRouterKeyboardCommands.tsx`：更名并修改；行号 6
+- `apps/mobile/src/native/AndroidHingeObserver.android.tsx`：修改；行号 11
+- `apps/mobile/src/native/NativeHeaderToolbar.tsx`：修改；行号 247, 259
+- `apps/mobile/src/native/NativeLayoutObserver.ios.tsx`：修改；行号 12–15
+- `apps/mobile/src/native/NativeScrollViewMarker.tsx`：修改；行号 17–20
+- `apps/mobile/src/native/NativeWorkspaceColumns.ios.tsx`：修改；行号 11–12, 29
+- `apps/mobile/src/native/NativeWorkspaceColumns.tsx`：修改；行号 9, 14
+- `apps/mobile/src/native/StackHeader.tsx`：修改；行号 202, 239
+- `apps/mobile/src/native/V5StackHeader.ios.tsx`：修改；行号 280
+- `apps/mobile/src/native/nativeWebSocket.ios.ts`：修改；行号 189
+- `apps/mobile/src/native/useRetryingImageSource.ts`：修改；行号 14
+- `apps/mobile/src/native/voiceTranscription.android.ts`：修改；行号 23–25
+- `apps/mobile/src/reactCompilerCoverage.test.ts`：修改；行号 22–23
+- `apps/mobile/src/state/mediaActions.ts`：修改；行号 63
+- `apps/mobile/src/state/olderSettledShelf.ts`：修改；行号 44, 98
+- `apps/mobile/src/state/peerLinks.ts`：修改；行号 58
+- `apps/mobile/src/state/pending-new-tasks-model.test.ts`：修改；行号 48
+- `apps/mobile/src/state/queries.ts`：修改；行号 93, 245
+- `apps/mobile/src/state/use-composer-drafts.ts`：修改；行号 2110, 2119, 2128
+- `apps/mobile/src/state/use-pull-to-refresh.ts`：修改；行号 13
+- `apps/mobile/src/state/use-thread-composer-state.ts`：修改；行号 244, 806
+- `apps/mobile/src/widgets/AgentActivity.tsx`：修改；行号 155, 232
+- `apps/mobile/src/widgets/SubscriptionUsage.android.tsx`：修改；行号 44–50, 53, 86, 116, 130
+- `apps/mobile/src/widgets/SubscriptionUsage.tsx`：修改；行号 59–60, 93, 141, 234, 274
+- `apps/mobile/src/widgets/SubscriptionUsageCoordinator.tsx`：修改；行号 32
+- `apps/mobile/src/widgets/publishSubscriptionUsage.android.ts`：修改；行号 25
+- `apps/mobile/src/widgets/subscriptionUsageSnapshot.test.ts`：修改；行号 25
+- `apps/mobile/src/widgets/subscriptionUsageSnapshot.ts`：修改；行号 97, 162
+- `apps/server/README.md`：修改；行号 3
+- `apps/server/integration/TransferBudgetReport.integration.ts`：修改；行号 260
+- `apps/server/integration/transferBudgetV2.integration.test.ts`：修改；行号 458–459
+- `apps/server/package.json`：修改；行号 3, 4 之后移除, 8, 12, 39 之后移除, 58–64, 81 之后移除, 92–95
+- `apps/server/scripts/acp-mock-agent.ts`：修改；行号 1265–1267
+- `apps/server/scripts/agentrouter-sqlite-state.test.ts`：更名并修改；行号 9, 28, 32–34, 56–58, 82
+- `apps/server/scripts/agentrouter-sqlite-state.ts`：更名并修改；行号 65, 184–186, 253
+- `apps/server/scripts/cli.ts`：修改；行号 131, 138–140, 173, 179, 206, 215, 225, 228
+- `apps/server/scripts/migrate-dev-db.ts`：修改；行号 7, 28, 37, 71, 417–419, 427, 555–557, 561, 588
+- `apps/server/scripts/record-fx-acp-replay-fixture.ts`：修改；行号 11–15, 48, 221
+- `apps/server/scripts/record-grok-acp-replay-fixture.ts`：修改；行号 208, 245, 528
+- `apps/server/scripts/record-kiro-acp-replay-fixture.ts`：修改；行号 43, 197, 217, 261
+- `apps/server/scripts/record-muse-msp-replay-fixture.ts`：修改；行号 60
+- `apps/server/src/assets/AssetAccess.test.ts`：修改；行号 33, 121
+- `apps/server/src/auth/EnvironmentAuth.test.ts`：修改；行号 475
+- `apps/server/src/auth/EnvironmentAuth.ts`：修改；行号 84
+- `apps/server/src/auth/McpOAuth.ts`：修改；行号 85, 144
+- `apps/server/src/auth/SessionStore.ts`：修改；行号 61
+- `apps/server/src/auth/utils.test.ts`：修改；行号 68, 75
+- `apps/server/src/binCli.ts`：修改；行号 63, 71, 73, 80
+- `apps/server/src/binMain.ts`：修改；行号 40
+- `apps/server/src/cli/acpMcpBridge.ts`：修改；行号 8, 17
+- `apps/server/src/cli/app.test.ts`：修改；行号 158, 160, 184, 212, 219, 231, 239, 246, 279–282, 288, 301–303, 316–318, 322, 330–333, 337, 349, 351
+- `apps/server/src/cli/app.ts`：修改；行号 40, 49, 63, 77, 195, 269, 279
+- `apps/server/src/cli/automaticPort.ts`：修改；行号 66
+- `apps/server/src/cli/browser.ts`：修改；行号 45, 55, 108, 113–115, 124–126, 146–147, 154, 158–160, 164, 189, 195, 200, 235–239, 245
+- `apps/server/src/cli/config.test.ts`：修改；行号 64, 107–110, 131, 185–187, 216, 225, 245, 270–272, 290, 316, 352–355, 389, 394, 429–434, 469, 504–506, 542–544, 591–625, 627–643, 649, 678–679, 713, 738–739, 750, 775–777, 812, 818, 848–849, 861, 872, 886, 913, 924, 930–952, 954–988
+- `apps/server/src/cli/config.ts`：修改；行号 46, 72, 90–95, 99, 104–108, 110–112, 114–129, 132–136, 139–145, 147, 156–180, 183, 192, 365, 434–435
+- `apps/server/src/cli/connect.test.ts`：修改；行号 62, 90–92
+- `apps/server/src/cli/connect.ts`：修改；行号 196, 198, 200, 218, 293, 370, 390, 483, 487, 516, 583, 774, 812
+- `apps/server/src/cli/consoleStdin.test.ts`：修改；行号 33, 48, 101, 107
+- `apps/server/src/cli/consoleStdin.ts`：修改；行号 21, 43–44
+- `apps/server/src/cli/deferredImports.test.ts`：修改；行号 63, 78, 105–107
+- `apps/server/src/cli/doctor.ts`：修改；行号 56, 136
+- `apps/server/src/cli/environment.ts`：修改；行号 97, 107, 144, 165
+- `apps/server/src/cli/install.test.ts`：修改；行号 16, 20–22, 25, 29, 41–42, 46–53, 56–57, 63, 71, 73–75, 78, 81, 86, 89, 94, 97, 101, 104, 133–134, 138, 141, 143–144, 157, 167, 175–263, 265–279, 286
+- `apps/server/src/cli/install.ts`：修改；行号 31, 44, 56, 63, 68–70, 74, 104, 119, 156, 162, 198, 201, 204, 206, 213–215, 219, 223, 269, 296–297, 324, 327, 333, 356, 368, 377
+- `apps/server/src/cli/invocation.test.ts`：修改；行号 36, 42–43, 45, 49, 53, 56, 60–62, 66, 70, 73–74, 78, 82, 89, 95, 100, 105, 109, 111, 116–117, 120–124, 137, 140, 143, 146–147, 153–154, 157, 163–164, 167–169, 183, 187–190, 197, 199, 206, 222, 224, 230, 241, 255–257, 263, 269, 277, 292, 294
+- `apps/server/src/cli/invocation.ts`：修改；行号 15, 37, 42–43, 46, 55, 71, 89, 93–95, 104–105, 115, 141, 151, 162–164, 166, 184
+- `apps/server/src/cli/managedChatGptToken.ts`：修改；行号 41–43
+- `apps/server/src/cli/pair.test.ts`：修改；行号 132, 170, 206–208, 238, 262–264, 286, 313–315, 333–335, 353, 368, 389–391, 397, 413, 434, 447–449, 506, 556, 573, 607, 640–642
+- `apps/server/src/cli/pair.ts`：修改；行号 9, 76, 92–93, 130, 148, 213, 233, 257, 260, 265, 402, 448, 496, 536
+- `apps/server/src/cli/policy.test.ts`：修改；行号 24, 29, 45, 49, 51–52
+- `apps/server/src/cli/policy.ts`：修改；行号 43, 50, 66, 152–154
+- `apps/server/src/cli/project.test.ts`：修改；行号 43, 99, 119–121, 123, 144, 201, 422
+- `apps/server/src/cli/project.ts`：修改；行号 37, 211, 232
+- `apps/server/src/cli/server.ts`：修改；行号 77, 85, 91, 93
+- `apps/server/src/cli/service.test.ts`：修改；行号 24, 47–48, 78–79, 87–89, 111–112, 117–118, 123–125, 156–157, 190–192, 198–199, 219, 232–234, 237, 267
+- `apps/server/src/cli/service.ts`：修改；行号 106, 108–109, 134–136, 145–146, 157, 160, 164–165, 180–181, 186, 190–191, 196, 219, 228, 234, 242, 249, 254, 266, 276, 279, 281, 283–284, 292, 310, 316, 324, 364, 373, 396, 407, 410, 416–417, 419, 445, 454
+- `apps/server/src/cli/theme.test.ts`：修改；行号 51
+- `apps/server/src/cli/theme.ts`：修改；行号 91, 157–161
+- `apps/server/src/cli/thread.test.ts`：修改；行号 56, 131
+- `apps/server/src/cli/thread.ts`：修改；行号 50, 61, 90, 103, 179, 221, 234
+- `apps/server/src/cli/trace.ts`：修改；行号 165
+- `apps/server/src/cli/triage.ts`：修改；行号 121, 127
+- `apps/server/src/cli/uninstall.test.ts`：修改；行号 11, 18, 21–23, 28–29, 42, 57–58, 60–61, 63, 74–75, 78–81, 94, 99–100, 102
+- `apps/server/src/cli/uninstall.ts`：修改；行号 65, 77, 102, 184, 208, 211, 235, 250, 274, 287–288
+- `apps/server/src/cli/up.connect.test.ts`：修改；行号 61, 77–80, 86, 128, 138–140, 149, 151
+- `apps/server/src/cli/up.test.ts`：修改；行号 65, 156–325, 327–371, 372 之后移除, 374–389, 391–408, 409 之后移除
+- `apps/server/src/cli/up.ts`：修改；行号 42, 45, 68, 90, 95, 119, 133, 144, 155, 162, 175, 194–195, 261, 276, 298, 321–323, 329, 346, 353, 358, 361, 370, 373, 412, 420, 462, 464, 467–475, 484–486, 497, 528–529, 549
+- `apps/server/src/cli/update.test.ts`：修改；行号 54, 119, 153, 170, 195, 200–203, 225–226, 229–230, 235, 240, 247–249, 255, 271, 283, 291–294, 338, 353, 357, 377–383, 411–412, 417, 424, 429, 459, 465, 473, 493, 524
+- `apps/server/src/cli/update.ts`：修改；行号 82, 85–86, 91–92, 162–165, 176–183, 197–199, 227, 235–237, 241, 259, 288, 390, 408, 411, 454–455, 461, 478–479, 487, 500, 527–530, 537, 550–551, 587, 604, 606, 627, 631
+- `apps/server/src/cli/updateProgress.ts`：修改；行号 42
+- `apps/server/src/cliCompileCache.test.ts`：修改；行号 40, 64, 66, 68, 72, 79
+- `apps/server/src/cliCompileCache.ts`：修改；行号 13
+- `apps/server/src/cloud/CliState.test.ts`：修改；行号 38
+- `apps/server/src/cloud/CliTokenManager.test.ts`：修改；行号 22–24, 227
+- `apps/server/src/cloud/CliTokenManager.ts`：修改；行号 221
+- `apps/server/src/cloud/CloudLink.lifecycle.test.ts`：修改；行号 247
+- `apps/server/src/cloud/CloudLink.ts`：修改；行号 192, 241, 599, 929, 1231, 1454, 1481, 1556, 1589
+- `apps/server/src/cloud/ConnectReachability.test.ts`：修改；行号 100, 103
+- `apps/server/src/cloud/ConnectReachability.ts`：修改；行号 78, 81, 85, 92, 124–125
+- `apps/server/src/cloud/ManagedEndpointRuntime.test.ts`：修改；行号 77, 459–461, 624–626, 865, 871, 877
+- `apps/server/src/cloud/bootService.test.ts`：修改；行号 25, 27, 34–37, 56–58, 82, 101, 109, 167, 196, 355, 500, 548, 565, 677, 685, 691–693, 710, 850, 871–873, 956
+- `apps/server/src/cloud/bootService.ts`：修改；行号 41–42, 69, 71, 99, 106, 123, 163, 457, 478, 480, 482, 484, 514, 529, 553, 845, 855
+- `apps/server/src/cloud/cliAuthHtml.ts`：修改；行号 3, 6–8, 12–14
+- `apps/server/src/cloud/environmentKeys.test.ts`：修改；行号 19–21
+- `apps/server/src/cloud/http.test.ts`：修改；行号 75–77, 185
+- `apps/server/src/cloud/npmRelease.test.ts`：修改；行号 42, 59, 64, 84–91, 149, 163–165
+- `apps/server/src/cloud/npmRelease.ts`：修改；行号 21–25, 69–71, 95–102
+- `apps/server/src/cloud/pinnedRuntime.test.ts`：修改；行号 32, 59–61, 80, 99, 107, 115–117, 170–172, 206–208, 222, 232–234, 266–268, 298–300, 326–328, 350–353, 367–369, 403, 405–412, 414–418, 441, 451, 490–498, 501, 515–517, 521, 524, 534, 557, 565–568, 598, 607, 610, 646, 660, 664, 666, 674
+- `apps/server/src/cloud/pinnedRuntime.ts`：修改；行号 32, 62, 180, 189, 196, 200, 209–210, 214–215, 249, 256, 268, 293, 404–405, 427, 447, 454–460, 467, 476, 482, 500, 522–524, 537, 637, 660, 692
+- `apps/server/src/cloud/publicConfig.test.ts`：修改；行号 18, 32, 65–66, 74–76
+- `apps/server/src/cloud/publicConfig.ts`：修改；行号 15–20, 54, 56, 58, 60, 63, 65, 69, 71, 74, 76, 79, 81, 93, 95–97, 105, 114, 171, 175, 209–211
+- `apps/server/src/cloud/relayResponse.ts`：修改；行号 65, 67, 70, 87
+- `apps/server/src/cloud/relayTracing.test.ts`：修改；行号 18, 23
+- `apps/server/src/cloud/relayTracing.ts`：修改；行号 35, 42
+- `apps/server/src/cloud/selfUpdate.test.ts`：修改；行号 50, 64, 74–76, 171, 200, 224, 228, 367, 375, 384, 398, 407
+- `apps/server/src/cloud/selfUpdate.ts`：修改；行号 80, 89, 99, 118, 121, 183, 188, 196, 290, 293
+- `apps/server/src/cloud/serviceLauncherClient.ts`：修改；行号 36, 78
+- `apps/server/src/cloud/servicePreflight.test.ts`：修改；行号 30–33, 42
+- `apps/server/src/cloud/servicePreflight.ts`：修改；行号 27, 30–33, 43, 50
+- `apps/server/src/cloud/serviceProtection.test.ts`：修改；行号 21
+- `apps/server/src/cloud/serviceProtection.ts`：修改；行号 115, 117
+- `apps/server/src/cloud/traceRelayRequest.test.ts`：修改；行号 28
+- `apps/server/src/config.ts`：修改；行号 27–28, 30–32, 130, 133–135
+- `apps/server/src/desktopUpdate/DesktopAppUpdate.ts`：修改；行号 133, 145, 167, 204–206
+- `apps/server/src/device/AgentDeviceShim.ts`：修改；行号 11, 153, 176, 206, 210
+- `apps/server/src/device/AgentDeviceTarget.test.ts`：修改；行号 27, 49, 246, 278, 316, 336
+- `apps/server/src/device/DeviceHubProxy.ts`：修改；行号 158
+- `apps/server/src/device/DeviceService.test.ts`：修改；行号 385, 392, 666, 671
+- `apps/server/src/device/EasDeviceHost.test.ts`：修改；行号 177
+- `apps/server/src/device/EasDeviceHost.ts`：修改；行号 490
+- `apps/server/src/device/SimlockDeviceHost.test.ts`：修改；行号 50
+- `apps/server/src/device/SimlockDeviceHost.ts`：修改；行号 140, 149, 177, 269
+- `apps/server/src/device/SshDeviceHost.ts`：修改；行号 39, 241
+- `apps/server/src/device/sshDeviceScript.test.ts`：修改；行号 55, 102
+- `apps/server/src/device/sshDeviceScript.ts`：修改；行号 38
+- `apps/server/src/diagnostics/ProcessDiagnostics.ts`：修改；行号 97
+- `apps/server/src/environment/ServerEnvironment.test.ts`：修改；行号 83–86, 90–91, 93, 138, 161, 227, 262
+- `apps/server/src/environment/ServerEnvironmentLabel.ts`：修改；行号 195
+- `apps/server/src/git/GitManager.ts`：修改；行号 729
+- `apps/server/src/git/GitWorkflowService.test.ts`：修改；行号 33
+- `apps/server/src/htmlRender/HtmlRender.test.ts`：修改；行号 28
+- `apps/server/src/htmlRender/HtmlRender.ts`：修改；行号 17–18, 365, 578
+- `apps/server/src/htmlRender/headlessChrome.ts`：修改；行号 308, 461
+- `apps/server/src/mcp/AcpMcpStdioBridge.ts`：修改；行号 77, 112, 131, 240, 254
+- `apps/server/src/mcp/McpDeviceToolkit.test.ts`：修改；行号 176, 193
+- `apps/server/src/mcp/McpHttpServer.test.ts`：修改；行号 539, 1397
+- `apps/server/src/mcp/McpHttpServer.ts`：修改；行号 113, 1237, 1245
+- `apps/server/src/mcp/McpInvocationContext.ts`：修改；行号 39, 137, 220
+- `apps/server/src/mcp/McpToolAccess.ts`：修改；行号 38
+- `apps/server/src/mcp/OrchestratorMcpService.activity.test.ts`：修改；行号 685
+- `apps/server/src/mcp/OrchestratorMcpService.test.ts`：修改；行号 1164–1166
+- `apps/server/src/mcp/OrchestratorMcpService.ts`：修改；行号 69–72, 1185, 2006, 2085
+- `apps/server/src/mcp/ThreadMetadataMcpService.ts`：修改；行号 131
+- `apps/server/src/mcp/WorktreeMcpService.ts`：修改；行号 87
+- `apps/server/src/mcp/linkOrigin.test.ts`：修改；行号 52, 211, 284, 393
+- `apps/server/src/mcp/linkOrigin.ts`：修改；行号 14
+- `apps/server/src/mcp/threadAccess.ts`：修改；行号 166, 178
+- `apps/server/src/mcp/toolkits/device/handlers.ts`：修改；行号 43, 79
+- `apps/server/src/mcp/toolkits/orchestrator/tools.ts`：修改；行号 221, 234, 248, 267, 280, 293, 307
+- `apps/server/src/mcp/toolkits/project/handlers.test.ts`：修改；行号 495, 520, 523
+- `apps/server/src/mcp/toolkits/pullRequests/tools.ts`：修改；行号 103, 296
+- `apps/server/src/observability/EventLoopMonitor.ts`：修改；行号 37
+- `apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts`：修改；行号 757–759, 2241, 2246, 2249–2251, 2264, 2271, 2414, 3657, 4547, 5202
+- `apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts`：修改；行号 1122, 1272, 1325
+- `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts`：修改；行号 86, 672, 713, 717–719, 750, 1152, 1156, 2927, 5289
+- `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts`：修改；行号 205–206, 833, 1706, 1740, 1748, 1766, 1892, 1895, 1959, 2008, 2011, 3755, 9016, 11283
+- `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts`：修改；行号 189, 255, 494, 595, 612, 1126–1127, 1151, 1598, 1634, 2427
+- `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`：修改；行号 51–54, 1402, 1404–1405, 1426, 1445, 1628, 1850
+- `apps/server/src/orchestration-v2/Adapters/FxAdapterV2.test.ts`：修改；行号 303
+- `apps/server/src/orchestration-v2/Adapters/KiroAdapterV2.test.ts`：修改；行号 1248–1325
+- `apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts`：修改；行号 1963, 2109, 2832–2885, 2949, 3830
+- `apps/server/src/orchestration-v2/ContextHandoffService.ts`：修改；行号 299
+- `apps/server/src/orchestration-v2/DispatchModeLimit.ts`：修改；行号 27
+- `apps/server/src/orchestration-v2/EventSink.ts`：修改；行号 77
+- `apps/server/src/orchestration-v2/FoundationPersistence.test.ts`：修改；行号 560, 1078
+- `apps/server/src/orchestration-v2/IdleCompactionService.ts`：修改；行号 25
+- `apps/server/src/orchestration-v2/Orchestrator.ts`：修改；行号 680
+- `apps/server/src/orchestration-v2/ProjectionStore.test.ts`：修改；行号 806, 866, 1927, 3237, 5110
+- `apps/server/src/orchestration-v2/ProjectionStore.ts`：修改；行号 1559
+- `apps/server/src/orchestration-v2/ProviderCommitBatch.ts`：修改；行号 17, 81
+- `apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts`：修改；行号 162, 1817, 1938
+- `apps/server/src/orchestration-v2/PullRequestWatchReactor.ts`：修改；行号 299, 404
+- `apps/server/src/orchestration-v2/ResourceCleanupService.ts`：修改；行号 42
+- `apps/server/src/orchestration-v2/RestartBackgroundNote.ts`：修改；行号 9–12, 140
+- `apps/server/src/orchestration-v2/RestartContinuation.ts`：修改；行号 353
+- `apps/server/src/orchestration-v2/RunFinalizationService.ts`：修改；行号 39
+- `apps/server/src/orchestration-v2/TaskDeliveryService.test.ts`：修改；行号 85–87
+- `apps/server/src/orchestration-v2/ThreadFind.test.ts`：修改；行号 373, 377, 382, 387
+- `apps/server/src/orchestration-v2/ThreadLaunchService.test.ts`：修改；行号 2409, 2412
+- `apps/server/src/orchestration-v2/ThreadPullRequestService.test.ts`：修改；行号 317
+- `apps/server/src/orchestration-v2/UserFacingErrors.ts`：修改；行号 12–19, 37
+- `apps/server/src/orchestration-v2/WorktreeBranchSync.test.ts`：修改；行号 31–32, 37, 54–56, 76
+- `apps/server/src/orchestration-v2/pullRequestWatch.ts`：修改；行号 237, 241–242
+- `apps/server/src/orchestration-v2/runtimeLayer.test.ts`：修改；行号 4525, 4546, 4647
+- `apps/server/src/orchestration-v2/testkit/ThreadFork.integration.test.ts`：修改；行号 94
+- `apps/server/src/orchestration-v2/testkit/fixtures/kiro_compaction/output.ts`：修改；行号 33
+- `apps/server/src/orchestration-v2/workflowAgentTranscript.ts`：修改；行号 37
+- `apps/server/src/os-jank.test.ts`：修改；行号 48–50, 76, 78–79, 81, 108, 110–111, 113
+- `apps/server/src/os-jank.ts`：修改；行号 126
+- `apps/server/src/outboundHttp.ts`：修改；行号 42
+- `apps/server/src/peer/PeerForwarding.test.ts`：修改；行号 81–84, 296
+- `apps/server/src/peer/PeerForwarding.ts`：修改；行号 40
+- `apps/server/src/peer/PeerLinkRequests.test.ts`：修改；行号 921–924, 927
+- `apps/server/src/peer/PeerLinks.test.ts`：修改；行号 6–9, 194, 203–204, 245
+- `apps/server/src/peer/PeerLinks.testkit.ts`：修改；行号 145
+- `apps/server/src/peer/PeerLinks.ts`：修改；行号 97, 221, 448, 479, 482, 648
+- `apps/server/src/peer/PeerMcpClient.ts`：修改；行号 21, 31
+- `apps/server/src/peer/RemoteDelegation.ts`：修改；行号 50
+- `apps/server/src/persistence/DatabaseMaintenance.ts`：修改；行号 25, 34, 281
+- `apps/server/src/persistence/DatabaseStorage.ts`：修改；行号 40, 190
+- `apps/server/src/persistence/Sqlite.ts`：修改；行号 61
+- `apps/server/src/policy/ManagedPolicy.test.ts`：修改；行号 23, 42, 51, 195–198, 217–220, 272–274, 336, 457, 464
+- `apps/server/src/policy/ManagedPolicy.ts`：修改；行号 50, 180
+- `apps/server/src/policy/managedLimits.test.ts`：修改；行号 71
+- `apps/server/src/policy/managedLimits.ts`：修改；行号 225
+- `apps/server/src/policy/managedProviders.ts`：修改；行号 57, 90, 157
+- `apps/server/src/policy/policyTemplates.test.ts`：修改；行号 16
+- `apps/server/src/policy/policyTemplates.ts`：修改；行号 56, 79, 119, 125, 143, 167, 173, 221, 240, 245, 249, 273–274, 294–295, 340, 360–362, 368–370
+- `apps/server/src/preview/PortScanner.test.ts`：修改；行号 740, 767
+- `apps/server/src/preview/PortScanner.ts`：修改；行号 70, 73
+- `apps/server/src/preview/PreviewBrowser.test.ts`：修改；行号 175–177
+- `apps/server/src/preview/PreviewBrowser.ts`：修改；行号 100, 122, 302–304, 355
+- `apps/server/src/preview/PreviewBrowserHost.test.ts`：修改；行号 63–64, 85–88
+- `apps/server/src/preview/PreviewBrowserHost.ts`：修改；行号 13, 20, 57, 66, 76
+- `apps/server/src/preview/ServerBrowser.ts`：修改；行号 2762
+- `apps/server/src/preview/ServerBrowserContexts.test.ts`：修改；行号 292
+- `apps/server/src/preview/ServerBrowserPage.test.ts`：修改；行号 406
+- `apps/server/src/project/AgentRouterProjectFileLoader.test.ts`：更名并修改；行号 9, 12, 19, 26–28, 31, 33, 35, 50
+- `apps/server/src/project/AgentRouterProjectFileLoader.ts`：更名并修改；行号 11–12, 14, 16, 18–19, 28, 32–33, 36, 38, 40, 50, 60, 73–74, 76, 83–84, 94, 96, 100–101, 107, 112, 115
+- `apps/server/src/project/AgentSessionScanner.test.ts`：修改；行号 811–817, 967–988
+- `apps/server/src/project/AgentSessionScanner.ts`：修改；行号 688
+- `apps/server/src/project/ManagedProjectFolders.test.ts`：修改；行号 120
+- `apps/server/src/project/ManagedProjectFolders.ts`：修改；行号 180
+- `apps/server/src/project/ProjectFaviconResolver.test.ts`：修改；行号 11, 17, 46, 84–89, 143–147, 157, 163
+- `apps/server/src/project/ProjectFaviconResolver.ts`：修改；行号 15, 143
+- `apps/server/src/project/ProjectSetupScriptRunner.test.ts`：修改；行号 29, 82
+- `apps/server/src/project/ProjectSetupScriptRunner.ts`：修改；行号 1–6, 56
+- `apps/server/src/provider/AntigravityProvider.ts`：修改；行号 48–53, 204
+- `apps/server/src/provider/ClaudeProvider.ts`：修改；行号 547, 769
+- `apps/server/src/provider/CodexAuthCallbackPage.ts`：修改；行号 17, 21–23, 26, 40
+- `apps/server/src/provider/CodexChatGptAuth.test.ts`：修改；行号 604
+- `apps/server/src/provider/CodexChatGptAuth.ts`：修改；行号 605
+- `apps/server/src/provider/CodexDeveloperInstructions.test.ts`：修改；行号 3, 62, 86–87, 89, 91, 96
+- `apps/server/src/provider/CodexDeveloperInstructions.ts`：修改；行号 5–7, 27–28, 49–50, 54, 58
+- `apps/server/src/provider/CodexInstallation.ts`：修改；行号 295
+- `apps/server/src/provider/CodexManagedRuntime.test.ts`：修改；行号 102, 105, 141, 197
+- `apps/server/src/provider/CodexManagedRuntime.ts`：修改；行号 122
+- `apps/server/src/provider/CodexProvider.ts`：修改；行号 76, 679, 772
+- `apps/server/src/provider/Drivers/ClaudeHome.ts`：修改；行号 66–67, 80
+- `apps/server/src/provider/Drivers/ClaudeSkills.ts`：修改；行号 447
+- `apps/server/src/provider/Drivers/claudeUsage.ts`：修改；行号 19
+- `apps/server/src/provider/ProviderAuthService.ts`：修改；行号 86
+- `apps/server/src/provider/ProviderRegistry.test.ts`：修改；行号 101, 1033, 2432
+- `apps/server/src/provider/acp/AcpSessionRuntime.processTree.test.ts`：修改；行号 144, 578–610
+- `apps/server/src/provider/acp/AntigravityAcpSupport.ts`：修改；行号 118
+- `apps/server/src/provider/acp/AntigravityChildWork.test.ts`：修改；行号 139
+- `apps/server/src/provider/acp/AntigravityChildWork.ts`：修改；行号 39, 109
+- `apps/server/src/provider/acp/AntigravityProtocol.ts`：修改；行号 269
+- `apps/server/src/provider/antigravityAuthSupport.test.ts`：修改；行号 218
+- `apps/server/src/provider/antigravityAuthSupport.ts`：修改；行号 6–9, 349
+- `apps/server/src/provider/codexLaunchArgs.ts`：修改；行号 3, 8
+- `apps/server/src/provider/providerCompatibility.test.ts`：修改；行号 2–6, 175
+- `apps/server/src/provider/providerCompatibility.ts`：修改；行号 84, 86, 88
+- `apps/server/src/provider/providerInstallation.ts`：修改；行号 113, 121
+- `apps/server/src/provider/providerMaintenanceRunner.ts`：修改；行号 497, 600, 602
+- `apps/server/src/provider/providerStatusCache.test.ts`：修改；行号 136
+- `apps/server/src/pullRequest/PullRequestService.ts`：修改；行号 173, 351
+- `apps/server/src/resourceTelemetry/DesktopTelemetryReceiver.test.ts`：修改；行号 96, 109, 115, 172, 188
+- `apps/server/src/resourceTelemetry/DesktopTelemetryReceiver.ts`：修改；行号 271
+- `apps/server/src/resourceTelemetry/ResourceMonitorBinary.test.ts`：修改；行号 23, 34, 46, 48, 58, 73, 81, 98, 109, 140
+- `apps/server/src/resourceTelemetry/ResourceMonitorBinary.ts`：修改；行号 62, 122
+- `apps/server/src/resourceTelemetry/ResourceTelemetry.test.ts`：修改；行号 85–86
+- `apps/server/src/scheduledTasks/ScheduledTaskService.ts`：修改；行号 120
+- `apps/server/src/server.ts`：修改；行号 119, 528, 877
+- `apps/server/src/serverActivation.ts`：修改；行号 8
+- `apps/server/src/serverLogger.test.ts`：修改；行号 177–180
+- `apps/server/src/serverOwnership.ts`：修改；行号 47, 58, 276
+- `apps/server/src/serverRuntimeStartup.ts`：修改；行号 349
+- `apps/server/src/serverRuntimeState.test.ts`：修改；行号 41, 263
+- `apps/server/src/serverSettings.test.ts`：修改；行号 55, 69, 1955, 2213
+- `apps/server/src/serviceLauncher.test.ts`：修改；行号 142, 145, 155–156, 161, 171–172, 219, 241, 321–323, 332, 338, 383–384
+- `apps/server/src/serviceLauncher.ts`：修改；行号 53, 88, 146, 180, 804, 833, 835
+- `apps/server/src/speech/CloudSpeech.test.ts`：修改；行号 46, 69
+- `apps/server/src/speech/SpeechService.test.ts`：修改；行号 468, 472
+- `apps/server/src/speech/native.test.ts`：修改；行号 66, 135, 139
+- `apps/server/src/startupAccess.ts`：修改；行号 4–7, 189
+- `apps/server/src/storageCleanup.test.ts`：修改；行号 1001, 1124
+- `apps/server/src/storageCleanup.ts`：修改；行号 1266
+- `apps/server/src/telemetry/AnalyticsService.test.ts`：修改；行号 124–126, 182, 190–191, 194, 305–308, 407–409
+- `apps/server/src/telemetry/AnalyticsService.ts`：修改；行号 68, 71, 74–78, 126, 134, 136–137, 142
+- `apps/server/src/telemetry/Identify.ts`：修改；行号 179
+- `apps/server/src/telemetry/ProviderDimensions.ts`：修改；行号 184
+- `apps/server/src/telemetry/ProviderUsageAnalytics.ts`：修改；行号 388
+- `apps/server/src/terminal/Manager.test.ts`：修改；行号 1861, 1877, 1925, 1941
+- `apps/server/src/terminal/Manager.ts`：修改；行号 1307
+- `apps/server/src/testUtils/managedServiceEnv.setup.ts`：修改；行号 3–4
+- `apps/server/src/textGeneration/AntigravityTextGeneration.test.ts`：修改；行号 523–535
+- `apps/server/src/textGeneration/OpenCode2TextGeneration.fixture.ts`：修改；行号 20, 41, 65
+- `apps/server/src/triage/TriageService.ts`：修改；行号 19, 100, 133
+- `apps/server/src/triage/triagePrompt.test.ts`：修改；行号 41, 47, 58–59
+- `apps/server/src/triage/triagePrompt.ts`：修改；行号 5–7, 37, 50, 122, 168, 181–182, 241, 275, 281–283, 291
+- `apps/server/src/usage/UsageService.test.ts`：修改；行号 574, 3166
+- `apps/server/src/usage/UsageService.ts`：修改；行号 181
+- `apps/server/src/vcs/CheckoutCloner.ts`：修改；行号 29
+- `apps/server/src/vcs/GitVcsDriver.ts`：修改；行号 134, 145, 308, 930–933
+- `apps/server/src/vcs/GitVcsDriverCore.test.ts`：修改；行号 1643–1648, 1656, 1974–1976, 3386, 3405, 3423, 4342, 4364, 4699, 4704, 4710–4712, 5144, 5173–5174, 5177, 5215
+- `apps/server/src/vcs/GitVcsDriverCore.ts`：修改；行号 1, 40, 59, 4355, 4358, 4370
+- `apps/server/src/vcs/VcsStatusBroadcaster.ts`：修改；行号 150, 169
+- `apps/server/src/workspace/WorkspaceFileSystem.test.ts`：修改；行号 206, 209–215, 438
+- `apps/server/src/workspace/WorkspaceFileSystem.ts`：修改；行号 1, 351
+- `apps/server/src/ws.ts`：修改；行号 1748, 1790
+- `apps/server/vite.config.ts`：修改；行号 26, 29, 34, 37, 40, 51, 60, 105, 129–132, 134–135, 137–138, 140–141, 143–147
+- `apps/web/index.html`：修改；行号 16
+- `apps/web/public/.well-known/apple-app-site-association.json`：修改；行号 8
+- `apps/web/public/.well-known/assetlinks.json`：修改；行号 26
+- `apps/web/scripts/warm-dep-cache.ts`：修改；行号 15, 20
+- `apps/web/src/agentrouterGitTreePanel.test.ts`：仅更名；行号 —
+- `apps/web/src/branding.ts`：修改；行号 28
+- `apps/web/src/browser/BrowserSurfaceSlot.tsx`：修改；行号 80
+- `apps/web/src/browser/HostedBrowserWebview.tsx`：修改；行号 108, 123, 129, 150, 276, 282, 295
+- `apps/web/src/browser/ServerBrowserSurface.tsx`：修改；行号 325, 371, 476, 497
+- `apps/web/src/browser/useBrowserViewportResize.ts`：修改；行号 63, 77
+- `apps/web/src/browserHistoryStore.ts`：修改；行号 180
+- `apps/web/src/closedViewStore.ts`：修改；行号 131
+- `apps/web/src/cloud/linkEnvironment.test.ts`：修改；行号 191
+- `apps/web/src/cloud/linkEnvironment.ts`：修改；行号 66, 102, 341
+- `apps/web/src/cloud/managedAuth.tsx`：修改；行号 68
+- `apps/web/src/cloud/publicConfig.test.ts`：修改；行号 14, 23
+- `apps/web/src/cloud/publicConfig.ts`：修改；行号 11, 50, 114
+- `apps/web/src/commandPaletteStore.ts`：修改；行号 64
+- `apps/web/src/components/AgentRouterAppIcon.tsx`：更名并修改；行号 4
+- `apps/web/src/components/AnimatedHeight.tsx`：修改；行号 19, 34
+- `apps/web/src/components/AnimatedWidth.tsx`：修改；行号 16
+- `apps/web/src/components/AppSidebarLayout.tsx`：修改；行号 318
+- `apps/web/src/components/BranchToolbarBranchSelector.tsx`：修改；行号 502
+- `apps/web/src/components/ChatMarkdown.tsx`：修改；行号 543
+- `apps/web/src/components/ChatView.tsx`：修改；行号 51, 395–397, 445, 624–626, 696, 992, 1049, 1183, 1678, 1713, 1834, 2069, 2181, 2192, 2336, 2351, 2725, 2814, 3050, 3110, 3201, 3909–3933
+- `apps/web/src/components/CommandPalette.tsx`：修改；行号 788, 1737
+- `apps/web/src/components/ComposerPromptEditorTiptap.tsx`：修改；行号 1419, 1425, 1486, 1570, 1579
+- `apps/web/src/components/CustomSnoozeDialog.tsx`：修改；行号 62
+- `apps/web/src/components/DevReplayHost.tsx`：修改；行号 24, 91, 93, 106
+- `apps/web/src/components/DiffPanel.tsx`：修改；行号 318, 626, 720
+- `apps/web/src/components/DiffWorkerPoolProvider.tsx`：修改；行号 97
+- `apps/web/src/components/GitActionsControl.tsx`：修改；行号 1208
+- `apps/web/src/components/GitHubStarPrompt.test.ts`：修改；行号 181
+- `apps/web/src/components/GitHubStarPrompt.tsx`：修改；行号 15, 60–61
+- `apps/web/src/components/HistorySwipeNavigation.tsx`：修改；行号 95
+- `apps/web/src/components/HostedEmptyState.tsx`：修改；行号 7, 14, 97, 133, 164, 167
+- `apps/web/src/components/InstallAgentRouterCommands.tsx`：更名并修改；行号 6, 16, 18–19
+- `apps/web/src/components/PersistentThreadTerminals.tsx`：修改；行号 165
+- `apps/web/src/components/ProjectCloneToastCoordinator.tsx`：修改；行号 91, 219
+- `apps/web/src/components/ProjectScriptsControl.tsx`：修改；行号 6, 61, 69, 135, 163
+- `apps/web/src/components/ReopenClosedViewShortcut.tsx`：修改；行号 155, 190
+- `apps/web/src/components/RightPanelTabs.tsx`：修改；行号 450, 1133, 1362
+- `apps/web/src/components/ServerUpdateAction.tsx`：修改；行号 16–19, 168, 207, 290–291, 313, 437
+- `apps/web/src/components/Sidebar.tsx`：修改；行号 1308, 1825, 1980, 2176, 2202, 3178
+- `apps/web/src/components/SourceControlAppAccessNotice.tsx`：修改；行号 12, 54
+- `apps/web/src/components/ThreadRouteView.tsx`：修改；行号 122
+- `apps/web/src/components/ThreadTerminalDrawer.tsx`：修改；行号 690, 697, 710, 718, 726, 1831
+- `apps/web/src/components/agentrouter-gittree/AgentRouterGitTree.browser.test.tsx`：更名并修改；行号 10
+- `apps/web/src/components/agentrouter-gittree/AgentRouterGitTree.tsx`：更名并修改；行号 78
+- `apps/web/src/components/agentrouter-gittree/TraceDetailDrawer.tsx`：仅更名；行号 —
+- `apps/web/src/components/agentrouter-gittree/TraceNodeVisuals.tsx`：仅更名；行号 —
+- `apps/web/src/components/agentrouter-gittree/process-types.ts`：仅更名；行号 —
+- `apps/web/src/components/agentrouter-gittree/projection.test.ts`：更名并修改；行号 57
+- `apps/web/src/components/agentrouter-gittree/projection.ts`：仅更名；行号 —
+- `apps/web/src/components/agentrouter-gittree/workspaceFiles.ts`：仅更名；行号 —
+- `apps/web/src/components/auth/ConnectAgentSurface.tsx`：修改；行号 151
+- `apps/web/src/components/auth/PairingRouteSurface.tsx`：修改；行号 96, 244
+- `apps/web/src/components/chat/AssistantCitationChip.tsx`：修改；行号 67, 88
+- `apps/web/src/components/chat/AssistantCitationCommentEditor.tsx`：修改；行号 1–4, 57
+- `apps/web/src/components/chat/AssistantCitationSource.tsx`：修改；行号 351
+- `apps/web/src/components/chat/AssistantSelectionToolbar.tsx`：修改；行号 41, 50
+- `apps/web/src/components/chat/ChangedFilesTree.tsx`：修改；行号 301
+- `apps/web/src/components/chat/ChatCanvas.tsx`：修改；行号 32
+- `apps/web/src/components/chat/ChatComposer.tsx`：修改；行号 586, 604, 625, 650, 791, 1012, 1018, 1123, 1340, 1378, 1383, 1388, 1407, 1470, 1489, 2131, 2651, 2795, 2840, 2846
+- `apps/web/src/components/chat/ChatHeader.tsx`：修改；行号 125, 222
+- `apps/web/src/components/chat/CommandOutputPanel.tsx`：修改；行号 47
+- `apps/web/src/components/chat/ComposerAttachmentStrip.tsx`：修改；行号 86
+- `apps/web/src/components/chat/ComposerBannerStack.tsx`：修改；行号 81
+- `apps/web/src/components/chat/ComposerCommandMenu.tsx`：修改；行号 106
+- `apps/web/src/components/chat/ComposerCommandMenuLayer.tsx`：修改；行号 27
+- `apps/web/src/components/chat/ComposerImageThumbnail.tsx`：修改；行号 31
+- `apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx`：修改；行号 121, 153
+- `apps/web/src/components/chat/ComposerSpeechButton.tsx`：修改；行号 85
+- `apps/web/src/components/chat/ComposerStashMenu.tsx`：修改；行号 132
+- `apps/web/src/components/chat/DraftHeroProjectHeading.tsx`：修改；行号 19
+- `apps/web/src/components/chat/HtmlRenderFrame.tsx`：修改；行号 65
+- `apps/web/src/components/chat/MarkdownCodeBlock.tsx`：修改；行号 345
+- `apps/web/src/components/chat/MarkdownMath.tsx`：修改；行号 22
+- `apps/web/src/components/chat/McpAppFrame.tsx`：修改；行号 260, 415, 421
+- `apps/web/src/components/chat/MessagesTimeline.browser.test.tsx`：修改；行号 862
+- `apps/web/src/components/chat/MessagesTimeline.logic.ts`：修改；行号 68, 198, 586
+- `apps/web/src/components/chat/MessagesTimeline.tsx`：修改；行号 10, 177, 796, 819, 1786
+- `apps/web/src/components/chat/ModelPickerContent.tsx`：修改；行号 290, 341, 392
+- `apps/web/src/components/chat/ModelPickerSidebar.tsx`：修改；行号 61
+- `apps/web/src/components/chat/OpenInPickerShortcut.ts`：修改；行号 64
+- `apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx`：修改；行号 173
+- `apps/web/src/components/chat/QueuedRunsControl.tsx`：修改；行号 461–463
+- `apps/web/src/components/chat/RightPanelSurfaceContent.tsx`：修改；行号 30–32, 279
+- `apps/web/src/components/chat/SideChatPane.tsx`：修改；行号 45
+- `apps/web/src/components/chat/ThreadActivityAnnouncer.tsx`：修改；行号 28
+- `apps/web/src/components/chat/ThreadDetailsCard.tsx`：修改；行号 65, 74
+- `apps/web/src/components/chat/ThreadDetailsPanel.tsx`：修改；行号 11, 95
+- `apps/web/src/components/chat/ThreadFindBar.tsx`：修改；行号 32
+- `apps/web/src/components/chat/ThreadTimeline.tsx`：修改；行号 50
+- `apps/web/src/components/chat/TimelineUserMessageRow.tsx`：修改；行号 891
+- `apps/web/src/components/chat/TimelineWorkGroupRows.tsx`：修改；行号 209, 235
+- `apps/web/src/components/chat/VoiceInputPill.tsx`：修改；行号 12
+- `apps/web/src/components/chat/VoiceInputSetup.tsx`：修改；行号 59
+- `apps/web/src/components/chat/WorkLog.tsx`：修改；行号 142
+- `apps/web/src/components/chat/composerContextUndo.ts`：修改；行号 51
+- `apps/web/src/components/chat/guestMessageStyle.tsx`：修改；行号 6
+- `apps/web/src/components/chat/threadContextDrag.ts`：修改；行号 13
+- `apps/web/src/components/chat/threadFindHighlights.ts`：修改；行号 125, 212
+- `apps/web/src/components/chat/useAssistantCitationTarget.ts`：修改；行号 124, 133
+- `apps/web/src/components/chat/useAttachmentPreviewHandoff.ts`：修改；行号 40
+- `apps/web/src/components/chat/useChatShortcuts.ts`：修改；行号 123
+- `apps/web/src/components/chat/useComposerMenuItems.ts`：修改；行号 284
+- `apps/web/src/components/chat/useComposerRestingTransition.ts`：修改；行号 72, 376, 395, 440
+- `apps/web/src/components/chat/useComposerSend.ts`：修改；行号 359
+- `apps/web/src/components/chat/useComposerStash.ts`：修改；行号 698
+- `apps/web/src/components/chat/useComposerTypingGuard.ts`：修改；行号 42
+- `apps/web/src/components/chat/useDraftEnvironmentRouting.ts`：修改；行号 114, 175, 180
+- `apps/web/src/components/chat/useDraftHeroLayoutTransition.ts`：修改；行号 22
+- `apps/web/src/components/chat/usePasteToFocusComposer.ts`：修改；行号 20
+- `apps/web/src/components/chat/useRestingComposerControlsLayout.ts`：修改；行号 48
+- `apps/web/src/components/chat/useRightPanelActions.ts`：修改；行号 319
+- `apps/web/src/components/chat/useThreadFind.ts`：修改；行号 183, 189, 199
+- `apps/web/src/components/chat/useThreadFindNavigation.ts`：修改；行号 229, 254, 287
+- `apps/web/src/components/chat/useThreadFindPositionReader.ts`：修改；行号 43
+- `apps/web/src/components/chat/useTimelineFollow.ts`：修改；行号 354, 522
+- `apps/web/src/components/clerk/MobileClientsUserProfilePage.logic.ts`：修改；行号 24
+- `apps/web/src/components/cloud/CloudEnvironmentConnectList.tsx`：修改；行号 126, 224, 234
+- `apps/web/src/components/cloud/ConnectCliAuthSurface.tsx`：修改；行号 37
+- `apps/web/src/components/composerInlineTokenPaste.test.ts`：修改；行号 2–6, 49
+- `apps/web/src/components/contextChipParts.tsx`：修改；行号 257
+- `apps/web/src/components/desktop/DesktopAppActivationCoordinator.tsx`：修改；行号 71–73, 98
+- `apps/web/src/components/desktop/DesktopWebLinkCoordinator.browser.test.tsx`：修改；行号 274
+- `apps/web/src/components/desktop/DesktopWebLinkCoordinator.tsx`：修改；行号 251
+- `apps/web/src/components/desktop/SnapShotCoordinator.tsx`：修改；行号 470, 478
+- `apps/web/src/components/desktopUpdate.logic.ts`：修改；行号 28, 38, 80, 83, 85, 126
+- `apps/web/src/components/device/DeviceDuoViewport.tsx`：修改；行号 6–9, 48, 56
+- `apps/web/src/components/device/DevicePhoneViewport.tsx`：修改；行号 3–6, 9–12, 42, 48
+- `apps/web/src/components/device/DeviceStreamView.tsx`：修改；行号 25–28, 208
+- `apps/web/src/components/diffs/DiffCommentAnnotation.tsx`：修改；行号 75
+- `apps/web/src/components/diffs/DiffFileLoadingBoundary.tsx`：修改；行号 23
+- `apps/web/src/components/diffs/DiffFileTree.tsx`：修改；行号 101, 106, 152
+- `apps/web/src/components/files/AttachmentFilePreview.tsx`：修改；行号 168, 176, 217
+- `apps/web/src/components/files/BinaryViewer.tsx`：修改；行号 52, 112
+- `apps/web/src/components/files/BrowserDocumentFrame.tsx`：修改；行号 195, 230, 271, 308
+- `apps/web/src/components/files/DocumentPages.tsx`：修改；行号 84, 94
+- `apps/web/src/components/files/FileBrowserPanel.tsx`：修改；行号 336, 362, 386, 397, 428, 443, 449
+- `apps/web/src/components/files/FilePreviewPanel.tsx`：修改；行号 645, 840, 1241
+- `apps/web/src/components/files/FontViewer.tsx`：修改；行号 60
+- `apps/web/src/components/files/InlineAudioPreview.tsx`：修改；行号 27
+- `apps/web/src/components/files/LargeTextViewer.tsx`：修改；行号 53
+- `apps/web/src/components/files/NotebookPreview.tsx`：修改；行号 63
+- `apps/web/src/components/files/OfficeViewer.tsx`：修改；行号 98
+- `apps/web/src/components/files/OpenXmlOfficeViewer.tsx`：修改；行号 62
+- `apps/web/src/components/files/PdfViewer.tsx`：修改；行号 61, 114, 174, 232, 281, 296, 309, 313
+- `apps/web/src/components/files/PreviewImageContent.tsx`：修改；行号 23
+- `apps/web/src/components/files/ProductClaimsHandoff.browser.test.tsx`：修改；行号 12
+- `apps/web/src/components/files/SemanticFileExplorer.tsx`：修改；行号 42, 288
+- `apps/web/src/components/files/VirtualTablePreview.tsx`：修改；行号 26, 42, 187, 277, 307, 338, 350, 369, 409
+- `apps/web/src/components/files/extendedDocumentPreview.ts`：修改；行号 660
+- `apps/web/src/components/files/fileAttribution.ts`：修改；行号 9
+- `apps/web/src/components/files/fileSaveSessions.ts`：修改；行号 169
+- `apps/web/src/components/files/office/OfficePages.tsx`：修改；行号 39, 56, 149, 159, 166, 176
+- `apps/web/src/components/files/office/Presentation.tsx`：修改；行号 32
+- `apps/web/src/components/files/office/Spreadsheet.tsx`：修改；行号 58, 182, 186
+- `apps/web/src/components/files/office/WordDocument.tsx`：修改；行号 34, 139
+- `apps/web/src/components/files/projectFilesQueryState.ts`：修改；行号 7, 81
+- `apps/web/src/components/files/useDirectoryEntries.ts`：修改；行号 108
+- `apps/web/src/components/guest/GuestHtmlRender.tsx`：修改；行号 41, 50, 54
+- `apps/web/src/components/guest/GuestPage.tsx`：修改；行号 209, 230, 267, 299, 304, 478, 487
+- `apps/web/src/components/media/AttachmentImage.tsx`：修改；行号 51
+- `apps/web/src/components/onboarding/FirstRunGate.tsx`：修改；行号 145, 153, 166
+- `apps/web/src/components/onboarding/WelcomeWizard.tsx`：修改；行号 98, 149, 348, 562, 600, 687, 690, 692, 694, 774, 1107, 1279, 1883, 1895, 1901
+- `apps/web/src/components/preview/AgentBrowserCursor.tsx`：修改；行号 69
+- `apps/web/src/components/preview/PreviewAnnotationSpeech.tsx`：修改；行号 46, 106, 124, 128
+- `apps/web/src/components/preview/PreviewPanelShell.tsx`：修改；行号 87, 101
+- `apps/web/src/components/preview/PreviewView.tsx`：修改；行号 205, 834, 842, 880
+- `apps/web/src/components/preview/ThreadPreviewMiniPlayer.tsx`：修改；行号 454
+- `apps/web/src/components/preview/ZoomIndicator.tsx`：修改；行号 17
+- `apps/web/src/components/preview/usePreviewBridge.ts`：修改；行号 87
+- `apps/web/src/components/projectScriptEditor.tsx`：修改；行号 302
+- `apps/web/src/components/promptLinks/HostedPromptLinkLanding.tsx`：修改；行号 12, 146, 197–198
+- `apps/web/src/components/promptLinks/NewThreadLinkView.tsx`：修改；行号 348, 422
+- `apps/web/src/components/promptLinks/ThreadLinkPrompt.tsx`：修改；行号 23
+- `apps/web/src/components/promptLinks/linkedPrompt.ts`：修改；行号 12
+- `apps/web/src/components/pullRequest/PullRequestCodeTab.tsx`：修改；行号 533, 545, 1436
+- `apps/web/src/components/pullRequest/PullRequestCommentForm.tsx`：修改；行号 61
+- `apps/web/src/components/pullRequest/PullRequestDetailPanel.tsx`：修改；行号 442, 496, 591, 614
+- `apps/web/src/components/pullRequest/PullRequestGuideTab.tsx`：修改；行号 1–5, 89
+- `apps/web/src/components/pullRequest/PullRequestReviewForm.tsx`：修改；行号 3–7, 102
+- `apps/web/src/components/pullRequest/PullRequestsColumn.tsx`：修改；行号 42, 119, 137, 154
+- `apps/web/src/components/pullRequest/PullRequestsPage.tsx`：修改；行号 780, 800, 850, 937, 1033, 1450
+- `apps/web/src/components/pullRequest/guide/GuideTour.tsx`：修改；行号 92
+- `apps/web/src/components/pullRequest/usePullRequestListView.ts`：修改；行号 186
+- `apps/web/src/components/pullRequest/useThreadLinkedPullRequest.ts`：修改；行号 53
+- `apps/web/src/components/settings/AcpSessionManagementSection.tsx`：修改；行号 121
+- `apps/web/src/components/settings/AddEnvironmentDialog.tsx`：修改；行号 5–8, 132
+- `apps/web/src/components/settings/CliCommandSettingsRow.browser.test.tsx`：修改；行号 10, 15, 19, 43–44
+- `apps/web/src/components/settings/CliCommandSettingsRow.tsx`：修改；行号 15–17, 20, 56, 58, 63
+- `apps/web/src/components/settings/CodexSetupSection.tsx`：修改；行号 311, 336, 358, 428, 490, 593, 599, 1099
+- `apps/web/src/components/settings/FontFamilyPicker.tsx`：修改；行号 104
+- `apps/web/src/components/settings/IntegrationsSettings.logic.test.ts`：修改；行号 79
+- `apps/web/src/components/settings/MicrophoneTest.tsx`：修改；行号 60
+- `apps/web/src/components/settings/MultipleAccountsNote.tsx`：修改；行号 37
+- `apps/web/src/components/settings/ProjectActionsSettings.tsx`：修改；行号 3, 11, 77, 89, 142, 144
+- `apps/web/src/components/settings/ProjectSettingsPanel.logic.test.ts`：修改；行号 46, 64
+- `apps/web/src/components/settings/ProviderAuthTerminal.tsx`：修改；行号 26
+- `apps/web/src/components/settings/ProviderModelsSection.tsx`：修改；行号 173
+- `apps/web/src/components/settings/SavedEnvironmentRows.tsx`：修改；行号 614
+- `apps/web/src/components/settings/SecretsSettings.tsx`：修改；行号 50
+- `apps/web/src/components/settings/SettingInheritance.test.ts`：修改；行号 66, 81
+- `apps/web/src/components/settings/SettingInheritance.tsx`：修改；行号 29, 170–174
+- `apps/web/src/components/settings/SettingsFontPreviews.tsx`：修改；行号 162, 176
+- `apps/web/src/components/settings/SettingsPanels.logic.ts`：修改；行号 166
+- `apps/web/src/components/settings/SettingsScopeContext.tsx`：修改；行号 3–4, 6, 27, 30, 34–35, 40
+- `apps/web/src/components/settings/SettingsSidebarNav.tsx`：修改；行号 161, 197
+- `apps/web/src/components/settings/SnapShotSettings.logic.test.ts`：修改；行号 154
+- `apps/web/src/components/settings/SnapShotSetupDialog.tsx`：修改；行号 367
+- `apps/web/src/components/settings/SourceControlAppSignInSettings.tsx`：修改；行号 14, 53
+- `apps/web/src/components/settings/TelemetryExportSettings.tsx`：修改；行号 2–6, 162
+- `apps/web/src/components/settings/ThemeColorPicker.tsx`：修改；行号 281
+- `apps/web/src/components/settings/ThemeEditorPanel.tsx`：修改；行号 468, 474, 565, 626
+- `apps/web/src/components/settings/TypographySettings.tsx`：修改；行号 345, 417
+- `apps/web/src/components/settings/VoiceSettingsPanel.tsx`：修改；行号 623, 634, 1022, 1158
+- `apps/web/src/components/settings/scopedSettings.test.ts`：修改；行号 267
+- `apps/web/src/components/settings/scopedSettings.ts`：修改；行号 14, 88, 167–168, 478
+- `apps/web/src/components/settings/settingsLayout.tsx`：修改；行号 475–476
+- `apps/web/src/components/settings/settingsSearch.ts`：修改；行号 544, 826, 903, 1106, 1226–1228, 1289, 1322
+- `apps/web/src/components/settings/updateTrackSwitch.logic.test.ts`：修改；行号 83
+- `apps/web/src/components/settings/useSnapShotShortcutRecorder.tsx`：修改；行号 76
+- `apps/web/src/components/sidebar/SidebarListMarkers.tsx`：修改；行号 25
+- `apps/web/src/components/sidebar/SidebarProviderUpdatePill.tsx`：修改；行号 189, 197
+- `apps/web/src/components/sidebar/UpdateEverythingDialog.tsx`：修改；行号 149
+- `apps/web/src/components/sidebar/updateEverything.logic.test.ts`：修改；行号 115, 188, 243–246, 337
+- `apps/web/src/components/sidebar/updateEverything.logic.ts`：修改；行号 300
+- `apps/web/src/components/sidebar/updateEverythingRun.tsx`：修改；行号 345
+- `apps/web/src/components/ui/middle-truncate.tsx`：修改；行号 22
+- `apps/web/src/components/ui/toast.tsx`：修改；行号 472, 562
+- `apps/web/src/components/ui/tooltip.tsx`：修改；行号 67
+- `apps/web/src/components/usage/UsageLimits.tsx`：修改；行号 109
+- `apps/web/src/components/usage/UsageLimitsPooled.tsx`：修改；行号 277
+- `apps/web/src/components/usage/UsagePage.tsx`：修改；行号 183, 321, 368
+- `apps/web/src/components/usage/UsageProviderChart.tsx`：修改；行号 337
+- `apps/web/src/connection/clientMetadata.ts`：修改；行号 80, 89
+- `apps/web/src/connection/platform.ts`：修改；行号 24–27, 254
+- `apps/web/src/desktopAppActivation.ts`：修改；行号 88, 102, 116
+- `apps/web/src/diffPanelStore.ts`：修改；行号 170
+- `apps/web/src/env.ts`：修改；行号 5
+- `apps/web/src/guestPage.ts`：修改；行号 1
+- `apps/web/src/hooks/FileMetadataThreadProvider.tsx`：修改；行号 32
+- `apps/web/src/hooks/useAgentRouterProjectFileScripts.ts`：更名并修改；行号 2, 4–5, 7, 11, 13, 15–16, 19, 22, 26, 39, 46, 49–50
+- `apps/web/src/hooks/useCopyToClipboard.ts`：修改；行号 235
+- `apps/web/src/hooks/useHandleNewThread.test.ts`：修改；行号 204–205
+- `apps/web/src/hooks/useHandleNewThread.ts`：修改；行号 6–10, 27–30, 45, 195
+- `apps/web/src/hooks/useLiveRefresh.ts`：修改；行号 102
+- `apps/web/src/hooks/useProactivePanels.ts`：修改；行号 72
+- `apps/web/src/hooks/useResizableWidth.ts`：修改；行号 103
+- `apps/web/src/hooks/useStableCallback.ts`：修改；行号 10
+- `apps/web/src/hooks/useStartTriage.ts`：修改；行号 19, 33, 80
+- `apps/web/src/hooks/useWorkspaceMutationRefresh.ts`：修改；行号 19
+- `apps/web/src/i18n/domains/chat.ts`：修改；行号 5–12
+- `apps/web/src/i18n/domains/p2_chat_ext_1.ts`：修改；行号 184, 361
+- `apps/web/src/i18n/domains/p2_cloud_guest.ts`：修改；行号 172–174, 430
+- `apps/web/src/i18n/domains/p2_files_diffs_misc.ts`：修改；行号 83, 87, 95–98
+- `apps/web/src/i18n/domains/p2_settings_1.ts`：修改；行号 148–149, 469–470
+- `apps/web/src/i18n/domains/p2_settings_2.ts`：修改；行号 348–349, 405–406, 635–639, 653–654, 657–659, 697–698, 790–791
+- `apps/web/src/i18n/domains/p2_settings_5.ts`：修改；行号 833–834, 911–912
+- `apps/web/src/i18n/domains/p2_settings_6.ts`：修改；行号 236–239
+- `apps/web/src/i18n/domains/p2_settings_7.ts`：修改；行号 310–313, 401, 635
+- `apps/web/src/i18n/domains/providerMeta.ts`：修改；行号 140
+- `apps/web/src/i18n/domains/settings.ts`：修改；行号 187, 359–361
+- `apps/web/src/i18n/store.ts`：修改；行号 5
+- `apps/web/src/lib/agentrouterProjectFileDefaults.ts`：更名并修改；行号 2, 4, 6, 15, 18, 21, 27, 31
+- `apps/web/src/lib/bootError.test.ts`：修改；行号 1–5, 28–30, 52–53, 55, 60, 63
+- `apps/web/src/lib/bootError.ts`：修改；行号 3–4, 25, 31, 237
+- `apps/web/src/lib/layoutStorage.test.ts`：修改；行号 4–5, 8
+- `apps/web/src/lib/runtime.test.ts`：修改；行号 30–31
+- `apps/web/src/lib/storage.ts`：修改；行号 45, 50
+- `apps/web/src/panelAnimations.ts`：修改；行号 15, 59
+- `apps/web/src/reactCompilerCoverage.test.ts`：修改；行号 39
+- `apps/web/src/rightPanelStore.ts`：修改；行号 85, 1276
+- `apps/web/src/routes/__root.tsx`：修改；行号 66, 380
+- `apps/web/src/routes/_chat.index.tsx`：修改；行号 55
+- `apps/web/src/shortcutModifierState.ts`：修改；行号 34
+- `apps/web/src/shortcuts/chatRouteCommands.ts`：修改；行号 151
+- `apps/web/src/speech/useDictationShortcut.ts`：修改；行号 68, 81
+- `apps/web/src/speech/useDictationSubmissionShortcut.ts`：修改；行号 12, 16
+- `apps/web/src/speech/useEnvironmentSpeechInput.ts`：修改；行号 210, 215, 227, 378, 396, 422, 431
+- `apps/web/src/speech/useTextFieldSpeech.tsx`：修改；行号 25
+- `apps/web/src/state/desktopCliCommand.ts`：修改；行号 15, 24
+- `apps/web/src/state/olderSettledShelf.ts`：修改；行号 41, 95
+- `apps/web/src/state/peerLinks.ts`：修改；行号 81
+- `apps/web/src/state/primaryEnvironment.test.ts`：修改；行号 31
+- `apps/web/src/state/primaryEnvironment.ts`：修改；行号 21
+- `apps/web/src/state/queries.ts`：修改；行号 84, 143
+- `apps/web/src/state/terminalSessions.test.ts`：修改；行号 154
+- `apps/web/src/terminalUiStateStore.ts`：修改；行号 22
+- `apps/web/src/themePalette.ts`：修改；行号 16–17, 400, 404
+- `apps/web/src/versionSkew.test.ts`：修改；行号 20
+- `apps/web/src/versionSkew.ts`：修改；行号 76
+- `apps/web/src/vite-env.d.ts`：修改；行号 17–18, 30
+- `apps/web/vite.config.ts`：修改；行号 30, 37, 46–48, 51, 54, 68, 72–74, 171–172, 210, 252, 306, 319, 322
+- `assets/README.md`：修改；行号 1, 3, 5
+- `assets/agentrouter/icon.jpg`：仅更名；行号 —
+- `assets/prod/agentrouter-black-web-apple-touch-180.png`：仅更名；行号 —
+- `assets/prod/agentrouter-black-web-favicon-16x16.png`：仅更名；行号 —
+- `assets/prod/agentrouter-black-web-favicon-32x32.png`：仅更名；行号 —
+- `assets/prod/agentrouter-black-web-favicon.ico`：仅更名；行号 —
+- `assets/prod/agentrouter-black-web-icon-192x192.png`：仅更名；行号 —
+- `assets/prod/agentrouter-black-web-icon-512x512.png`：仅更名；行号 —
+- `assets/prod/agentrouter-black-windows.ico`：仅更名；行号 —
+- `docs/README.md`：修改；行号 1, 3, 5, 20, 30, 36
+- `docs/internals/composer-context-references.md`：修改；行号 3
+- `docs/internals/devcontainer.md`：修改；行号 3, 9, 14
+- `docs/internals/devices.md`：修改；行号 12
+- `docs/internals/effect-services.md`：修改；行号 42
+- `docs/internals/environment-auth.md`：修改；行号 13, 44, 110, 112
+- `docs/internals/glossary.md`：修改；行号 3, 8–18, 36, 39
+- `docs/internals/linux-snap-shot.md`：修改；行号 76, 94, 98
+- `docs/internals/mobile-development.md`：修改；行号 74, 76
+- `docs/internals/mobile-navigation.md`：修改；行号 69–70, 76
+- `docs/internals/open-source-licenses.md`：修改；行号 6
+- `docs/internals/overview.md`：修改；行号 3
+- `docs/internals/product-analytics.md`：修改；行号 61, 68, 154
+- `docs/internals/providers.md`：修改；行号 18, 95, 99
+- `docs/internals/t3-connect.md`：修改；行号 146, 167
+- `docs/internals/testing.md`：修改；行号 24, 28
+- `docs/internals/web-ui.md`：修改；行号 65, 71
+- `docs/operations/android-notifications.md`：修改；行号 9, 16, 25–26, 35, 39, 41, 48, 55, 80, 110–111, 114
+- `docs/operations/background-verification.md`：修改；行号 10, 13, 48
+- `docs/operations/connect-setup.md`：修改；行号 19–22, 47, 55, 58–59, 68–69, 73, 82–86, 88, 92, 99, 105–106, 108, 121–122, 129–130
+- `docs/operations/development.md`：修改；行号 24, 44, 46
+- `docs/operations/mobile-app-store-screenshots.md`：修改；行号 3
+- `docs/operations/observability.md`：修改；行号 3–5, 13, 24, 39, 42, 87–89, 107, 194–199, 206–207, 232, 237–240, 246–248, 268, 469, 591, 602–607, 611–615, 617, 622, 627, 647, 649, 665, 669, 676, 704, 714, 718
+- `docs/operations/relay-observability.md`：修改；行号 3, 7, 9–13, 15–17, 20, 37, 98, 103, 110, 119, 173, 175, 199, 225, 233, 237
+- `docs/operations/release.md`：修改；行号 1, 9, 12, 14, 22
+- `docs/orchestration-v2/core-graph-and-data-model.md`：修改；行号 19
+- `docs/orchestration-v2/orchestrator-mcp-server.md`：修改；行号 72, 168, 416
+- `docs/orchestration-v2/testing-strategy.md`：修改；行号 156
+- `docs/user/activity-log.md`：修改；行号 23
+- `docs/user/appearance.md`：修改；行号 53, 65, 83, 103
+- `docs/user/background-service.md`：修改；行号 3, 5, 10, 12–20, 23, 26, 29, 33, 35, 38, 41, 43, 49–50, 57–59, 64, 68–69, 74, 77, 79, 83, 87, 98, 102, 113, 120–121, 125, 143–144, 151–152, 156, 158, 165, 172–173, 178, 195
+- `docs/user/browser-import.md`：修改；行号 13, 15
+- `docs/user/composer.md`：修改；行号 57, 121, 165, 218, 241, 284, 364, 413
+- `docs/user/cursor.md`：修改；行号 14–15, 18, 22, 31, 50, 79, 93
+- `docs/user/default-browser.md`：修改；行号 3, 6, 10, 19
+- `docs/user/devices.md`：修改；行号 6, 32, 82, 111, 113, 120, 122, 130, 132, 140, 145, 159, 166, 168
+- `docs/user/faq.md`：修改；行号 5, 7, 11, 13, 17, 23, 33, 37, 39, 43, 45, 55, 69, 89
+- `docs/user/html-renders.md`：修改；行号 5, 7, 9, 17, 19
+- `docs/user/install.md`：修改；行号 3, 7, 11, 18, 22, 34, 51, 56, 62, 71, 75, 81, 95–96
+- `docs/user/keybindings.md`：修改；行号 90, 100, 103
+- `docs/user/managed-policy.md`：修改；行号 3, 5, 11, 14–15, 41, 49–57, 64, 67–70, 73–76, 79, 81, 85, 87, 92–93, 98, 100, 106–107, 113, 118–120, 125, 129, 134–135, 151, 158, 164, 186, 201, 206, 213, 216, 224, 228, 234–236, 241, 245, 249, 255, 267, 281–283, 287, 294–295, 298–302, 305, 307
+- `docs/user/mobile-notifications.md`：修改；行号 9
+- `docs/user/open-source-licenses.md`：修改；行号 3, 8, 10–11
+- `docs/user/outside-agents.md`：修改；行号 3, 45, 67, 78, 99, 103–106
+- `docs/user/permission-modes.md`：修改；行号 37, 44
+- `docs/user/portable-handoffs.md`：修改；行号 3, 6, 15, 23, 26, 31, 37, 42
+- `docs/user/project-settings.md`：修改；行号 183–186, 194, 199, 207–208, 213, 232, 258, 272
+- `docs/user/prompt-links.md`：修改；行号 3, 15, 44, 47, 51, 54–55, 61, 63
+- `docs/user/providers-acp.md`：修改；行号 3, 5, 8, 12, 39, 44, 47, 49, 51, 63, 91, 96, 101, 105, 115, 120–121, 124, 134
+- `docs/user/providers-antigravity.md`：修改；行号 3, 11, 28, 33, 85, 94, 142
+- `docs/user/providers-claude.md`：修改；行号 3, 45, 73, 123, 127
+- `docs/user/providers-codex.md`：修改；行号 3, 8, 11, 18, 27, 40, 63, 77
+- `docs/user/providers-fx.md`：修改；行号 3, 18, 26, 39, 41
+- `docs/user/providers-kiro.md`：修改；行号 3, 8, 17, 43, 50
+- `docs/user/providers-muse.md`：修改；行号 5, 17, 52, 62
+- `docs/user/providers-opencode.md`：修改；行号 5, 10, 16, 25, 34–35, 40, 70
+- `docs/user/providers-pi.md`：修改；行号 3, 8–9, 12, 22–23, 38, 44, 51, 53, 57, 62, 71–73, 81
+- `docs/user/remote-access.md`：修改；行号 3, 15, 20–25, 44, 50–52, 75–81, 88, 122, 128, 133, 136, 178, 184, 196, 211, 217, 226, 231–232, 246, 268, 271–274, 291–292, 298, 302, 306–309, 311–312, 316, 368, 380, 384, 426, 428, 440–441, 444–445, 461
+- `docs/user/secrets-1password-connect.md`：修改；行号 4, 12–13, 15, 56
+- `docs/user/secrets-1password-service-account.md`：修改；行号 3, 17, 21, 51
+- `docs/user/secrets.md`：修改；行号 3–4, 12, 14, 33, 40, 45, 56, 59
+- `docs/user/snap-shot.md`：修改；行号 27, 30, 39, 51, 72, 79, 84, 90, 95
+- `docs/user/source-control.md`：修改；行号 3, 19–20, 25, 31, 44, 50, 54, 90, 94, 96–97, 102, 135–136, 147, 162, 263–264, 266
+- `docs/user/t3-connect-troubleshooting.md`：修改；行号 8, 25, 31, 34, 60, 62, 64–65, 67, 70, 114, 119, 124, 134, 136–137, 143, 145, 147, 152
+- `docs/user/telemetry.md`：修改；行号 3, 17, 23–24, 30, 33, 45, 74, 76–77
+- `docs/user/terminal.md`：修改；行号 4, 7, 22, 24, 28–29
+- `docs/user/thread-migration.md`：修改；行号 3
+- `docs/user/thread-sidebar.md`：修改；行号 21, 34–35, 135, 147, 191–192, 197, 261, 308
+- `docs/user/triage.md`：修改；行号 3, 12, 18, 22, 28
+- `docs/user/updating.md`：修改；行号 3, 7, 15, 17
+- `docs/user/usage.md`：修改；行号 24, 27–29, 45–46, 90, 154, 160, 186, 188
+- `docs/user/voice-input.md`：修改；行号 24, 43, 83
+- `docs/user/welcome-wizard.md`：修改；行号 3, 7–8, 17, 25–26, 29–31, 33, 41, 44, 50, 62, 74, 78, 84, 89
+- `evals/README.md`：修改；行号 3, 41
+- `evals/mcp-tool-use/README.md`：修改；行号 3–5, 239
+- `evals/mcp-tool-use/devices.test.ts`：修改；行号 90, 178, 182, 218–219, 327, 335, 354, 440, 535, 664, 744, 833
+- `evals/mcp-tool-use/devices.ts`：修改；行号 32, 176, 413–414, 687, 700–707
+- `evals/mcp-tool-use/run.test.ts`：修改；行号 46, 465, 511, 841–844, 906–909, 986–987, 1110, 1168, 1422, 1453, 1539, 1685–1686, 1759–1762, 1832–1835, 1856, 2051, 2097, 2119, 2188, 2308, 2321, 2389, 2466, 2510, 2512, 2586, 2613, 2655, 2715, 2746, 2771, 2795, 2857, 3074, 3419, 3465, 3608, 3910, 4011–4013, 4179, 4186, 4200, 4207, 4221, 4228, 4242, 4249, 4263, 4270, 4284–4286, 4293, 4307, 4340–4342, 4379–4381
+- `evals/mcp-tool-use/run.ts`：修改；行号 394–395, 702, 716, 777, 1202, 1924
+- `evals/mcp-tool-use/secret-grading.test.ts`：修改；行号 17, 422, 447, 450–451, 1008, 1034–1036, 1047, 1682, 1746
+- `evals/mcp-tool-use/secret-grading.ts`：修改；行号 556, 1548, 1723
+- `evals/mcp-tool-use/trim-capture.ts`：修改；行号 4, 131, 155
+- `evals/thread-titles/cases.ts`：修改；行号 94, 97
+- `examples/product-claims-review/README.md`：修改；行号 3, 8, 23
+- `infra/relay/.env.example`：修改；行号 34
+- `infra/relay/README.md`：修改；行号 10, 19, 79, 83, 100–101, 116, 163
+- `infra/relay/alchemy.run.ts`：修改；行号 20
+- `infra/relay/scripts/android-push-smoke.ts`：修改；行号 123
+- `infra/relay/scripts/tunnel-census.ts`：修改；行号 13
+- `infra/relay/src/Config.ts`：修改；行号 76
+- `infra/relay/src/WebCrypto.ts`：修改；行号 4
+- `infra/relay/src/agentActivity/AgentActivityPublisher.ts`：修改；行号 52
+- `infra/relay/src/agentActivity/AgentActivityRows.ts`：修改；行号 92
+- `infra/relay/src/agentActivity/ApnsClient.test.ts`：修改；行号 35
+- `infra/relay/src/agentActivity/ApnsClient.ts`：修改；行号 265
+- `infra/relay/src/agentActivity/ApnsDeliveries.test.ts`：修改；行号 42, 76
+- `infra/relay/src/agentActivity/ApnsDeliveries.ts`：修改；行号 507
+- `infra/relay/src/agentActivity/ApnsDeliveryQueue.test.ts`：修改；行号 23
+- `infra/relay/src/agentActivity/ApnsDeliveryQueue.ts`：修改；行号 54, 78
+- `infra/relay/src/agentActivity/ApnsProviderTokens.ts`：修改；行号 20
+- `infra/relay/src/agentActivity/DeliveryAttempts.ts`：修改；行号 68
+- `infra/relay/src/agentActivity/Devices.ts`：修改；行号 71
+- `infra/relay/src/agentActivity/FcmAssertionSigner.ts`：修改；行号 35
+- `infra/relay/src/agentActivity/FcmClient.ts`：修改；行号 62
+- `infra/relay/src/agentActivity/FcmDeliveries.ts`：修改；行号 138
+- `infra/relay/src/agentActivity/FcmDeliveryQueueSender.ts`：修改；行号 14
+- `infra/relay/src/agentActivity/LiveActivities.test.ts`：修改；行号 14
+- `infra/relay/src/agentActivity/LiveActivities.ts`：修改；行号 127
+- `infra/relay/src/agentActivity/MobileRegistrations.test.ts`：修改；行号 148
+- `infra/relay/src/agentActivity/MobileRegistrations.ts`：修改；行号 42
+- `infra/relay/src/agentActivity/agentActivityAggregate.ts`：修改；行号 50, 95, 115
+- `infra/relay/src/auth/CloudMintSigner.ts`：修改；行号 37
+- `infra/relay/src/auth/DpopProofs.ts`：修改；行号 68
+- `infra/relay/src/auth/RelayTokens.test.ts`：修改；行号 34
+- `infra/relay/src/auth/RelayTokens.ts`：修改；行号 106
+- `infra/relay/src/clientConfig.test.ts`：修改；行号 77, 84–86, 94, 111, 138
+- `infra/relay/src/clientConfig.ts`：修改；行号 37–43, 100–102
+- `infra/relay/src/db.ts`：修改；行号 19, 26, 50
+- `infra/relay/src/deploymentConfig.ts`：修改；行号 6
+- `infra/relay/src/environments/CloudflareApiPause.ts`：修改；行号 36
+- `infra/relay/src/environments/EnvironmentConnector.test.ts`：修改；行号 73
+- `infra/relay/src/environments/EnvironmentConnector.ts`：修改；行号 152
+- `infra/relay/src/environments/EnvironmentCredentials.ts`：修改；行号 83
+- `infra/relay/src/environments/EnvironmentLinker.test.ts`：修改；行号 46
+- `infra/relay/src/environments/EnvironmentLinker.ts`：修改；行号 92
+- `infra/relay/src/environments/EnvironmentLinks.ts`：修改；行号 153
+- `infra/relay/src/environments/EnvironmentPublishSignatures.test.ts`：修改；行号 40
+- `infra/relay/src/environments/EnvironmentPublishSignatures.ts`：修改；行号 75
+- `infra/relay/src/environments/ManagedEndpointAllocations.ts`：修改；行号 1–4, 180
+- `infra/relay/src/environments/ManagedEndpointProvider.test.ts`：修改；行号 32, 427, 563–565
+- `infra/relay/src/environments/ManagedEndpointProvider.ts`：修改；行号 192, 284, 336
+- `infra/relay/src/environments/ManagedEndpointReaper.test.ts`：修改；行号 15, 235, 502
+- `infra/relay/src/environments/ManagedEndpointReaper.ts`：修改；行号 62
+- `infra/relay/src/environments/ManagedTunnelLimits.test.ts`：修改；行号 23
+- `infra/relay/src/environments/ManagedTunnelLimits.ts`：修改；行号 9–12, 117
+- `infra/relay/src/environments/endpointFailure.ts`：修改；行号 41
+- `infra/relay/src/hooks/HeldHooks.test.ts`：修改；行号 31
+- `infra/relay/src/hooks/HeldHooks.ts`：修改；行号 49
+- `infra/relay/src/hooks/HookForwarder.test.ts`：修改；行号 47, 62
+- `infra/relay/src/hooks/HookForwarder.ts`：修改；行号 103, 112
+- `infra/relay/src/hooks/HookInbox.ts`：修改；行号 34
+- `infra/relay/src/http/Api.test.ts`：修改；行号 87, 1101
+- `infra/relay/src/http/Api.ts`：修改；行号 101
+- `infra/relay/src/mobileTelemetry/MobileTelemetry.ts`：修改；行号 65, 70, 93, 100, 159
+- `infra/relay/src/mobileTelemetry/monitoring.ts`：修改；行号 12, 72, 88, 104, 122, 285, 287
+- `infra/relay/src/monitoring.ts`：修改；行号 11, 59, 71, 83, 102, 120, 133, 146, 159, 171, 184, 198, 387
+- `infra/relay/src/observability.ts`：修改；行号 34, 36, 42, 50–51, 58, 67, 69, 74, 76, 81, 97, 119, 130
+- `infra/relay/src/previewStages.test.ts`：修改；行号 23–34, 48–49
+- `infra/relay/src/previewTunnelSweep.test.ts`：修改；行号 11
+- `infra/relay/src/previewTunnelSweep.ts`：修改；行号 35, 40–42
+- `infra/relay/src/t3chat/T3ChatAccounts.test.ts`：修改；行号 30
+- `infra/relay/src/t3chat/T3ChatAccounts.ts`：修改；行号 73
+- `infra/relay/src/worker.ts`：修改；行号 578
+- `infra/task-cache/README.md`：修改；行号 3, 18, 30, 56, 67
+- `infra/task-cache/alchemy.run.ts`：修改；行号 13
+- `infra/task-cache/scripts/install-ci.ts`：修改；行号 7–10, 27–30, 41
+- `infra/task-cache/scripts/install.ts`：修改；行号 1, 14, 16, 18, 20, 48
+- `infra/task-cache/scripts/manage.ts`：修改；行号 37, 46
+- `infra/task-cache/scripts/smoke.ts`：修改；行号 87–90, 98, 105–107, 109
+- `infra/task-cache/src/Cache.test.ts`：修改；行号 35, 86, 159, 202–204, 214, 223, 228–231, 263, 306–308, 327–330, 365
+- `infra/task-cache/src/Cache.ts`：修改；行号 78, 87–90, 146–148, 200–207, 212
+- `infra/task-cache/src/NativeClients.ts`：修改；行号 8, 59
+- `infra/task-cache/src/WriterRegistry.test.ts`：修改；行号 23, 25–29, 69, 99, 108, 120, 142, 215, 223
+- `infra/task-cache/src/WriterRegistry.ts`：修改；行号 16
+- `infra/task-cache/src/deploymentConfig.ts`：修改；行号 25
+- `infra/task-cache/src/developerAuth.test.ts`：修改；行号 11
+- `infra/task-cache/src/remoteCache.ts`：修改；行号 13–16
+- `infra/task-cache/src/resources.ts`：修改；行号 12
+- `infra/task-cache/src/runHook.test.ts`：修改；行号 40–42, 188–190, 212, 226, 228, 234, 245–247, 249–253, 258, 305–307
+- `infra/task-cache/src/telemetry.test.ts`：修改；行号 45, 59, 65–67, 93–95, 101–104, 110–112, 141–142, 174–177
+- `infra/task-cache/src/telemetry.ts`：修改；行号 1, 87, 163, 209
+- `infra/task-cache/src/telemetryAuth.test.ts`：修改；行号 12–13, 51–53, 60–62
+- `infra/task-cache/src/worker.ts`：修改；行号 110
+- `knip.jsonc`：修改；行号 21, 41, 126, 130
+- `native/browser-secret/main.c`：修改；行号 19
+- `native/hyprland-snap-shot/Cargo.lock`：修改；行号 363
+- `native/hyprland-snap-shot/Cargo.toml`：修改；行号 2
+- `native/hyprland-snap-shot/src/ipc.rs`：修改；行号 169, 187, 195, 197, 264–266
+- `native/kde-snap-shot/Cargo.lock`：修改；行号 661
+- `native/kde-snap-shot/Cargo.toml`：修改；行号 2
+- `native/kde-snap-shot/src/feedback.qml`：修改；行号 137–138, 164–165, 173–174, 182–183
+- `native/kde-snap-shot/src/feedback.rs`：修改；行号 6, 39, 250, 269
+- `native/kde-snap-shot/src/main.rs`：修改；行号 78, 104, 119, 152, 367
+- `native/kde-snap-shot/src/transport_tests.rs`：修改；行号 129–130
+- `native/resource-monitor/Cargo.lock`：修改；行号 193
+- `native/resource-monitor/Cargo.toml`：修改；行号 2
+- `oxlint-plugin-agentrouter/index.ts`：更名并修改；行号 39
+- `oxlint-plugin-agentrouter/package.json`：更名并修改；行号 2
+- `oxlint-plugin-agentrouter/rules/max-settings-description-length.test.ts`：更名并修改；行号 5, 11
+- `oxlint-plugin-agentrouter/rules/max-settings-description-length.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/namespace-node-imports.test.ts`：更名并修改；行号 5, 7
+- `oxlint-plugin-agentrouter/rules/namespace-node-imports.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-ambiguous-detail-navigation.test.ts`：更名并修改；行号 5, 9
+- `oxlint-plugin-agentrouter/rules/no-ambiguous-detail-navigation.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-dom-test-environment.test.ts`：更名并修改；行号 5, 7
+- `oxlint-plugin-agentrouter/rules/no-dom-test-environment.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-em-dash-copy.test.ts`：更名并修改；行号 5, 9
+- `oxlint-plugin-agentrouter/rules/no-em-dash-copy.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-frame-waits-in-browser-tests.test.ts`：更名并修改；行号 5, 8, 12
+- `oxlint-plugin-agentrouter/rules/no-frame-waits-in-browser-tests.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-global-process-runtime.test.ts`：更名并修改；行号 5, 7
+- `oxlint-plugin-agentrouter/rules/no-global-process-runtime.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-hermes-unsupported-apis.test.ts`：更名并修改；行号 5, 9
+- `oxlint-plugin-agentrouter/rules/no-hermes-unsupported-apis.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-hookless-use-function.test.ts`：更名并修改；行号 5, 9
+- `oxlint-plugin-agentrouter/rules/no-hookless-use-function.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-inline-schema-compile.test.ts`：更名并修改；行号 5, 7
+- `oxlint-plugin-agentrouter/rules/no-inline-schema-compile.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-low-value-comments.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-manual-effect-runtime-in-tests.test.ts`：更名并修改；行号 5, 9, 64, 75, 80
+- `oxlint-plugin-agentrouter/rules/no-manual-effect-runtime-in-tests.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-manual-memo.test.ts`：更名并修改；行号 5, 9, 39, 44
+- `oxlint-plugin-agentrouter/rules/no-manual-memo.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-mobile-pull-request-glyph-literals.test.ts`：更名并修改；行号 5, 9
+- `oxlint-plugin-agentrouter/rules/no-mobile-pull-request-glyph-literals.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-mobile-uniwind-theme-escape-hatches.test.ts`：更名并修改；行号 5–10, 12, 19
+- `oxlint-plugin-agentrouter/rules/no-mobile-uniwind-theme-escape-hatches.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-native-title-tooltip.test.ts`：更名并修改；行号 5, 9
+- `oxlint-plugin-agentrouter/rules/no-native-title-tooltip.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-outset-state-indicators.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-polling-loop-in-tests.test.ts`：更名并修改；行号 5, 9, 222
+- `oxlint-plugin-agentrouter/rules/no-polling-loop-in-tests.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-raw-mcp-registration.test.ts`：更名并修改；行号 5–6, 10
+- `oxlint-plugin-agentrouter/rules/no-raw-mcp-registration.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-raw-resize-observer.test.ts`：更名并修改；行号 5, 7
+- `oxlint-plugin-agentrouter/rules/no-raw-resize-observer.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-real-time-wait-in-tests.test.ts`：更名并修改；行号 5, 13, 258
+- `oxlint-plugin-agentrouter/rules/no-real-time-wait-in-tests.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-rpc-permission-bypass.test.ts`：更名并修改；行号 2, 20, 26, 54
+- `oxlint-plugin-agentrouter/rules/no-rpc-permission-bypass.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-test-in-loop.test.ts`：更名并修改；行号 5, 9, 106
+- `oxlint-plugin-agentrouter/rules/no-test-in-loop.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-test-timeout-or-unreasoned-skip.test.ts`：更名并修改；行号 5
+- `oxlint-plugin-agentrouter/rules/no-test-timeout-or-unreasoned-skip.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-unreasoned-state-sync.test.ts`：更名并修改；行号 6, 8, 12, 39
+- `oxlint-plugin-agentrouter/rules/no-unreasoned-state-sync.ts`：更名并修改；行号 36, 38
+- `oxlint-plugin-agentrouter/rules/no-unscoped-has.test.ts`：更名并修改；行号 1, 6, 10, 126, 130
+- `oxlint-plugin-agentrouter/rules/no-unscoped-has.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/no-wall-clock-in-tests.test.ts`：更名并修改；行号 5, 9, 87
+- `oxlint-plugin-agentrouter/rules/no-wall-clock-in-tests.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/prefer-catch-tags.test.ts`：更名并修改；行号 5, 7
+- `oxlint-plugin-agentrouter/rules/prefer-catch-tags.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/prefer-effect-fn.test.ts`：更名并修改；行号 5–7
+- `oxlint-plugin-agentrouter/rules/prefer-effect-fn.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/require-centered-scroll-gutter.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/require-disposable-render.test.ts`：更名并修改；行号 5, 8, 15
+- `oxlint-plugin-agentrouter/rules/require-disposable-render.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/require-registered-list-scroll.test.ts`：更名并修改；行号 5, 9
+- `oxlint-plugin-agentrouter/rules/require-registered-list-scroll.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/rules/require-suppression-reason.test.ts`：更名并修改；行号 5, 9
+- `oxlint-plugin-agentrouter/rules/require-suppression-reason.ts`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/test/utils.ts`：更名并修改；行号 108, 113
+- `oxlint-plugin-agentrouter/tsconfig.json`：仅更名；行号 —
+- `oxlint-plugin-agentrouter/utils.ts`：仅更名；行号 —
+- `package.json`：修改；行号 7, 10–11, 13
+- `packages/client-runtime/package.json`：修改；行号 138–140
+- `packages/client-runtime/src/agentrouterToolSummary.test.ts`：更名并修改；行号 3
+- `packages/client-runtime/src/agentrouterToolSummary.ts`：更名并修改；行号 1
+- `packages/client-runtime/src/authorization/layer.test.ts`：修改；行号 218, 597
+- `packages/client-runtime/src/authorization/remote.test.ts`：修改；行号 99
+- `packages/client-runtime/src/connection/compatibility.ts`：修改；行号 26
+- `packages/client-runtime/src/connection/diagnosis.test.ts`：修改；行号 56, 58
+- `packages/client-runtime/src/connection/diagnosis.ts`：修改；行号 105, 120, 122, 151–152, 160, 163–164, 167, 176, 179, 187, 193, 207, 228, 301, 372
+- `packages/client-runtime/src/connection/errors.ts`：修改；行号 107
+- `packages/client-runtime/src/connection/hostFreeze.ts`：修改；行号 23
+- `packages/client-runtime/src/connection/model.ts`：修改；行号 78, 96
+- `packages/client-runtime/src/connection/onboarding.test.ts`：修改；行号 48, 277
+- `packages/client-runtime/src/connection/outdatedHostUpdate.ts`：修改；行号 111, 232
+- `packages/client-runtime/src/connection/resolver.test.ts`：修改；行号 185
+- `packages/client-runtime/src/errors/transport.ts`：修改；行号 9
+- `packages/client-runtime/src/relay/errorPresentation.ts`：修改；行号 98
+- `packages/client-runtime/src/state/device.ts`：修改；行号 120
+- `packages/client-runtime/src/state/peerPairingCode.ts`：修改；行号 23
+- `packages/client-runtime/src/state/projectGrouping.test.ts`：修改；行号 91
+- `packages/client-runtime/src/state/projectRemoval.ts`：修改；行号 47, 49
+- `packages/client-runtime/src/state/pullRequestDiffHttp.ts`：修改；行号 31
+- `packages/client-runtime/src/state/threadRequests.ts`：修改；行号 72
+- `packages/client-runtime/src/threadReference.ts`：修改；行号 17
+- `packages/client-runtime/src/userMessage.test.ts`：修改；行号 203–204
+- `packages/client-runtime/src/userMessage.ts`：修改；行号 20
+- `packages/client-runtime/src/work-log/presentation.test.ts`：修改；行号 136
+- `packages/client-runtime/src/work-log/presentation.ts`：修改；行号 18, 31, 500, 582, 599
+- `packages/client-runtime/src/work-log/toolPresentation.test.ts`：修改；行号 34
+- `packages/contracts/src/agentrouterProjectFile.ts`：更名并修改；行号 8, 12, 14–15, 27, 29, 32, 54, 76, 78, 80, 83, 90, 92, 98, 104, 108, 110–111, 113, 117–118, 120, 122, 130, 135
+- `packages/contracts/src/auth.ts`：修改；行号 449
+- `packages/contracts/src/browserImport.ts`：修改；行号 85
+- `packages/contracts/src/composerContext.ts`：修改；行号 216
+- `packages/contracts/src/device.ts`：修改；行号 74
+- `packages/contracts/src/index.ts`：修改；行号 52
+- `packages/contracts/src/ipc.ts`：修改；行号 1058
+- `packages/contracts/src/managedPolicy.ts`：修改；行号 44–45, 146
+- `packages/contracts/src/orchestrationV2.ts`：修改；行号 126, 588, 1308
+- `packages/contracts/src/orchestratorMcp.ts`：修改；行号 769
+- `packages/contracts/src/preview.ts`：修改；行号 340
+- `packages/contracts/src/relay.ts`：修改；行号 333, 384, 1323
+- `packages/contracts/src/resourceTelemetry.ts`：修改；行号 319–320
+- `packages/contracts/src/settings.ts`：修改；行号 1406, 1411
+- `packages/effect-codex-app-server/scripts/generate.ts`：修改；行号 144
+- `packages/effect-codex-app-server/src/replay.ts`：修改；行号 241, 263
+- `packages/effect-codex-app-server/test/fixtures/codex-app-server-mock-peer.ts`：修改；行号 39
+- `packages/provider-acp-registry/src/server/AcpRegistrySupport.test.ts`：修改；行号 437
+- `packages/provider-acp-registry/src/server/auth.ts`：修改；行号 101
+- `packages/provider-acp-registry/src/server/driver.ts`：修改；行号 314, 343
+- `packages/provider-acp-registry/src/server/probe.ts`：修改；行号 352, 485
+- `packages/provider-acp/src/server/adapter.ts`：修改；行号 41, 557, 876, 879, 2378, 6375–6376, 7866
+- `packages/provider-acp/src/server/clientPolicy.ts`：修改；行号 214
+- `packages/provider-acp/src/server/mcpOverAcpBridge.ts`：修改；行号 148, 183
+- `packages/provider-acp/src/server/runtimeModel.test.ts`：修改；行号 1345, 1383
+- `packages/provider-acp/src/server/runtimeModel.ts`：修改；行号 13
+- `packages/provider-core/src/server/ProviderAdapter.ts`：修改；行号 56
+- `packages/provider-core/src/server/failure.ts`：修改；行号 144
+- `packages/provider-core/src/server/handoffBudget.ts`：修改；行号 16
+- `packages/provider-core/src/server/maintenance.ts`：修改；行号 20
+- `packages/provider-core/src/server/maintenanceResolver.test.ts`：修改；行号 8–12, 491
+- `packages/provider-core/src/server/maintenanceResolver.ts`：修改；行号 542, 634, 1046
+- `packages/provider-core/src/server/mcpToolPresentation.ts`：修改；行号 2
+- `packages/provider-core/src/server/orchestrationInstructions.test.ts`：修改；行号 4–6, 15, 17, 20, 22–23, 29, 37, 43–44, 55–56, 66–67, 78, 83–86
+- `packages/provider-core/src/server/orchestrationInstructions.ts`：修改；行号 4–5, 7, 16, 21, 28, 30, 33, 35, 40–45, 47, 57, 60–61, 66, 68, 70, 72, 74, 99–100, 103–106, 110, 115–116, 119, 138
+- `packages/provider-core/src/server/runtimeInstructions.ts`：修改；行号 23
+- `packages/provider-core/src/server/textGenerationPrompts.ts`：修改；行号 369, 397
+- `packages/provider-cursor/src/server/adapter.test.ts`：修改；行号 787–788
+- `packages/provider-cursor/src/server/adapter.ts`：修改；行号 309
+- `packages/provider-cursor/src/server/auth.test.ts`：修改；行号 6–10, 197
+- `packages/provider-cursor/src/server/auth.ts`：修改；行号 198
+- `packages/provider-cursor/src/server/sdk.ts`：修改；行号 13, 23
+- `packages/provider-cursor/src/server/status.test.ts`：修改；行号 227, 232, 299
+- `packages/provider-cursor/src/server/status.ts`：修改；行号 54, 266, 307–308
+- `packages/provider-cursor/src/server/textGeneration.ts`：修改；行号 65
+- `packages/provider-fx/src/server/acpSupport.ts`：修改；行号 26
+- `packages/provider-fx/src/server/status.ts`：修改；行号 104, 162
+- `packages/provider-grok/src/server/acpSupport.test.ts`：修改；行号 9
+- `packages/provider-grok/src/server/acpSupport.ts`：修改；行号 23, 72
+- `packages/provider-grok/src/server/status.ts`：修改；行号 94, 388, 420
+- `packages/provider-grok/src/server/textGeneration.ts`：修改；行号 42
+- `packages/provider-grok/src/server/usageLimits.ts`：修改；行号 98
+- `packages/provider-kiro/src/server/acpSupport.ts`：修改；行号 49, 60, 112
+- `packages/provider-kiro/src/server/adapter.ts`：修改；行号 55, 544, 561
+- `packages/provider-kiro/src/server/status.ts`：修改；行号 107, 351, 372
+- `packages/provider-muse/src/server/adapter.ts`：修改；行号 1932, 2531
+- `packages/provider-muse/src/server/sdk.ts`：修改；行号 160
+- `packages/provider-muse/src/server/status.ts`：修改；行号 49, 94–95, 131, 146
+- `packages/provider-muse/src/server/textGeneration.ts`：修改；行号 123, 167, 245, 280
+- `packages/provider-opencode/src/server/OpenCodeRuntime.ts`：修改；行号 181, 189
+- `packages/provider-opencode/src/server/OpenCodeServerLedger.test.ts`：修改；行号 214
+- `packages/provider-opencode/src/server/OpenCodeServerLedger.ts`：修改；行号 256
+- `packages/provider-opencode/src/server/status.ts`：修改；行号 433–434, 741–742
+- `packages/provider-opencode/src/server/textGeneration.ts`：修改；行号 215
+- `packages/provider-opencode/src/server/toolItems.ts`：修改；行号 2
+- `packages/provider-opencode/src/server/v2/OpenCode2Client.ts`：修改；行号 173
+- `packages/provider-opencode/src/server/v2/OpenCode2Server.ts`：修改；行号 34
+- `packages/provider-opencode/src/server/v2/adapter.ts`：修改；行号 65–68, 544, 600, 1702, 1947, 1960, 2627–2628, 2689, 2935, 3064, 3098, 3112, 3131
+- `packages/provider-opencode/src/server/v2/textGeneration.ts`：修改；行号 123, 139
+- `packages/provider-opencode/src/server/versionProbe.ts`：修改；行号 85, 155
+- `packages/provider-opencode/src/settings.ts`：修改；行号 33
+- `packages/provider-pi/src/server/adapter.test.ts`：修改；行号 1901, 2024, 3579, 3628
+- `packages/provider-pi/src/server/adapter.ts`：修改；行号 91, 3496
+- `packages/provider-pi/src/server/commands.test.ts`：修改；行号 5
+- `packages/provider-pi/src/server/commands.ts`：修改；行号 4
+- `packages/provider-pi/src/server/mcpExtensionSource.test.ts`：修改；行号 192–195, 314
+- `packages/provider-pi/src/server/mcpExtensionSource.ts`：修改；行号 2, 24, 217, 253, 311, 325, 346, 355, 375, 381, 461, 471
+- `packages/provider-pi/src/server/mcpInjection.test.ts`：修改；行号 35, 141
+- `packages/provider-pi/src/server/mcpInjection.ts`：修改；行号 115, 149, 256, 296
+- `packages/provider-pi/src/server/status.ts`：修改；行号 312, 350, 425, 484
+- `packages/provider-testing/src/replayWorkspace.ts`：修改；行号 54–55
+- `packages/shared/package.json`：修改；行号 170–172, 418–420, 552, 554 之后移除
+- `packages/shared/src/agentrouterMcpToolPresentation.test.ts`：更名并修改；行号 8, 11, 16, 21, 25
+- `packages/shared/src/agentrouterMcpToolPresentation.ts`：更名并修改；行号 89, 95, 165–170, 180, 334
+- `packages/shared/src/agentrouterProjectFile.test.ts`：更名并修改；行号 4–7, 9, 11, 26, 29–30
+- `packages/shared/src/agentrouterProjectFile.ts`：更名并修改；行号 4–7, 11, 13, 15–16, 20–23, 26
+- `packages/shared/src/claudeCompaction.ts`：修改；行号 42
+- `packages/shared/src/cliRelease.test.ts`：修改；行号 9–10, 15–16
+- `packages/shared/src/cliRelease.ts`：修改；行号 6, 9, 41, 160, 164, 166
+- `packages/shared/src/codexAuthCallback.ts`：修改；行号 61, 82
+- `packages/shared/src/codexAuthHandoff.test.ts`：修改；行号 49–50
+- `packages/shared/src/codexAuthHandoff.ts`：修改；行号 90, 100, 125
+- `packages/shared/src/desktopAppControl.test.ts`：修改；行号 7–11, 21, 35, 43
+- `packages/shared/src/desktopAppControl.ts`：修改；行号 25, 34, 36
+- `packages/shared/src/devHome.test.ts`：修改；行号 9, 74–75, 78–79
+- `packages/shared/src/devHome.ts`：修改；行号 1, 57–68
+- `packages/shared/src/htmlRender.ts`：修改；行号 2–3, 375–376
+- `packages/shared/src/managedPolicyFile.test.ts`：修改；行号 212, 319–320, 326, 343
+- `packages/shared/src/managedPolicyFile.ts`：修改；行号 31, 39, 41, 43, 110, 112, 443, 470, 546, 579, 583
+- `packages/shared/src/markdownPipeline.test.ts`：修改；行号 279–284, 289–290
+- `packages/shared/src/markdownWindowsPaths.ts`：修改；行号 55
+- `packages/shared/src/mcpApp.test.ts`：修改；行号 16
+- `packages/shared/src/mcpApp.ts`：修改；行号 165
+- `packages/shared/src/nodeRuntime.test.ts`：修改；行号 47
+- `packages/shared/src/nodeSqliteClient.test.ts`：修改；行号 437
+- `packages/shared/src/orchestrationV2PendingBackgroundWork.ts`：修改；行号 12
+- `packages/shared/src/otelEnvironment.test.ts`：修改；行号 13, 15, 17, 29–34, 37, 43, 45–48, 153, 268, 275, 404, 410, 418–419
+- `packages/shared/src/otelEnvironment.ts`：修改；行号 80–81, 179, 256–259, 267, 305–306, 324, 359
+- `packages/shared/src/paletteSearch.test.ts`：修改；行号 222, 224, 363–365
+- `packages/shared/src/projectScripts.ts`：修改；行号 44, 47
+- `packages/shared/src/projectSettings.test.ts`：修改；行号 161, 187, 202, 249
+- `packages/shared/src/projectSettings.ts`：修改；行号 12, 19, 62, 68, 76, 96, 105
+- `packages/shared/src/promptLinks.test.ts`：修改；行号 119
+- `packages/shared/src/promptLinks.ts`：修改；行号 110, 118, 134, 142, 184, 211
+- `packages/shared/src/providerAuthReturnUrl.test.ts`：修改；行号 5
+- `packages/shared/src/providerAuthReturnUrl.ts`：修改；行号 8
+- `packages/shared/src/relayClient.test.ts`：修改；行号 595, 685
+- `packages/shared/src/relayClient.ts`：修改；行号 34, 596
+- `packages/shared/src/remote.test.ts`：修改；行号 150, 152
+- `packages/shared/src/remote.ts`：修改；行号 7, 190, 192–194
+- `packages/shared/src/shell.test.ts`：修改；行号 130, 132–133, 135, 162, 164–166, 184, 186, 342, 370, 391, 421
+- `packages/shared/src/shell.ts`：修改；行号 204, 208
+- `packages/shared/src/speech.test.ts`：修改；行号 2–5, 70
+- `packages/shared/src/testing/providerEnv.ts`：修改；行号 2, 4–5, 9–10, 12, 15
+- `packages/shared/src/themePalettes.ts`：修改；行号 108, 172
+- `packages/shared/src/threadLinks.test.ts`：修改；行号 202
+- `packages/shared/src/threadLinks.ts`：修改；行号 132
+- `packages/shared/src/toolOutput.ts`：修改；行号 18
+- `packages/shared/src/usageLimits.ts`：修改；行号 111
+- `packages/source-control-bitbucket/src/server/BitbucketApi.test.ts`：修改；行号 140–142, 463–464, 718
+- `packages/source-control-bitbucket/src/server/BitbucketApi.ts`：修改；行号 50, 53–55, 59, 612
+- `packages/source-control-bitbucket/src/server/BitbucketPullRequestProvider.test.ts`：修改；行号 201–203
+- `packages/source-control-core/src/shared/definition.ts`：修改；行号 287, 608
+- `packages/source-control-forgejo/src/server/ForgejoPullRequestProvider.ts`：修改；行号 73
+- `packages/source-control-gitcafe/src/server/GitCafePullRequestProvider.ts`：修改；行号 1166
+- `packages/source-control-github/src/server/GitHubAppSignIn.ts`：修改；行号 30
+- `packages/source-control-github/src/server/GitHubSourceControlProvider.ts`：修改；行号 923
+- `packages/source-control-github/src/server/githubStackRebase.ts`：修改；行号 74
+- `packages/ssh/src/auth.test.ts`：修改；行号 70–72, 83–84, 88, 143–145, 151, 256–259
+- `packages/ssh/src/auth.ts`：修改；行号 66, 78, 80–82, 85, 93, 95, 97–98, 101, 193, 233–236
+- `packages/ssh/src/config.test.ts`：修改；行号 12
+- `packages/ssh/src/tunnel.test.ts`：修改；行号 99, 106–107, 113, 116–118, 124–126, 129, 133
+- `packages/ssh/src/tunnel.ts`：修改；行号 64, 72, 105, 109, 336–337, 340–341, 408–410, 422–424, 432, 434–436, 440–449, 452–459, 463–465, 469–470, 474, 476, 478, 480–482, 485–487, 489–492, 495, 498–500, 502, 504–510, 513–518, 520–521, 524, 528, 530–531, 537–538, 545, 553–554, 564–565, 568–569, 573–574, 577–578, 598, 642, 672, 686–687, 698, 705, 710–711, 727–729, 732, 740, 754, 763, 775, 790, 794, 812–819, 824, 827–830, 835, 837–853, 855–856, 862, 868, 876, 936, 1516, 1632
+- `packages/tailscale/src/tailscale.ts`：修改；行号 14
+- `packaging/aur/.gitignore`：修改；行号 6–9
+- `packaging/aur/README.md`：修改；行号 3
+- `packaging/aur/agentrouter-harness-bin/PKGBUILD`：更名并修改；行号 1, 3, 8, 42–43, 46, 48–49, 74, 76, 78, 82–83, 85, 88, 90, 92–93, 96–97, 99
+- `packaging/aur/agentrouter-harness-nightly-bin/PKGBUILD`：更名并修改；行号 1, 3, 8, 42–43, 47, 49–50, 75, 77, 79, 83–84, 86, 89, 91, 93–94, 97–98, 100
+- `packaging/aur/scripts/release.sh`：修改；行号 5, 10, 12, 20, 80–82
+- `pnpm-lock.yaml`：修改；行号 9–11, 95–99, 148–164, 382, 562–563, 565–566, 568–569, 571–572, 1495, 2529–2530, 2534–2538, 2543–2544, 12504, 12508–12510, 12515
+- `pnpm-workspace.yaml`：修改；行号 5
+- `schema/agentrouter.json`：更名并修改；行号 3, 8, 12, 18–19, 23–24, 33, 38, 43, 56, 72, 74, 76, 82
+- `scripts/agentrouter-dev.mjs`：更名并修改；行号 8, 10, 14, 27–31
+- `scripts/build-cli-archive.test.ts`：修改；行号 15, 64, 67–68, 81, 169
+- `scripts/build-cli-archive.ts`：修改；行号 99, 172, 264, 328, 411, 435, 453, 463, 479, 493, 565, 582–584, 599, 605, 624–627, 634, 740
+- `scripts/build-desktop-artifact.test.ts`：修改；行号 93, 145, 170, 173, 184, 223, 230, 243, 320, 385–387, 464–466, 541, 549, 653, 730, 792–794, 836–838, 862, 880–882, 910, 924, 1317, 1331, 1362, 1370, 1379, 1386, 1404–1406, 1418–1421, 1436, 1457–1459, 1463, 1466, 1472–1474, 1486, 1497, 1539, 1555, 1574–1575, 1580, 1586–1588, 1604–1606, 1611–1613, 1617–1620, 1672–1675, 1684–1686, 1689, 1754–1758, 1786, 1831, 1834, 1861, 1864
+- `scripts/build-desktop-artifact.ts`：修改；行号 65, 157, 968–969, 1161, 1170, 1179, 1190, 1258, 1263, 1268, 1273, 1643–1656, 1927–1929, 1931, 1968–1970, 2026, 2219, 2300–2302, 2363–2365, 2456, 2514, 2696, 2764–2765, 2788, 2841, 2843, 2845, 2847, 2849, 2851, 2853, 2867–2868, 2913, 2917, 2920–2921, 2926, 2933–2934, 3034, 3119, 3238, 3418, 3485, 3495, 3660, 3874, 3877, 3879, 3883, 3885, 4143, 4148, 4153–4155, 4160, 4165, 4170, 4175, 4180, 4185, 4189, 4194–4196, 4201, 4206
+- `scripts/build-npm-launcher.test.ts`：修改；行号 53, 55, 62, 67–68, 115, 125, 127, 145–147, 149, 157, 176, 181–182, 195, 220, 235, 238, 241, 256, 301, 317, 321, 325–328, 334, 346, 363, 366, 369, 391–394, 396, 413–414
+- `scripts/build-npm-launcher.ts`：修改；行号 2, 20, 33, 39, 42, 45, 86–90, 97–98, 127
+- `scripts/check-changed-command.ts`：修改；行号 6
+- `scripts/dev-runner.test.ts`：修改；行号 59, 77, 80, 91–92, 102, 113–117, 131, 157, 168–169, 180, 395, 399, 402, 411–415, 418, 424, 433, 477, 540, 547, 550, 558–559, 564, 573, 582, 657, 675–678, 682, 686, 690, 698, 700, 711, 713, 715, 719, 724, 726, 728, 732, 737–738, 752–756, 771–774, 778, 799, 814, 865, 869, 871, 873
+- `scripts/dev-runner.ts`：修改；行号 8–11, 66, 94, 121, 222–223, 238, 246, 255, 260, 296, 310, 320, 333, 335–338, 345, 348, 362, 366, 369, 374–378, 382, 386, 390, 392, 396, 398, 402–403, 407–408, 413, 639–644, 660, 683, 704, 740–742, 746–747, 749, 755, 768, 771, 803, 837–838, 848–849, 854, 926, 928, 939, 941, 944–946, 948, 951–952, 956–957, 979, 981
+- `scripts/export-android-icons.ts`：修改；行号 11–13, 16–17
+- `scripts/export-brand-icons.ts`：修改；行号 120, 191, 200, 262
+- `scripts/generate-release-notes.ts`：修改；行号 23
+- `scripts/install.ps1`：修改；行号 1, 7, 9–12, 14–15, 19–22, 27, 114, 129–130, 136, 140, 144, 148–149, 154, 156, 168, 175, 189, 199, 211, 213–214, 218, 224, 226, 228, 233, 235, 241, 248–249, 251–252, 254, 256, 258–260
+- `scripts/install.sh`：修改；行号 2, 8, 10–13, 15–16, 20–23, 27–28, 31–33, 39, 58, 150, 161–162, 167, 179, 184, 187–188, 194, 196, 210, 215, 220, 227, 230, 238, 240, 242–243, 245, 248, 251–252, 255, 261–262, 265, 269, 273, 276, 279–280, 283, 292, 300, 316–321, 324, 327, 329
+- `scripts/install.test.ts`：修改；行号 18, 25, 29–35, 44–47, 53–54, 60, 73–75, 84, 110–113, 115, 127, 136, 157–161, 168–370, 386–388, 391, 421–422, 448–451, 470, 473, 477
+- `scripts/lib/brand-assets.ts`：修改；行号 8–14
+- `scripts/lib/cached-tests.test.ts`：修改；行号 76, 102
+- `scripts/lib/public-config.test.ts`：修改；行号 22, 26, 29, 35–38, 43–44, 47, 50–51
+- `scripts/lib/public-config.ts`：修改；行号 41, 48, 55, 61–62, 67, 73, 79, 85, 91, 97, 108, 114, 120, 123, 126, 131, 136, 141, 146, 151
+- `scripts/lib/server-compile-cache.ts`：修改；行号 1
+- `scripts/lib/third-party-licenses.test.ts`：修改；行号 179, 194
+- `scripts/lib/windows-jsign.ts`：修改；行号 58
+- `scripts/linux-after-pack.test.ts`：修改；行号 16
+- `scripts/merge-update-manifests.test.ts`：修改；行号 23, 26, 29, 40, 43, 46, 60–63, 77, 89, 108, 130, 149, 152, 155, 162, 165, 168, 189–190
+- `scripts/mobile-behavior/device.ts`：修改；行号 3, 32–33
+- `scripts/mobile-behavior/environment.ts`：修改；行号 3
+- `scripts/mobile-behavior/run.ts`：修改；行号 4
+- `scripts/mobile-e2e.ts`：修改；行号 220
+- `scripts/mobile-e2e/checks.test.ts`：修改；行号 5
+- `scripts/mobile-e2e/device.ts`：修改；行号 11, 184
+- `scripts/mobile-e2e/journey.ts`：修改；行号 146
+- `scripts/mobile-e2e/review.ts`：修改；行号 37
+- `scripts/mobile-native-client.ts`：修改；行号 138, 191, 448, 480, 806, 999, 1117
+- `scripts/mobile-showcase-environment.ts`：修改；行号 1, 108, 110, 155–157, 294, 318
+- `scripts/mobile-showcase.ts`：修改；行号 35, 39, 68, 1165, 1377, 1388
+- `scripts/mock-update-server.ts`：修改；行号 21–22
+- `scripts/notify-discord-release.test.ts`：修改；行号 24, 32
+- `scripts/notify-discord-release.ts`：修改；行号 200, 395
+- `scripts/npm-launcher/agentrouter.mjs`：更名并修改；行号 15–17, 53, 65, 67–68, 83–85, 97, 144, 170, 174, 180, 184–185, 204, 212
+- `scripts/npm-launcher/bin.mjs`：修改；行号 2
+- `scripts/prepare-server-compile-cache.cjs`：修改；行号 1, 47, 50
+- `scripts/profile-startup.mjs`：修改；行号 1, 13, 139, 149
+- `scripts/profile-startup.test.ts`：修改；行号 74, 123, 141
+- `scripts/public-fixtures.json`：修改；行号 3, 10–13, 18–21, 62–66, 86–89, 97–100, 105–108, 113–116, 121–124, 129–136, 141–148, 153–160, 165–172, 177–184, 189–202, 207–210, 215–221, 226–234, 239–245, 250–258, 263–269, 274–282, 287–293, 298–304, 309–315, 320–330, 335–338, 346–349, 357–360, 365–372, 380–383, 391–394, 402–405, 410–417, 422–428, 433–440, 448–451, 459–466, 471–476, 481–486, 491–496, 561–564, 569–572, 580–583, 591–596, 604–614, 625–628, 636–639, 644–651, 656–662, 667–670, 678–681, 689–692, 697–704, 709–715, 720–725, 736–739, 747–750, 758–761, 769–775, 780–783, 788–791, 796–801, 806–809, 814–817, 822–825, 839–843, 851–854, 862–865, 873–878, 886–889, 894–897, 905–912, 917–920, 928–931, 942–945, 950–953, 961–964, 969–972, 977–984, 989–995, 1000–1003, 1011–1014, 1022–1025, 1033–1036, 1041–1044, 1049–1056, 1061–1067, 1072–1077, 1085–1088, 1096–1099, 1107–1113, 1127–1130, 1138–1152, 1157–1158, 1162–1187, 1192–1214, 1225–1250
+- `scripts/release-smoke.ts`：修改；行号 20–23, 26, 92, 95, 98, 108, 111, 114, 137, 140, 143, 153, 156, 159, 218, 292, 315, 320, 380, 385, 394, 399, 408, 413
+- `scripts/render-metrics.test.ts`：修改；行号 16, 19
+- `scripts/render-metrics.ts`：修改；行号 48
+- `scripts/resolve-nightly-release.ts`：修改；行号 120
+- `scripts/restore-public-fixtures.py`：修改；行号 1, 47
+- `scripts/seed-issue-21397.py`：修改；行号 4, 48, 60
+- `scripts/seed-issue-21397.test.py`：修改；行号 50–51, 133, 140–141
+- `scripts/setup-worktree.ts`：修改；行号 13, 44, 46–48
+- `scripts/smoke-cli-archive.ts`：修改；行号 69, 99–102, 127, 141, 143, 165, 168
+- `scripts/smoke-desktop-app.ts`：修改；行号 2, 30–33, 48–50, 77
+- `scripts/test-cached.ts`：修改；行号 72
+- `third-party-licenses.config.json`：修改；行号 159, 167, 175, 183, 638, 642
+- `vite.config.ts`：修改；行号 10–11, 94, 189–191, 223, 295–299, 301–313, 322, 326, 330, 334, 338–340, 348, 361–363, 367, 374, 378–381, 384–385, 390, 493–494, 504, 509, 518, 526, 530, 541, 616, 628, 633, 637, 643, 665–666, 671–674

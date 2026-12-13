@@ -1,0 +1,1263 @@
+{
+  "commit": "d0f1f7200dce1229f75314b3d9eb1d7ac3abb607",
+  "brandTokenPattern": "t3[ ._-]?code|t3tools|\\bt3(?=\\b|_)",
+  "files": {
+    "apps/server/scripts/dev-replay/showcase_transcript.ndjson": {
+      "upstreamBlob": "2dac3e4d7f6fc4cc35d0c57ee3258741f0cc1555"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/acp_elicitation/registry_transcript.ndjson": {
+      "upstreamBlob": "1a7f436b530aa6098ea6d91244f826d572773f4d",
+      "resultBlob": "9ebec3c3f052410315cb62cdb82e8b611b3ff33d",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/acp_titled_multiselect/registry_transcript.ndjson": {
+      "upstreamBlob": "55cf50b553cb53cf08cae10849c87ca0cb7c2c59",
+      "resultBlob": "27b893dbcbe34bb85967a969ec5a4e74febd4aec",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_background_monitor_wake/claude_transcript.ndjson": {
+      "upstreamBlob": "afc19f75dc29594001483b12d3be3f16405c650d"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_background_subagent_after_root/claude_transcript.ndjson": {
+      "upstreamBlob": "9a528c2480bab9b4d26b68b2d46661a75bac3374"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_background_subagent_lifecycle/claude_transcript.ndjson": {
+      "upstreamBlob": "6c9bad42c0fbb1c109ef95ca14f57f51246007bf"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_background_task_after_root/claude_transcript.ndjson": {
+      "upstreamBlob": "123c4b54b968ae073e556045f1a9ebecd792c21b"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_background_task_interrupt/claude_transcript.ndjson": {
+      "upstreamBlob": "99f6315407d7f9ef6d467d42f2353dd39a56c03d"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_background_task_wake/claude_transcript.ndjson": {
+      "upstreamBlob": "46441bc964912d8354b7d4d4623910c0f39b5c48"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_background_wake_before_queued_prompt/claude_transcript.ndjson": {
+      "upstreamBlob": "e2b88ec9340ff4f3d464298af12f0ebdcfbd132d"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_background_wake_before_queued_prompt_no_echo/claude_transcript.ndjson": {
+      "upstreamBlob": "41b76e3f07a207b1f011014df4b3bd77943f0499"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_compact_after_peer_turn/claude_transcript.ndjson": {
+      "upstreamBlob": "a6b03a4e4530fbbe4f8cd86b72383c01bdc6ae84"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_compact_after_peer_turn_no_echo/claude_transcript.ndjson": {
+      "upstreamBlob": "b0f987bb6ef64e3fc47009c42a019ac4238040cb"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_compact_after_resume_wake/claude_transcript.ndjson": {
+      "upstreamBlob": "cdd4f76c53000bfbf7290018a5fd51bd0ebaf2ef"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_idle_resume/claude_transcript.ndjson": {
+      "upstreamBlob": "cdc0f801e607eb5c891152225fe65b5c8318a5d1"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_local_bash_task/claude_transcript.ndjson": {
+      "upstreamBlob": "b7d8d2524dc809305afa26818658e326f9bcba5b",
+      "resultBlob": "89956bb6c13d6cde981e55ffdd629719068b6b25",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"],
+        [2, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_mcp_tool_presentation/claude_transcript.ndjson": {
+      "upstreamBlob": "150d6f4866fa356087710105b6dabca038288a27"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_nested_background_subagent_wake/claude_transcript.ndjson": {
+      "upstreamBlob": "a6b03d62e92a55702fdf02f80bd496e2e000a6c0"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_nested_subagent_model/claude_transcript.ndjson": {
+      "upstreamBlob": "5859782009c611da992d435a9e5bd25906e50c05"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_result_is_error/claude_transcript.ndjson": {
+      "upstreamBlob": "2597109378ee2b800566bc59074b0b4bf3b474a4"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/claude_subagent_resume_after_restart/claude_transcript.ndjson": {
+      "upstreamBlob": "3843dfb6cbfa9a91cf0027fad9f3969ce417fe80"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/codex_model_reroute/codex_transcript.ndjson": {
+      "upstreamBlob": "e91a821916d24bb8b422fb28d700eff9902291d6",
+      "resultBlob": "c6a3f97527648ae9f87bdd1ebb523a8ff3f138fe",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/command_output_streaming/claude_transcript.ndjson": {
+      "upstreamBlob": "3eb36167f4e7e210f886c344a02909885b5c24ed"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/command_output_streaming/codex_transcript.ndjson": {
+      "upstreamBlob": "baa2079c92c5e9013d81bc0581e0343adb4d057d",
+      "resultBlob": "8b5d8d7821bf28fb63f62c571200ee71e2727c29",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/delegated_task_status/codex_transcript.ndjson": {
+      "upstreamBlob": "f1e0d1ab3e7fb85d116da5d5c5da7e3d90584e7c",
+      "resultBlob": "787b9a5ebb4144e4a2b293d3a804bbc6a4fa8c57",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/fx_early_stop/fx_transcript.ndjson": {
+      "upstreamBlob": "5c684b21bc327be7716e12b65e2b3702770ac7db",
+      "resultBlob": "32de2a73471ba6d908a38a0a2c80fa970c6a9ff8",
+      "edits": [
+        [1, "agentrouter"],
+        [2, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/fx_subagent/fx_transcript.ndjson": {
+      "upstreamBlob": "e2ddcf46159a36214c1eee31fc6ef5e701c715c2",
+      "resultBlob": "7e6407ac1ba0730ec95c71663f61c23158dc0d6f",
+      "edits": [
+        [1, "agentrouter"],
+        [2, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/grok_auto_blocked_command/grok_transcript.ndjson": {
+      "upstreamBlob": "df6aab256644c4c85539b8a7a61b417269c69b41",
+      "resultBlob": "2cfa74a3600a0075dad8cc4fbd71c9050b7173ab",
+      "edits": [
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [8, "agentrouter"],
+        [11, "agentrouter"],
+        [15, "agentrouter"],
+        [18, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/grok_background_bash/grok_transcript.ndjson": {
+      "upstreamBlob": "d8ecb1438f14f5113963ca1f7a367bde2dcc5ac3",
+      "resultBlob": "20bc349cabfb75ea48da1ea01b9f86e475861b9b",
+      "edits": [
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [8, "agentrouter"],
+        [11, "agentrouter"],
+        [15, "agentrouter"],
+        [18, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/grok_background_bash_fast_wake/grok_transcript.ndjson": {
+      "upstreamBlob": "816301f66a9ae48c5b55e0d818d2be8910442f8d",
+      "resultBlob": "4774d3bea6263e89324fb2c8648dd446a74cfd30",
+      "edits": [
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [8, "agentrouter"],
+        [11, "agentrouter"],
+        [15, "agentrouter"],
+        [18, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/grok_background_subagent/grok_transcript.ndjson": {
+      "upstreamBlob": "92a295504b639dcfb6394d70ffb75478ad0ea1ae",
+      "resultBlob": "4e89d4cfbf6fcd14b7377bf8ee96df5a98bfde50",
+      "edits": [
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [8, "agentrouter"],
+        [11, "agentrouter"],
+        [15, "agentrouter"],
+        [18, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/grok_monitor/grok_transcript.ndjson": {
+      "upstreamBlob": "d513513fad0b2de102c4c320bb1d193b0bdecbf7",
+      "resultBlob": "584847921689576a7644686d475cf675091fb934",
+      "edits": [
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [8, "agentrouter"],
+        [11, "agentrouter"],
+        [15, "agentrouter"],
+        [18, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/grok_prompt_error/grok_transcript.ndjson": {
+      "upstreamBlob": "9fa307acc195a6ce2e8ccd2756fcb503dff868e1",
+      "resultBlob": "93871be4fe614191e3522e797d4e91bee8a210b5",
+      "edits": [
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [8, "agentrouter"],
+        [11, "agentrouter"],
+        [15, "agentrouter"],
+        [18, "agentrouter"],
+        [27, "agentrouter"],
+        [28, "agentrouter"],
+        [32, "agentrouter"],
+        [35, "agentrouter"],
+        [39, "agentrouter"],
+        [42, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/grok_subagent_lineage/grok_transcript.ndjson": {
+      "upstreamBlob": "4e09c1a6039f4eb5ad0d477b64bc2309b7e9a9ef",
+      "resultBlob": "da8e22ec6d816ca9a7d7d54fbd88600a3be8db30",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/kiro_cloud_config/kiro_transcript.ndjson": {
+      "upstreamBlob": "e4b6ab19b2f30654bb961fdf13c7d04f5443b31d",
+      "resultBlob": "e3ce3b7951f7e7420aac4760701968a19be11ab1",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/kiro_compaction/kiro_transcript.ndjson": {
+      "upstreamBlob": "6dce2f2ccb9f4c0ff6ab55ac1ceb7b339fc8a040",
+      "resultBlob": "320debc17e3036d3e82f7a8dab2079adad748d05",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"],
+        [7, "agentrouter"],
+        [8, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/kiro_effort/kiro_transcript.ndjson": {
+      "upstreamBlob": "2b613ee1100fc1025eb9b791fedaee3b78e42697",
+      "resultBlob": "4d65b58210f2c87bcb7c2d3e759f5a3fa6c0e242",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/kiro_fork_from_turn/kiro_transcript.ndjson": {
+      "upstreamBlob": "aac368e4d4838635af52dc709ab80b1acbea3329",
+      "resultBlob": "0ed85428158ff2282216cb6861fc344df4cac1e9",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"],
+        [7, "agentrouter"],
+        [8, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/kiro_message_steering/kiro_transcript.ndjson": {
+      "upstreamBlob": "519feac99d2c4892b4dc5a74baf974688296d542",
+      "resultBlob": "65303fbeaa9be75ee3ad9eb1bfd7c46f02f2a471",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/kiro_model_switch/kiro_transcript.ndjson": {
+      "upstreamBlob": "7e1ea7301c2c33c804a2ab2b7d41474730e18819",
+      "resultBlob": "17ab425470c0313853b91d3587aeb8e864d80488",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"],
+        [7, "AgentRouter"],
+        [8, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/kiro_permission_modes/kiro_full_access_transcript.ndjson": {
+      "upstreamBlob": "05a5adb1f805d4b9fbac08f8634afcc8ee22c2f0",
+      "resultBlob": "787acf5cea4ea6039dca8c4acdd976b38a48a134",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/kiro_permission_modes/kiro_supervised_transcript.ndjson": {
+      "upstreamBlob": "fa569a6db3044e9ea96188c39c0e35b1f581d91f",
+      "resultBlob": "75c0a178e3e8395111b9ea6c2deecc534463f4bf",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/kiro_subagent_interrupt/kiro_transcript.ndjson": {
+      "upstreamBlob": "65151441473efa612f24bed07d090663f830721c",
+      "resultBlob": "b1772ac3da8a802517bf97634db51e99188a40d5",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/kiro_unknown_model/kiro_transcript.ndjson": {
+      "upstreamBlob": "4f1a1de7cddbfcc57d640e1ac76cb3e7a7dee3be",
+      "resultBlob": "20c3b10452e2b521cb94e7d8cc3f0326752178b8",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"],
+        [7, "agentrouter"],
+        [8, "agentrouter"],
+        [9, "AgentRouter"],
+        [10, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/malformed_session_update/registry_transcript.ndjson": {
+      "upstreamBlob": "3d21491ad20d4b14a7586b0c7c45e8a2de740ae3",
+      "resultBlob": "e651e386bef6e34bb579b96772c5758f8a0ef53f",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/message_steering/claude_transcript.ndjson": {
+      "upstreamBlob": "a1cacf97d8002ca10964a98f6c06c9070a3b7447"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/message_steering/codex_transcript.ndjson": {
+      "upstreamBlob": "e96c81c5444cb6ca3aa098189d4c1f552a7b95f6",
+      "resultBlob": "e27cfc749b628ae774a5db69172994524651f1ca",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/message_steering/cursor_transcript.ndjson": {
+      "upstreamBlob": "47838ffc8e35ee51f746d8db247eee48a6f669f1"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/message_steering/fx_transcript.ndjson": {
+      "upstreamBlob": "75ed31f7fdb3c2941281f5de44dd224ac7903048",
+      "resultBlob": "d84d9e24e9c5b1c43f6c895d8ca709e288915096",
+      "edits": [
+        [1, "agentrouter"],
+        [2, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/message_steering/grok_transcript.ndjson": {
+      "upstreamBlob": "a7f4f9fbbd8cf693583868a264fd0dd4bb3b3beb",
+      "resultBlob": "ce6cdc664fc88cde895a84918f7c1fb46d349694",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [7, "agentrouter"],
+        [10, "agentrouter"],
+        [14, "agentrouter"],
+        [17, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/message_steering/pi_transcript.ndjson": {
+      "upstreamBlob": "907bf6618b41c9d788a011ca64822a72d7be726c"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/message_steering/registry_transcript.ndjson": {
+      "upstreamBlob": "0ffbf65d3f37cd8f784acf6155091244695f1d7b",
+      "resultBlob": "316ceebde78be2a1b632cd34fc28a752b7bc0e9c",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/claude_transcript.ndjson": {
+      "upstreamBlob": "5c5826ffccc2419fab9ebd9de390f7c0f2e7397c"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/codex_transcript.ndjson": {
+      "upstreamBlob": "709bfd752344d844279fb7df78cda066d674fe01",
+      "resultBlob": "dc5750fad7bc26e8c86ae6f52cc4fd207dcfc72c",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/cursor_transcript.ndjson": {
+      "upstreamBlob": "2656129a0572d6e313a904cc054c59367bbc212c"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/fx_transcript.ndjson": {
+      "upstreamBlob": "d394fdf4c778aed3f093570612c8d4150c9d89fd",
+      "resultBlob": "903b8b3121516878d65783a0c85f19d7674106be",
+      "edits": [
+        [1, "agentrouter"],
+        [2, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/grok_transcript.ndjson": {
+      "upstreamBlob": "470e15d963420573cfb3c9929a05fe7ee0e24e93",
+      "resultBlob": "67174a6bd7f7ed06475d7bb29d7bc49226b8ebad",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [7, "agentrouter"],
+        [10, "agentrouter"],
+        [14, "agentrouter"],
+        [17, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/kiro_transcript.ndjson": {
+      "upstreamBlob": "0ca4d283e87a7a951b1a6db4aeae538a00536b3f",
+      "resultBlob": "1b959993f360c4a72d020f58595e769508ac0b15",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/muse_transcript.ndjson": {
+      "upstreamBlob": "f7d7d8ed08c11abaa2cb0f46b73b0cb1cf2d4524",
+      "resultBlob": "59f4e9b285daa9242816875f12215ce9eb5e549a",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "AgentRouter"],
+        [5, "AgentRouter"],
+        [6, "AgentRouter"],
+        [11, "AgentRouter"],
+        [12, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/pi_transcript.ndjson": {
+      "upstreamBlob": "5841abd415c1d93c45342867dc4614526c65c67c"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/multi_turn/registry_transcript.ndjson": {
+      "upstreamBlob": "1c1b70bc9ac65525fdc6fa8dd5eaaa707565491a",
+      "resultBlob": "57ef7b70370077d9b6bfed9c9e9755ed157943c8",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/multi_turn_restart/claude_transcript.ndjson": {
+      "upstreamBlob": "70de0f791d61b5bc8c480cd3dbd3a14ed586d068"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/muse_permission/muse_transcript.ndjson": {
+      "upstreamBlob": "a744381b64632b8eee16d0de29a44be047ab9325",
+      "resultBlob": "8dc1f8a6d11defdbaea662ed545484eb1140e212",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "AgentRouter"],
+        [5, "AgentRouter"],
+        [6, "AgentRouter"],
+        [11, "AgentRouter"],
+        [12, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/muse_subagent_approval/muse_transcript.ndjson": {
+      "upstreamBlob": "9d7c7e624126b11cec00623702c57bab5e3626c6",
+      "resultBlob": "6aa5ab4bfd19f68cace3413c06e10d1f4ddb9f31",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "AgentRouter"],
+        [5, "AgentRouter"],
+        [6, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/muse_subagent_interrupt/muse_transcript.ndjson": {
+      "upstreamBlob": "589ac53afc7b6f81c5530ffe5431d7ebfcb346ae",
+      "resultBlob": "9fca818924a5f44efb42063a110290ba918d8248",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "AgentRouter"],
+        [5, "AgentRouter"],
+        [6, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/muse_workflow/muse_transcript.ndjson": {
+      "upstreamBlob": "b8616cdee6a1628092aab0a5edbdcb77185b2d3a",
+      "resultBlob": "714866f9892fbf74f854008562d754f07c440965",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "AgentRouter"],
+        [5, "AgentRouter"],
+        [6, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_background/opencode_transcript.ndjson": {
+      "upstreamBlob": "104b2c2aadf6873806ab000b79b5a9c844ab9750"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_command/opencode_transcript.ndjson": {
+      "upstreamBlob": "36c35d5799ad0af7070d8e3cb72cf0c5b32af3bd"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_compaction/opencode_transcript.ndjson": {
+      "upstreamBlob": "3469e11199a2df8a8fd83b90f4a1443c16a19a07"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_fork/opencode_transcript.ndjson": {
+      "upstreamBlob": "a483f04813b31eae8c6f9e4c64640881856f28ac"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_inbox/opencode_transcript.ndjson": {
+      "upstreamBlob": "b0f63d8ee9282096667fe5fd573023e62e2a5296"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_interrupt/opencode_transcript.ndjson": {
+      "upstreamBlob": "ce4c048e1900080623a3324e565413aba652dd96"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_missing_step_usage/opencode_transcript.ndjson": {
+      "upstreamBlob": "a15b2adbc1da453f8bc20800e9fe1260a3211fa4"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_nested_background/opencode_transcript.ndjson": {
+      "upstreamBlob": "4204f275fd8dc3055a19b9921609787f1f152170"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_permission/opencode_transcript.ndjson": {
+      "upstreamBlob": "5883f74adbb5d231f8e133fc1fe93a19693fcd0b"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_question/opencode_transcript.ndjson": {
+      "upstreamBlob": "b36930e840a25b5975482fbb07fe1656ee4c54a4"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_resume_after_restart/opencode_transcript.ndjson": {
+      "upstreamBlob": "71c807f28abb09b936a4de84a4dbd36a24e3ffd2"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_revert/opencode_transcript.ndjson": {
+      "upstreamBlob": "bbf51a68926f608c6c0106324a38072fa499a4c7"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_simple/opencode_transcript.ndjson": {
+      "upstreamBlob": "17b02dae519b98edc490d287279bdfbe64f8ee10"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_skill/opencode_transcript.ndjson": {
+      "upstreamBlob": "77dc36fbc42b593ffb3e38768f75df706b710cb9"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_subagent/opencode_transcript.ndjson": {
+      "upstreamBlob": "e5fee23954291bd0ab6f02cffce62b9b99124e64"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_tool_call/opencode_transcript.ndjson": {
+      "upstreamBlob": "64e5eff7d73ad8eca474191c59b1054b2f95201e"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode_child_approval/opencode_transcript.ndjson": {
+      "upstreamBlob": "822060cd4913c467e71e914979754ef762de8723"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode_running_child_approval/opencode_transcript.ndjson": {
+      "upstreamBlob": "31e72c8f087726b07665bd73b7bdb0cac4818e5a"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/opencode_subagent/opencode_transcript.ndjson": {
+      "upstreamBlob": "182bf5ed2c710f4eed7c6cca1099fa46e0190b03"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/pi_compaction/pi_transcript.ndjson": {
+      "upstreamBlob": "39243d970f6d92163dc4997740462b8c9cc3ae91"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/plan_questions/codex_transcript.ndjson": {
+      "upstreamBlob": "66d81847bb33494010eaa0e10eade9bf8c110fa5",
+      "resultBlob": "e5a07656c8bf91e11190c8e0208914568b4404f3",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/plan_questions/grok_transcript.ndjson": {
+      "upstreamBlob": "215d3247dbc9db548fa88843883fd0007cca2848",
+      "resultBlob": "7219a68cddb8abb47c6378b72c92807e3f593928",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/plan_questions/opencode_transcript.ndjson": {
+      "upstreamBlob": "3669e9a61b382ff00563804e81674405d3455392"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/proposed_plan/codex_transcript.ndjson": {
+      "upstreamBlob": "42893646004d68880a271968f21606efe6e9083d",
+      "resultBlob": "dfd5053981e20dbac18b8400d5cff74e389dea94",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/proposed_plan/cursor_transcript.ndjson": {
+      "upstreamBlob": "b444a5c55e623b39ac1ccadb695a317fff804fac"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/provider_thread_resume/codex_transcript.ndjson": {
+      "upstreamBlob": "bcfd4dc5434b47df93ba4bea9d58db7f1673d137",
+      "resultBlob": "8711d4a63ea07c4df97b5140506500966b92a5b5",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"],
+        [16, "AgentRouter"],
+        [17, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/provider_thread_resume/cursor_transcript.ndjson": {
+      "upstreamBlob": "d9a907464b13767e46bd7ea20b504357983ded69"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/provider_thread_resume/kiro_transcript.ndjson": {
+      "upstreamBlob": "2f5d9833e73c79768546f3e9d9cead9651c61370",
+      "resultBlob": "ffcdcdd58b9ddbcc1b04cdaed383400c9dc80f7f",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"],
+        [7, "agentrouter"],
+        [10, "agentrouter"],
+        [14, "agentrouter"],
+        [15, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/provider_thread_resume/pi_transcript.ndjson": {
+      "upstreamBlob": "c86c6f198f582824fdfcd7135e5c0a20715f7a7c"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/queued_turn/claude_transcript.ndjson": {
+      "upstreamBlob": "b4a17e2511be94adcf9d29e9336815dbcf98a1ce"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/queued_turn/codex_transcript.ndjson": {
+      "upstreamBlob": "c16a87d6bb702cb77b685c54be1f069268b0e507",
+      "resultBlob": "20c79011c875e536916c0297085152ac3ca88c81",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/queued_turn/cursor_transcript.ndjson": {
+      "upstreamBlob": "68a04dbb332e9b236cc0ea785d9badab593848c7"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/queued_turn/fx_transcript.ndjson": {
+      "upstreamBlob": "6780dd2a3ad485eb1d46338d2db45b9b96736cad",
+      "resultBlob": "b7ece6ebe6b3d0091c0727a6382575fb9cae90d7",
+      "edits": [
+        [1, "agentrouter"],
+        [2, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/queued_turn/grok_transcript.ndjson": {
+      "upstreamBlob": "e1343593df519f4e229f025ac7577da149ff2ea0",
+      "resultBlob": "d98f81eabb122985dce8a4b169d696f180409fce",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [7, "agentrouter"],
+        [10, "agentrouter"],
+        [14, "agentrouter"],
+        [17, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/queued_turn/kiro_transcript.ndjson": {
+      "upstreamBlob": "73a21b301051ef06ba802b9fb4584622fd2a1861",
+      "resultBlob": "9725b7aaaa98c4aa916adabc677a24aac2fe6f11",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/queued_turn/registry_transcript.ndjson": {
+      "upstreamBlob": "57037d8bc7ec829df61c759fa88b1f89c7bdd6c8",
+      "resultBlob": "b2049481dca243211e8d12cde4c9c7666d62ba4d",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/simple/claude_transcript.ndjson": {
+      "upstreamBlob": "0c1d647473b0b610cd4d3158adb515eb89c8401e"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/simple/codex_transcript.ndjson": {
+      "upstreamBlob": "957f8d9536d98ce5c7a5b1b693b672e83fadf437",
+      "resultBlob": "c038d869251e36b3ba622de79953cf0f926ea205",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/simple/cursor_transcript.ndjson": {
+      "upstreamBlob": "65bf452ee8d80fa600df6d3a80fd68ef43f6effc"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/simple/fx_transcript.ndjson": {
+      "upstreamBlob": "84d694c6a157549ab20e3fd477e2212e0c7bacdf",
+      "resultBlob": "65585aee8334773e4d90464e2eae8607a815775b",
+      "edits": [
+        [1, "agentrouter"],
+        [2, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/simple/grok_transcript.ndjson": {
+      "upstreamBlob": "463c61b43fd172b5629c4207bda4900c163696f6",
+      "resultBlob": "d1afd60842cd87089873c0fe1f49470111b45279",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [7, "agentrouter"],
+        [10, "agentrouter"],
+        [14, "agentrouter"],
+        [17, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/simple/kiro_transcript.ndjson": {
+      "upstreamBlob": "1e9a0c0412442c8c21d31e0068f63c596164c859",
+      "resultBlob": "7295539f04e5960e1186eb44b13a632807abf5ad",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/simple/muse_transcript.ndjson": {
+      "upstreamBlob": "1dc9f52719343b4245500aa3bf513d96b912e11e",
+      "resultBlob": "c900c8f0b2ee774c3ae9351a87653b9658b2a656",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "AgentRouter"],
+        [5, "AgentRouter"],
+        [6, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/simple/opencode_transcript.ndjson": {
+      "upstreamBlob": "cef5cd8213d569a3016c690e06109febbc105ed6"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/simple/pi_transcript.ndjson": {
+      "upstreamBlob": "61c3eb45d7ca5e6e90c06b50a48574b41fd1a52a"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/simple/registry_transcript.ndjson": {
+      "upstreamBlob": "91bff52c8086f70f1ae2217d051a81a9f707b208",
+      "resultBlob": "b4f733c1a9bb8f927039ad32beeade3da8c805ed",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/skill_invocation/cursor_transcript.ndjson": {
+      "upstreamBlob": "56dc67e7389f7e197a2f5ea8c5e57bbb8ab09bba"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/stop_background_work_after_failed_turn/registry_transcript.ndjson": {
+      "upstreamBlob": "0ac4f144cb7c47ba7ee593c69986af4b5978bda5",
+      "resultBlob": "68ee5a1a9525d7c02db473853feb76d231f5015d",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/subagent/claude_transcript.ndjson": {
+      "upstreamBlob": "d54b2f8bb0e2a1802da9bea68d4cf757da865a98"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/subagent/codex_transcript.ndjson": {
+      "upstreamBlob": "195f4e58a5f02f60dbef8f107336568aa46ff7f8",
+      "resultBlob": "0add00ca63457c2e5e5b654133cde432fd76bd07",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/subagent/cursor_transcript.ndjson": {
+      "upstreamBlob": "ec02cec0d6fd25454fee0a47e5385312a7ff3b72"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/subagent/kiro_transcript.ndjson": {
+      "upstreamBlob": "5f26257d395f9d0f97861987a1460b15229be5ed",
+      "resultBlob": "6e77ff539350985fc6922836f3a28c0d78e5d165",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/subagent_continue/codex_transcript.ndjson": {
+      "upstreamBlob": "a603cfb168dddf4bcc4ca88859051773a44c4ff6",
+      "resultBlob": "16b0d263bed456df2788de95b938ee882dab9045",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/subagent_v2/codex_transcript.ndjson": {
+      "upstreamBlob": "424321668e824180b1caef6967738458dc113741",
+      "resultBlob": "cab2d455e95c0cfc333bd8841ebbc2c603e17250",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/subagent_v2/muse_transcript.ndjson": {
+      "upstreamBlob": "aac7fd36214a799382fa991eb5b4281fdffa3437",
+      "resultBlob": "bf24fe016ce2ea2b0531d69ad4390e82ef003d1f",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "AgentRouter"],
+        [5, "AgentRouter"],
+        [6, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/subagent_v2_approval/codex_transcript.ndjson": {
+      "upstreamBlob": "d29289295de5a31444b1d7c7d8813b0178934936",
+      "resultBlob": "e85bea74a4b2a9937207bcf7decdcbce91f6928b",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/subagent_v2_nested/codex_transcript.ndjson": {
+      "upstreamBlob": "3bc383b9ace0b2b19212cc500b26bef6be1bb062",
+      "resultBlob": "07d4727f344b1b671351806103eea83ccbd62191",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/subagent_v2_nested_approval/codex_transcript.ndjson": {
+      "upstreamBlob": "30c2141459714089eca35964a951832a31dc8860",
+      "resultBlob": "6d9e985619525b24cb3e81f07bbf0536b83803cb",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_fork_native/claude_transcript.ndjson": {
+      "upstreamBlob": "cd24f67e98caa0917a80d5c79262a9d1d7e92769"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_fork_native_fork_local_rollback/claude_transcript.ndjson": {
+      "upstreamBlob": "317d51456cb752e7d80a82f4f21e04f74c04dacc"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_fork_native_prior_turn/claude_transcript.ndjson": {
+      "upstreamBlob": "f65c071d7bf3ac8dca2c79d5ab49381b81d27d20"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_fork_native_prior_turn/codex_transcript.ndjson": {
+      "upstreamBlob": "a728d65346667a63609420d1f396b8d2fea655b3",
+      "resultBlob": "ab8efaa9d07d3ab0646249c54a4a8524a9b9de0b",
+      "edits": [
+        [1, "AgentRouter"],
+        [2, "AgentRouter"],
+        [21, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_merge_back_siblings/claude_transcript.ndjson": {
+      "upstreamBlob": "37ada38b28b58861f4ac8fef698b36c6f055061b"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_merge_back_siblings/codex_transcript.ndjson": {
+      "upstreamBlob": "23768db917875526affb27c76fef3d03988942f5",
+      "resultBlob": "95c2c5f0b6f59303b777d5f33d62ce214984837a",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_rollback/claude_transcript.ndjson": {
+      "upstreamBlob": "fae862d128069a90069db59d43aa4e2fa1c781f5"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_rollback/codex_transcript.ndjson": {
+      "upstreamBlob": "1526a453abdfdd56ccb7149b267582cca249304e",
+      "resultBlob": "079357db3260d5633b0e3838aff6ae6d261a9c1c",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_rollback/pi_transcript.ndjson": {
+      "upstreamBlob": "44aeb73c4ceee945244a8bbcd9adcf5110aa8abb"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_rollback_after_restart/codex_transcript.ndjson": {
+      "upstreamBlob": "d5dfddc6328f648d27d00750128e6af612377e7e",
+      "resultBlob": "1de1cdac9d866ae8330d2aa26f4b4a050839eec0",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"],
+        [16, "AgentRouter"],
+        [17, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_rollback_after_stop/pi_transcript.ndjson": {
+      "upstreamBlob": "a024d2db1416eb0ae3e5f63586cb5b83e699d064"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/thread_rollback_to_stopped_turn/codex_transcript.ndjson": {
+      "upstreamBlob": "6a0e9143bebb48ee540b14f81beed2926dfcc727",
+      "resultBlob": "63aef693e84b46d02a7a04615aad6e77942e66e3",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/todo_list/codex_transcript.ndjson": {
+      "upstreamBlob": "cdef4a5e34484da48bebe69a3efb063d95e6c34b",
+      "resultBlob": "17dc05ae8b1dff626e3fea39f9b3eb9821a1f05c",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/todo_list/cursor_transcript.ndjson": {
+      "upstreamBlob": "257f5a3aa664793e4cc452075cf71f657bed8dbe"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/todo_list/grok_transcript.ndjson": {
+      "upstreamBlob": "ae5bb950d93c882336f730f7ed02a483487fc518",
+      "resultBlob": "bcd5ef2707bee8458968f98534508c3988a032a2",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [7, "agentrouter"],
+        [10, "agentrouter"],
+        [14, "agentrouter"],
+        [17, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/todo_list/registry_transcript.ndjson": {
+      "upstreamBlob": "ad1d60d85b1097fb17f56b8e7e0218d90d9d5b25",
+      "resultBlob": "f61b1c9c7bbcbb1801d6be69df455d574ae1b211",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_denied_write/claude_transcript.ndjson": {
+      "upstreamBlob": "3264cb81c2d42d36d9328bdad6bbdd1fa75d1528"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_denied_write/fx_transcript.ndjson": {
+      "upstreamBlob": "6a1c048f6aff958b682e9220acc7a1b480bd5305",
+      "resultBlob": "49b9be58d45b386b0f05a93d450be1cc08441ea9",
+      "edits": [
+        [1, "agentrouter"],
+        [2, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only/claude_transcript.ndjson": {
+      "upstreamBlob": "cdbe3fca8b8056f2f35224906436fefb3f9654a9"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only/cursor_transcript.ndjson": {
+      "upstreamBlob": "749a86dbc34f0af0e6c87663bb2eb602230fb6aa"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only/grok_transcript.ndjson": {
+      "upstreamBlob": "16ba3978aff922d5fc8d98d45396179658e25650",
+      "resultBlob": "2859a786f5d3c8fbb7ff9c54688f81162ef4ece1",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only/registry_transcript.ndjson": {
+      "upstreamBlob": "c40431a774a6b5734ed12a4dd41a42706c96cfe9",
+      "resultBlob": "769c2cfb3b0ba828b1851d4f4d6772cb57ae7989",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only_on_request/claude_transcript.ndjson": {
+      "upstreamBlob": "aebaa34d10aa93902802647f64cd35bf765ba061"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only_on_request/codex_transcript.ndjson": {
+      "upstreamBlob": "f97ec297714a3b6d4f76351fef4491e86b8fc994",
+      "resultBlob": "3af49347c327e16f71026ec805223ba8d23ba042",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only_on_request/fx_transcript.ndjson": {
+      "upstreamBlob": "34f26d8efb330e2743b17a8e7b2ce4049912a366",
+      "resultBlob": "97b3c4fc144b894b24bc804d0731927573df7bed",
+      "edits": [
+        [1, "agentrouter"],
+        [2, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only_on_request/grok_transcript.ndjson": {
+      "upstreamBlob": "7d11fc4746fb383fc0d8d13454e736848691e8b4",
+      "resultBlob": "47f8d6b4284e37f2d2e4e3683cbe1222341744df",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [7, "agentrouter"],
+        [10, "agentrouter"],
+        [14, "agentrouter"],
+        [17, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only_on_request/kiro_transcript.ndjson": {
+      "upstreamBlob": "cd6d095d1a9106b8baeb97ca1ccdf569eba5ea58",
+      "resultBlob": "046d40ce0609763e8ae5361a13747540f0566f69",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only_on_request/registry_transcript.ndjson": {
+      "upstreamBlob": "01bde87c4178d8f86e471767b13975ffa767a5b6",
+      "resultBlob": "ca89b4c837522c0d912055615975182052e4507c",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_restricted_granular/claude_transcript.ndjson": {
+      "upstreamBlob": "7c4bf9364e35a4fa838cb2a83eba8991a6a6fa9c"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_restricted_granular/codex_transcript.ndjson": {
+      "upstreamBlob": "b563d3cc3824fabb51c4977ffe9335b7d9bc4be2",
+      "resultBlob": "64caa6ba1ae8ff79dd2d5f3490d6757f9e4ebd66",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_workspace_never/claude_transcript.ndjson": {
+      "upstreamBlob": "b5f97acf5d390365f8ca1fd90b7fa631109fec65"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/tool_call_workspace_never/codex_transcript.ndjson": {
+      "upstreamBlob": "255049e96f1eb18ed7bd3ac2c76d9e2b766c89e6",
+      "resultBlob": "2e3c6b93bd75e06f51740e47e66b17161ac64415",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/claude_transcript.ndjson": {
+      "upstreamBlob": "bb068e663e6ab4ff6c3e7f52c0663d3f31b49d82"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/codex_transcript.ndjson": {
+      "upstreamBlob": "8db38faa3252e42caf02f198932c99eee5f38e4d",
+      "resultBlob": "d1af0aaacac3f05b3ac91a6382345a94c4dff988",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/fx_transcript.ndjson": {
+      "upstreamBlob": "c0e0b356fdd8da494aad284a902e3ab2a4d9e33e",
+      "resultBlob": "441896732e5ec4b9783e55768e84adc0b4644dfd",
+      "edits": [
+        [1, "agentrouter"],
+        [2, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/grok_transcript.ndjson": {
+      "upstreamBlob": "5cdbc179a51827150308b796f6ea1a15d79e8bcd",
+      "resultBlob": "3b09fd427e1d9cd0bd6538f18509fdd56c4f581c",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [7, "agentrouter"],
+        [10, "agentrouter"],
+        [14, "agentrouter"],
+        [17, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/kiro_transcript.ndjson": {
+      "upstreamBlob": "46a0f9ca5db4cf0685f1da745fe86a177e0922e4",
+      "resultBlob": "99e6ac9699beb664388289a989854c52ab1d81be",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/muse_transcript.ndjson": {
+      "upstreamBlob": "7557908979c6a741d5b193ac2e44e32ee06a05da",
+      "resultBlob": "f0db429aafe47c55971c772e040c62258a0ad80b",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "AgentRouter"],
+        [5, "AgentRouter"],
+        [6, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/opencode_transcript.ndjson": {
+      "upstreamBlob": "7dade4b7d2207f34b48d1b2d06b34c4d326883fe"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt/registry_transcript.ndjson": {
+      "upstreamBlob": "a7b530e7e1ff761b7016b2116db01600b9c894b7",
+      "resultBlob": "8767be4f811bf4492d1fafbf4caceb35c721ed6e",
+      "edits": [
+        [0, "agentrouter"],
+        [1, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt_mid_tool/claude_transcript.ndjson": {
+      "upstreamBlob": "8e990888d46f4fc0e7d94ff7d31f34d939f1005f"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt_mid_tool/codex_transcript.ndjson": {
+      "upstreamBlob": "5a70c0729d1a93d76d04e9b24c962ad5d88e1cd7",
+      "resultBlob": "63cee034f27c520dbaea36e09f9ac3b44f84aa66",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt_mid_tool/cursor_transcript.ndjson": {
+      "upstreamBlob": "cf31d680273ee65c536f6b25331cc0657893e6e4"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt_mid_tool/kiro_transcript.ndjson": {
+      "upstreamBlob": "14887375f172459182a8675f7970b8b15fef68ed",
+      "resultBlob": "ad93aad818cccf153abb2672b113821ef3ab5c78",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"]
+      ]
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt_mid_tool/pi_transcript.ndjson": {
+      "upstreamBlob": "072994e9d82a9b4e636c27f923a366115bd7c305"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/turn_interrupt_restart/claude_transcript.ndjson": {
+      "upstreamBlob": "ee77902045edcc0cd77fa339f2125cded4dbee1e"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/web_search/claude_transcript.ndjson": {
+      "upstreamBlob": "0b047f81bc9a24d0584602c9770d4b52b328f166"
+    },
+    "apps/server/src/orchestration-v2/testkit/fixtures/web_search/codex_transcript.ndjson": {
+      "upstreamBlob": "527487162687f74a1192906295959df3f0590381",
+      "resultBlob": "fada4acae8866d2646c8383fc5f4e6e9205e10c4",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"]
+      ]
+    },
+    "evals/mcp-tool-use/cases/device-manager.ndjson": {
+      "upstreamBlob": "af4186072035bdace49ce89d345801866a4204cc"
+    },
+    "evals/mcp-tool-use/cases/orchestration.ndjson": {
+      "upstreamBlob": "41eb03e0939fc18c29a9642b526f4b31d65490df",
+      "resultBlob": "0f835345f6eb72dae0512d889fc844ac390d3720",
+      "edits": [
+        [5, "agentrouter"],
+        [8, "agentrouter"],
+        [13, "agentrouter"],
+        [16, "agentrouter"],
+        [19, "agentrouter"],
+        [22, "agentrouter"],
+        [25, "agentrouter"],
+        [28, "agentrouter"],
+        [48, "agentrouter"],
+        [51, "agentrouter"],
+        [62, "agentrouter"],
+        [70, "AgentRouter"],
+        [116, "AgentRouter"]
+      ]
+    },
+    "evals/mcp-tool-use/cases/projects.ndjson": {
+      "upstreamBlob": "b52ee4eff30bc89147cc47889c11632b64e7647f",
+      "resultBlob": "389d91afce6606798203646e6d7a61439eb3d730",
+      "edits": [[2, "AgentRouter"]]
+    },
+    "evals/mcp-tool-use/cases/pull-requests.ndjson": {
+      "upstreamBlob": "2e14e45f7f250b42330b652b64ff8b4263034e22",
+      "resultBlob": "4e2597b6c68ba3f6bcfbb487cb03fedd5fb6e36c",
+      "edits": [
+        [6, "agentrouter"],
+        [9, "agentrouter"],
+        [12, "agentrouter"],
+        [15, "agentrouter"],
+        [31, "agentrouter"],
+        [34, "agentrouter"],
+        [37, "agentrouter"],
+        [40, "agentrouter"],
+        [43, "AgentRouter"],
+        [44, "AgentRouter"],
+        [45, "AgentRouter"],
+        [46, "AgentRouter"],
+        [51, "agentrouter"],
+        [54, "agentrouter"],
+        [57, "agentrouter"],
+        [60, "agentrouter"],
+        [67, "AgentRouter"],
+        [68, "agentrouter"],
+        [71, "agentrouter"],
+        [74, "AgentRouter"],
+        [75, "AgentRouter"],
+        [76, "agentrouter"],
+        [79, "agentrouter"],
+        [87, "AgentRouter"]
+      ]
+    },
+    "evals/mcp-tool-use/cases/secrets.ndjson": {
+      "upstreamBlob": "c06cf1b520751bbdbb042cf3bd3a8ff681b45a6d",
+      "resultBlob": "caa8c561f6c0f90a9fe35b6237dc750c7b33fc1f",
+      "edits": [
+        [2, "agentrouter"],
+        [3, "agentrouter"],
+        [4, "agentrouter"],
+        [5, "agentrouter"],
+        [6, "agentrouter"],
+        [12, "agentrouter"],
+        [13, "agentrouter"],
+        [16, "agentrouter"],
+        [17, "agentrouter"],
+        [19, "agentrouter"],
+        [21, "agentrouter"],
+        [23, "agentrouter"],
+        [27, "agentrouter"],
+        [29, "agentrouter"],
+        [31, "agentrouter"],
+        [33, "agentrouter"],
+        [39, "agentrouter"],
+        [43, "agentrouter"],
+        [47, "agentrouter"],
+        [50, "AgentRouter"],
+        [51, "agentrouter"]
+      ]
+    },
+    "evals/mcp-tool-use/cases/side-chats.ndjson": {
+      "upstreamBlob": "1dd4c70d3662a1bd0be3fff928880369e622fef3"
+    },
+    "evals/mcp-tool-use/cases/threads-vs-tasks.ndjson": {
+      "upstreamBlob": "0d714fd3651132ed6555dd4387fb2a9e4b221d06"
+    },
+    "evals/mcp-tool-use/cases/visual-preview.ndjson": {
+      "upstreamBlob": "c39a54218e6624406048c8e36e621538ec3cc5e8",
+      "resultBlob": "ee673ecf9040e1f0c18c16ae945bc06dd8e7272f",
+      "edits": [
+        [0, "AgentRouter"],
+        [1, "AgentRouter"],
+        [2, "agentrouter"],
+        [5, "AgentRouter"],
+        [17, "AgentRouter"],
+        [26, "AgentRouter"],
+        [27, "AgentRouter"],
+        [28, "AgentRouter"],
+        [29, "AgentRouter"],
+        [30, "AgentRouter"],
+        [33, "agentrouter"],
+        [40, "AgentRouter"],
+        [52, "AgentRouter"],
+        [53, "agentrouter"],
+        [56, "agentrouter"],
+        [95, "agentrouter"],
+        [96, "agentrouter"],
+        [97, "agentrouter"],
+        [98, "agentrouter"],
+        [99, "agentrouter"],
+        [100, "agentrouter"],
+        [101, "agentrouter"],
+        [102, "agentrouter"],
+        [103, "agentrouter"]
+      ]
+    },
+    "scripts/fixtures/desktop-launch/statev2.sqlite": {
+      "upstreamBlob": "4f17d3713117bccf7c68309a67ca48e25e2466b3"
+    },
+    "evals/mcp-tool-use/templates/claude.json.gz": {
+      "upstreamBlob": "86b451a5a03fb11c3b5ecfcd467c491ce23d0336"
+    },
+    "evals/mcp-tool-use/templates/codex.json.gz": {
+      "upstreamBlob": "cdf4f9ffbfd89ad8951f466a0ef8f203803ec7e7"
+    }
+  }
+}

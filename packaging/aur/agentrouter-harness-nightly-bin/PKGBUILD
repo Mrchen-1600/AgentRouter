@@ -1,0 +1,105 @@
+# AgentRouter Harness AppImage packaging template
+
+pkgname=agentrouter-harness-nightly-bin
+pkgver=0.0.34_nightly.20260814.1095
+pkgrel=1
+pkgdesc='Nightly local workspace for business agents'
+arch=('x86_64')
+url='https://github.com/raylee-ai/agentrouter'
+license=('MIT')
+depends=(
+  'alsa-lib'
+  'at-spi2-core'
+  'cairo'
+  'dbus'
+  'expat'
+  'gdk-pixbuf2'
+  'glib2'
+  'glibc'
+  'gtk3'
+  'hicolor-icon-theme'
+  'libcups'
+  'libdrm'
+  'libgcc'
+  'libstdc++'
+  'libx11'
+  'libxcb'
+  'libxcomposite'
+  'libxdamage'
+  'libxext'
+  'libxfixes'
+  'libxkbcommon'
+  'libxrandr'
+  'mesa'
+  'nspr'
+  'nss'
+  'pango'
+  'systemd-libs'
+  'xdg-utils'
+  'zlib'
+)
+optdepends=('openai-codex: use the system-installed Codex CLI')
+provides=("agentrouter-nightly=$pkgver")
+conflicts=('agentrouter-nightly' 'agentrouter')
+options=('!debug' '!strip')
+
+_upstream_version="${pkgver/_nightly./-nightly.}"
+_appimage="AgentRouter-${_upstream_version}-x86_64.AppImage"
+source=(
+  "$_appimage::https://github.com/raylee-ai/agentrouter/releases/download/harness-v${_upstream_version}/$_appimage"
+  "${pkgname}-${pkgver}-LICENSE::https://raw.githubusercontent.com/raylee-ai/agentrouter/harness-v${_upstream_version}/LICENSE"
+)
+sha256sums=(
+  'RELEASE_SHA256' # AppImage
+  'RELEASE_SHA256' # upstream license
+)
+
+prepare() {
+  chmod +x "$srcdir/$_appimage"
+  rm -rf "$srcdir/squashfs-root"
+  "$srcdir/$_appimage" --appimage-extract >/dev/null
+
+  if [[ ! -x "$srcdir/squashfs-root/AppRun" ||
+        ! -f "$srcdir/squashfs-root/chrome-sandbox" ]]; then
+    echo 'The AppImage payload is missing its launcher or Chromium sandbox.' >&2
+    return 1
+  fi
+}
+
+package() {
+  install -d "$pkgdir/opt/$pkgname"
+  cp -a --no-preserve=ownership "$srcdir/squashfs-root/." "$pkgdir/opt/$pkgname/"
+  chmod -R u=rwX,go=rX "$pkgdir/opt/$pkgname"
+  chmod 4755 "$pkgdir/opt/$pkgname/chrome-sandbox"
+
+  install -Dm755 /dev/stdin "$pkgdir/usr/bin/agentrouter-nightly" <<'EOF'
+#!/bin/sh
+exec /opt/agentrouter-harness-nightly-bin/AppRun "$@"
+EOF
+  ln -s agentrouter-nightly "$pkgdir/usr/bin/agentrouter-nightly-desktop"
+
+  # Icon lookup only sees sizes registered in hicolor's index.theme (max 512x512).
+  local icon size_dir
+  for icon in "$srcdir"/squashfs-root/usr/share/icons/hicolor/*/apps/agentrouter.png; do
+    size_dir="${icon%/apps/agentrouter.png}"
+    install -Dm644 "$icon" \
+      "$pkgdir/usr/share/icons/hicolor/${size_dir##*/}/apps/agentrouter-nightly.png"
+  done
+
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/agentrouter.desktop" <<'EOF'
+[Desktop Entry]
+Name=AgentRouter Harness Nightly
+Comment=Nightly local workspace for business agents
+Exec=agentrouter-nightly %U
+TryExec=agentrouter-nightly
+Terminal=false
+Type=Application
+Icon=agentrouter-nightly
+StartupWMClass=agentrouter
+Categories=Development;
+MimeType=x-scheme-handler/agentrouter;
+EOF
+
+  install -Dm644 "$srcdir/${pkgname}-${pkgver}-LICENSE" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

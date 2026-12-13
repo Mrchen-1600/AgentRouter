@@ -1,0 +1,4 @@
+interface:
+  display_name: "AgentRouter App Testing"
+  short_description: "Test web and desktop in AgentRouter’s Browser panel"
+  default_prompt: "Use $test-agentrouter-app to verify the affected web or desktop flow through AgentRouter’s Browser panel."

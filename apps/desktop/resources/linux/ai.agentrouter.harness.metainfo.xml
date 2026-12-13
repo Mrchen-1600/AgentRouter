@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>ai.agentrouter.harness</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>AgentRouter</name>
+  <summary>Local workspace for business agents</summary>
+  <developer id="ai.agentrouter">
+    <name>AgentRouter contributors</name>
+  </developer>
+  <description>
+    <p>
+      AgentRouter runs business agents in local workspaces. Inspect the files they
+      produce and follow their decisions in GitTree.
+    </p>
+    <p>
+      Connect from desktop, web, or mobile to continue working remotely.
+    </p>
+  </description>
+  <launchable type="desktop-id">agentrouter.desktop</launchable>
+  <icon type="stock">agentrouter</icon>
+  <provides>
+    <binary>agentrouter</binary>
+  </provides>
+  <categories>
+    <category>Development</category>
+  </categories>
+  <url type="homepage">https://github.com/raylee-ai/agentrouter</url>
+  <url type="bugtracker">https://github.com/raylee-ai/agentrouter/issues</url>
+  <url type="vcs-browser">https://github.com/raylee-ai/agentrouter</url>
+</component>

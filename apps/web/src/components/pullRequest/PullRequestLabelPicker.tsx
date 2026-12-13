@@ -1,0 +1,120 @@
+import { useAtomCommand } from "~/state/use-atom-command";
+import type { EnvironmentId, PullRequestLabelCandidate, PullRequestRef } from "@agentrouter/contracts";
+import { CheckIcon, TagIcon } from "lucide-react";
+import { useState } from "react";
+
+import { useDomainI18n } from "~/i18n";
+import { p2Pr2Messages } from "~/i18n/domains/p2_pr_2";
+import { pullRequestEnvironment } from "~/state/pullRequests";
+import { useEnvironmentQuery } from "~/state/query";
+import { squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
+
+import { toastManager } from "../ui/toast";
+import { PullRequestCandidatePicker } from "./PullRequestCandidatePicker";
+import { readableFailure } from "./pullRequestDetail.logic";
+import { pullRequestLabelColor } from "./pullRequestList.logic";
+
+function matches(candidate: PullRequestLabelCandidate, query: string): boolean {
+  if (query.length === 0) return true;
+  const needle = query.toLowerCase();
+  return (
+    candidate.name.toLowerCase().includes(needle) ||
+    (candidate.description ?? "").toLowerCase().includes(needle)
+  );
+}
+
+export function PullRequestLabelPicker({
+  environmentId,
+  reference,
+  allowed,
+}: {
+  environmentId: EnvironmentId;
+  reference: PullRequestRef;
+  allowed: boolean;
+}) {
+  const { t } = useDomainI18n(p2Pr2Messages);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
+
+  const candidatesQuery = useEnvironmentQuery(
+    open ? pullRequestEnvironment.labelCandidates({ environmentId, input: reference }) : null,
+  );
+  const setLabels = useAtomCommand(pullRequestEnvironment.setLabels, {
+    reportFailure: false,
+  });
+
+  const candidates = (candidatesQuery.data?.candidates ?? []).filter((entry) =>
+    matches(entry, query),
+  );
+
+  const toggle = async (candidate: PullRequestLabelCandidate) => {
+    if (pending !== null) return;
+    setPending(candidate.name);
+    const result = await setLabels({
+      environmentId,
+      input: { ...reference, labels: [candidate.name], applied: !candidate.isApplied },
+    });
+    setPending(null);
+    if (result._tag === "Failure") {
+      toastManager.add({
+        type: "error",
+        title: candidate.isApplied
+          ? t("labelPicker.removeFailed", { name: candidate.name })
+          : t("labelPicker.addFailed", { name: candidate.name }),
+        description: readableFailure(
+          squashAtomCommandFailure(result),
+          t("labelPicker.refusedFallback"),
+        ),
+      });
+      return;
+    }
+  };
+
+  return (
+    <PullRequestCandidatePicker
+      icon={<TagIcon className="size-3.5" />}
+      label={t("labelPicker.changeLabels")}
+      allowed={allowed}
+      disabledReason={t("labelPicker.disabledReason")}
+      open={open}
+      onOpenChange={setOpen}
+      query={query}
+      onQueryChange={setQuery}
+      searchLabel={t("labelPicker.searchLabels")}
+      isPending={candidatesQuery.isPending && candidatesQuery.data === null}
+      error={candidatesQuery.data === null ? candidatesQuery.error : null}
+      candidates={candidates}
+      emptyLabel={t("labelPicker.empty")}
+      noMatchLabel={t("labelPicker.noMatch")}
+      errorLabel={t("labelPicker.loadError")}
+      truncated={candidatesQuery.data?.truncated === true}
+      truncatedLabel={t("labelPicker.truncated")}
+      candidateKey={(candidate) => candidate.name}
+      disabled={pending !== null}
+      onSelect={(candidate) => void toggle(candidate)}
+    >
+      {(candidate) => {
+        const dot = pullRequestLabelColor(candidate.color);
+        return (
+          <>
+            <span
+              aria-hidden
+              className="size-2 shrink-0 rounded-full bg-muted-foreground"
+              {...(dot ? { style: { backgroundColor: dot } } : {})}
+            />
+            <span className="min-w-0 flex-1 truncate">
+              {candidate.name}
+              {candidate.description ? (
+                <span className="text-muted-foreground"> · {candidate.description}</span>
+              ) : null}
+            </span>
+            {candidate.isApplied ? (
+              <CheckIcon aria-label={t("labelPicker.applied")} className="size-3.5 shrink-0" />
+            ) : null}
+          </>
+        );
+      }}
+    </PullRequestCandidatePicker>
+  );
+}

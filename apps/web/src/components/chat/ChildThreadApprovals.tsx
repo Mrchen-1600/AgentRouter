@@ -1,0 +1,101 @@
+import { useAtomValue } from "@effect/atom-react";
+import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@agentrouter/contracts";
+import type { ChildThreadApproval } from "@agentrouter/client-runtime/state/thread-requests";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@agentrouter/client-runtime/state/runtime";
+import { useState } from "react";
+import { translateServerText, useDomainI18n } from "~/i18n";
+import { timelineMessages } from "~/i18n/domains/timeline";
+import { useEnvironmentScope } from "../../state/session";
+import { childThreadApprovalsAtom, threadEnvironment } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
+
+function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
+  const { t, locale } = useDomainI18n(timelineMessages);
+  const canRespond = useEnvironmentScope(entry.thread.environmentId, AuthOrchestrationOperateScope);
+  const respond = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
+  const [responding, setResponding] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { approval } = entry;
+  return (
+    <section
+      aria-label={t("approval.childAriaLabel", { title: entry.title })}
+      className="rounded-lg border border-border bg-background p-3 text-xs"
+    >
+      <p className="mb-2 font-medium">{t("approval.childHeading", { title: entry.title })}</p>
+      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono">
+        {approval.detail || approval.requestKind}
+      </pre>
+      {approval.appName ? <p className="mt-2 text-muted-foreground">{approval.appName}</p> : null}
+      {approval.responseCapability !== "live" ? (
+        <p className="mt-2 text-warning">{t("approval.childProcessGone")}</p>
+      ) : null}
+      {approval.reason ? <p className="mt-2 text-muted-foreground">{approval.reason}</p> : null}
+      {approval.fullAccessOverride ? (
+        <p className="mt-2 text-muted-foreground">
+          {t(
+            approval.fullAccessOverride === "ask_rule"
+              ? "approval.fullAccessOverride.askRule"
+              : "approval.fullAccessOverride.safetyCheck",
+          )}
+        </p>
+      ) : null}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <ComposerPendingApprovalActions
+          presentation="inline"
+          requestId={approval.requestId}
+          isResponding={responding}
+          canRespond={approval.responseCapability === "live"}
+          disabled={!canRespond}
+          options={approval.options}
+          onRespondToApproval={async (requestId, decision) => {
+            if (!canRespond || responding) return;
+            setResponding(true);
+            setError(null);
+            const result = await respond({
+              environmentId: entry.thread.environmentId,
+              input: { threadId: entry.thread.threadId, requestId, decision },
+            });
+            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+              const failure = squashAtomCommandFailure(result);
+              setError(
+                failure instanceof Error
+                  ? translateServerText(failure.message, locale)
+                  : t("approval.submitFailed"),
+              );
+            }
+            setResponding(false);
+            return result;
+          }}
+        />
+      </div>
+      {error !== null ? (
+        <p role="alert" className="mt-2 text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+export function ChildThreadApprovals({ threadRef }: { threadRef: ScopedThreadRef | null }) {
+  const approvals = useAtomValue(childThreadApprovalsAtom(threadRef));
+  if (approvals.length === 0) return null;
+  return (
+    <div className="mb-2 flex max-h-80 flex-col gap-2 overflow-auto">
+      {approvals.map((entry) => (
+        <ChildApproval
+          key={JSON.stringify([
+            entry.thread.environmentId,
+            entry.thread.threadId,
+            entry.approval.requestId,
+          ])}
+          entry={entry}
+        />
+      ))}
+    </div>
+  );
+}

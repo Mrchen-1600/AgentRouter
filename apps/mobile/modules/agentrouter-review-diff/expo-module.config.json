@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["AgentRouterReviewDiffModule"],
+    "podspecPath": "AgentRouterReviewDiffNative.podspec"
+  },
+  "android": {
+    "modules": ["expo.modules.agentrouterreviewdiff.AgentRouterReviewDiffModule"]
+  }
+}

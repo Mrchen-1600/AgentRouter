@@ -1,0 +1,20 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["agentrouterhighlights"],
+  "ios": {
+    "iosModuleName": "AgentRouterHighlightsNative"
+  },
+  "android": {
+    "androidNamespace": ["agentrouterhighlights"],
+    "androidCxxLibName": "agentrouterhighlights"
+  },
+  "autolinking": {
+    "AgentRouterHighlights": {
+      "all": {
+        "language": "c++",
+        "implementationClassName": "HybridAgentRouterHighlights"
+      }
+    }
+  },
+  "ignorePaths": ["node_modules", "Vendor"]
+}

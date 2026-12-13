@@ -1,0 +1,356 @@
+import { assert, describe, it } from "@effect/vitest";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  ProjectId,
+  ThreadId,
+  type OrchestrationV2ThreadShell,
+  type ServerSettings as ServerSettingsValue,
+} from "@agentrouter/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as NodeSqliteClient from "@agentrouter/shared/nodeSqliteClient";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
+
+import * as ServerConfig from "../config.ts";
+import * as ProjectionStoreV2 from "../orchestration-v2/ProjectionStore.ts";
+import { runMigrations } from "../persistence/Migrations.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as KnowledgeService from "./KnowledgeService.ts";
+
+const PROJECT_A = ProjectId.make("proj_alpha");
+const PROJECT_B = ProjectId.make("proj_beta");
+const ROOT_THREAD = ThreadId.make("thr_root");
+const SUBAGENT_THREAD = ThreadId.make("thr_subagent_1");
+
+const makeTestLayer = (options?: { readonly autoApprovePromote?: boolean }) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const workspaceDir = yield* fs.makeTempDirectoryScoped({ prefix: "agentrouter-kb-ws-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "agentrouter-kb-state-" });
+      const settingsRef = yield* Ref.make<ServerSettingsValue>({
+        ...DEFAULT_SERVER_SETTINGS,
+        knowledgeAutoApprovePromote: options?.autoApprovePromote ?? false,
+      });
+
+      const subagentShell = {
+        id: SUBAGENT_THREAD,
+        projectId: PROJECT_A,
+        title: "子代理合规审查",
+        lineage: {
+          parentThreadId: ROOT_THREAD,
+          relationshipToParent: "subagent",
+          rootThreadId: ROOT_THREAD,
+        },
+      } as unknown as OrchestrationV2ThreadShell;
+
+      const rootShell = {
+        id: ROOT_THREAD,
+        projectId: PROJECT_A,
+        title: "商品宣称证据与合规审校",
+        lineage: {
+          parentThreadId: null,
+          relationshipToParent: null,
+          rootThreadId: ROOT_THREAD,
+        },
+      } as unknown as OrchestrationV2ThreadShell;
+
+      const sqliteLayer = NodeSqliteClient.layer({ filename: ":memory:" });
+      const configLayer = ServerConfig.ServerConfig.layerTest(workspaceDir, baseDir);
+      const settingsLayer = Layer.succeed(ServerSettings.ServerSettingsService, {
+        getSettings: Ref.get(settingsRef),
+      } as unknown as ServerSettings.ServerSettingsService["Service"]);
+      const projectLayer = Layer.succeed(ProjectService.ProjectService, {
+        getById: (id: ProjectId) =>
+          Effect.succeed(
+            id === PROJECT_A
+              ? Option.some({
+                  id: PROJECT_A,
+                  title: "Alpha",
+                  workspaceRoot: workspaceDir,
+                } as never)
+              : Option.none(),
+          ),
+      } as unknown as ProjectService.ProjectService["Service"]);
+      const projectionLayer = Layer.succeed(ProjectionStoreV2.ProjectionStoreV2, {
+        getThreadShell: (id: ThreadId) =>
+          Effect.succeed(
+            id === SUBAGENT_THREAD ? subagentShell : id === ROOT_THREAD ? rootShell : null,
+          ),
+      } as unknown as ProjectionStoreV2.ProjectionStoreV2["Service"]);
+
+      const base = Layer.mergeAll(
+        sqliteLayer,
+        configLayer,
+        settingsLayer,
+        projectLayer,
+        projectionLayer,
+        NodeCrypto.layer,
+      );
+      return KnowledgeService.layer.pipe(Layer.provideMerge(base));
+    }),
+  ).pipe(Layer.provideMerge(NodeServices.layer));
+
+describe("KnowledgeService", () => {
+  it.effect("isolates global, project, and shared root-thread blackboard across subagents", () =>
+    Effect.gen(function* () {
+      yield* runMigrations();
+      const kb = yield* KnowledgeService.KnowledgeService;
+      const fs = yield* FileSystem.FileSystem;
+
+      const globalEntry = yield* kb.upsert({
+        scope: "global",
+        title: "通用编码规范",
+        summary: "跨项目通用的提交与测试规范",
+        content: "# 规范\n保持变更最小化。",
+      });
+      yield* kb.upsert({
+        scope: "project",
+        projectId: PROJECT_A,
+        title: "Alpha 代码地图",
+        content: "# 代码地图\n核心入口在 src/index.ts。",
+      });
+      yield* kb.upsert({
+        scope: "project",
+        projectId: PROJECT_B,
+        title: "Beta 代码地图",
+        content: "# Beta\n独立项目。",
+      });
+
+      const rootNote = yield* kb.upsert(
+        {
+          scope: "thread",
+          projectId: PROJECT_A,
+          threadId: ROOT_THREAD,
+          title: "本次任务分工",
+          content: "子代理 1 检查证据，子代理 2 检查法规。",
+        },
+        { kind: "agent", label: "主控 · Gemini 4 Neon" },
+      );
+
+      // Subagent listing and writing must resolve to the owning root thread blackboard.
+      const subagentView = yield* kb.list({
+        scope: "all",
+        projectId: PROJECT_A,
+        threadId: SUBAGENT_THREAD,
+      });
+      assert.strictEqual(subagentView.resolvedRootThreadId, ROOT_THREAD);
+      assert.deepStrictEqual(
+        subagentView.entries.map((entry) => entry.title).sort(),
+        ["Alpha 代码地图", "本次任务分工", "通用编码规范"].sort(),
+      );
+
+      yield* kb.upsert(
+        {
+          scope: "thread",
+          threadId: SUBAGENT_THREAD,
+          title: "子代理调研发现",
+          content: "PACK-31 对应 two lids。",
+        },
+        { kind: "agent", label: "子代理 · Codex" },
+      );
+
+      const rootThreadOnly = yield* kb.list({
+        scope: "thread",
+        threadId: ROOT_THREAD,
+      });
+      assert.strictEqual(rootThreadOnly.entries.length, 2);
+
+      // Agents restricted to their thread cannot delete global or project knowledge.
+      const forbiddenDelete = yield* Effect.exit(
+        kb.delete({ entryId: globalEntry.id }, { restrictToThreadId: SUBAGENT_THREAD }),
+      );
+      assert.isTrue(Exit.isFailure(forbiddenDelete));
+
+      // Persisted markdown file exists on disk.
+      assert.isTrue(yield* fs.exists(rootNote.filePath));
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("mounts workspace files live and blocks path traversal", () =>
+    Effect.gen(function* () {
+      yield* runMigrations();
+      const kb = yield* KnowledgeService.KnowledgeService;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = yield* ServerConfig.ServerConfig;
+
+      const docPath = path.join(config.cwd, "docs", "arch.md");
+      yield* fs.makeDirectory(path.dirname(docPath), { recursive: true });
+      yield* fs.writeFileString(docPath, "# 架构文档\n第一版内容。");
+
+      const mounted = yield* kb.mountProjectFile({
+        projectId: PROJECT_A,
+        relativePath: "docs/arch.md",
+      });
+      assert.strictEqual(mounted.kind, "mounted-file");
+      assert.include(mounted.content, "第一版内容");
+
+      // Reading reflects workspace updates without duplicating files.
+      yield* fs.writeFileString(docPath, "# 架构文档\n第二版更新内容。");
+      const reread = yield* kb.read({ entryId: mounted.id });
+      assert.include(reread.content, "第二版更新内容");
+
+      const traversalExit = yield* Effect.exit(
+        kb.mountProjectFile({
+          projectId: PROJECT_A,
+          relativePath: "../../etc/passwd",
+        }),
+      );
+      assert.isTrue(Exit.isFailure(traversalExit));
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("uploads text and binary attachments with companion markdown", () =>
+    Effect.gen(function* () {
+      yield* runMigrations();
+      const kb = yield* KnowledgeService.KnowledgeService;
+
+      const textEntry = yield* kb.uploadFile({
+        scope: "project",
+        projectId: PROJECT_A,
+        fileName: "rules.json",
+        contentBase64: Buffer.from('{"strict":true}', "utf8").toString("base64"),
+      });
+      assert.strictEqual(textEntry.kind, "markdown");
+      assert.include(textEntry.content, '"strict":true');
+
+      const pngBytes = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+      const imgEntry = yield* kb.uploadFile({
+        scope: "global",
+        fileName: "diagram.png",
+        mimeType: "image/png",
+        contentBase64: Buffer.from(pngBytes).toString("base64"),
+      });
+      assert.strictEqual(imgEntry.kind, "attachment-note");
+      assert.strictEqual(imgEntry.attachmentName, "diagram.png");
+
+      const downloaded = yield* kb.readAttachment({ entryId: imgEntry.id });
+      assert.strictEqual(downloaded.fileName, "diagram.png");
+      assert.strictEqual(downloaded.sizeBytes, pngBytes.byteLength);
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("queues promote proposals by default and applies them on approval", () =>
+    Effect.gen(function* () {
+      yield* runMigrations();
+      const kb = yield* KnowledgeService.KnowledgeService;
+
+      const proposal = yield* kb.proposePromote(
+        {
+          targetScope: "project",
+          targetProjectId: PROJECT_A,
+          mode: "create",
+          sourceThreadId: SUBAGENT_THREAD,
+          title: "合规审校结论",
+          content: "所有英文问题统一保留精确 SKU 指代。",
+          rationale: "后续审校任务需要遵循同一口径。",
+        },
+        { kind: "agent", label: "主控 · Gemini 4 Neon" },
+      );
+      assert.strictEqual(proposal.status, "pending");
+      assert.strictEqual(proposal.sourceThreadId, ROOT_THREAD);
+
+      const beforeApprove = yield* kb.list({ scope: "project", projectId: PROJECT_A });
+      assert.strictEqual(beforeApprove.entries.length, 0);
+      assert.strictEqual(beforeApprove.pendingProposalCount, 1);
+
+      const approved = yield* kb.reviewProposal({
+        proposalId: proposal.id,
+        decision: "approve",
+        editedTitle: "合规审校最终口径",
+      });
+      assert.strictEqual(approved.status, "approved");
+      assert.isNotNull(approved.appliedEntryId);
+
+      const afterApprove = yield* kb.read({ entryId: approved.appliedEntryId! });
+      assert.strictEqual(afterApprove.title, "合规审校最终口径");
+      assert.strictEqual(afterApprove.sourceThreadId, ROOT_THREAD);
+    }).pipe(Effect.provide(makeTestLayer({ autoApprovePromote: false }))),
+  );
+
+  it.effect("auto-approves promote when enabled and reverts updates cleanly via history", () =>
+    Effect.gen(function* () {
+      yield* runMigrations();
+      const kb = yield* KnowledgeService.KnowledgeService;
+
+      const original = yield* kb.upsert({
+        scope: "project",
+        projectId: PROJECT_A,
+        title: "系统架构",
+        summary: "原始架构描述",
+        content: "V1 架构内容",
+      });
+
+      const autoProposal = yield* kb.proposePromote(
+        {
+          targetScope: "project",
+          targetProjectId: PROJECT_A,
+          mode: "update",
+          targetEntryId: original.id,
+          sourceThreadId: ROOT_THREAD,
+          title: "系统架构",
+          summary: "V2 架构演进",
+          content: "V2 架构内容（新增共享知识库层）",
+        },
+        { kind: "agent", label: "主控 · Gemini 4 Neon" },
+      );
+      assert.strictEqual(autoProposal.status, "auto-approved");
+      assert.isNotNull(autoProposal.appliedHistoryId);
+
+      const updated = yield* kb.read({ entryId: original.id });
+      assert.include(updated.content, "V2 架构内容");
+
+      const reverted = yield* kb.revertHistory({ historyId: autoProposal.appliedHistoryId! });
+      assert.isTrue(reverted.reverted);
+      assert.strictEqual(reverted.entry?.content, "V1 架构内容");
+    }).pipe(Effect.provide(makeTestLayer({ autoApprovePromote: true }))),
+  );
+
+  it.effect("respects byte budget and prioritizes thread > project > global in prompt index", () =>
+    Effect.gen(function* () {
+      yield* runMigrations();
+      const kb = yield* KnowledgeService.KnowledgeService;
+
+      yield* kb.upsert({
+        scope: "global",
+        title: "全局规范",
+        summary: "G".repeat(80),
+        content: "全局内容",
+      });
+      for (let i = 0; i < 12; i++) {
+        yield* kb.upsert({
+          scope: "project",
+          projectId: PROJECT_A,
+          title: `项目模块说明_${i}`,
+          summary: `描述模块 ${i} 的核心职责与边界条件`,
+          content: "详细正文",
+        });
+      }
+      yield* kb.upsert({
+        scope: "thread",
+        projectId: PROJECT_A,
+        threadId: ROOT_THREAD,
+        title: "当前任务黑板",
+        summary: "优先展示给子代理的共享上下文",
+        content: "黑板正文",
+      });
+
+      const promptIndex = yield* kb.buildPromptIndex({
+        projectId: PROJECT_A,
+        threadId: SUBAGENT_THREAD,
+        maxBytes: 700,
+      });
+      assert.isAtMost(Buffer.byteLength(promptIndex, "utf8"), 760);
+      assert.include(promptIndex, "(thread) 当前任务黑板");
+      assert.include(promptIndex, "knowledge_index");
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+});

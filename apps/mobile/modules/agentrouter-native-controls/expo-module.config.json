@@ -1,0 +1,20 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["AgentRouterNativeControlsModule", "AgentRouterKeyboardCommandsModule"],
+    "appDelegateSubscribers": [
+      "AgentRouterWorkspaceOrientationSubscriber",
+      "AgentRouterMenuDismissTouchGateSubscriber",
+      "AgentRouterBackgroundGraceSubscriber"
+    ]
+  },
+  "android": {
+    "modules": [
+      "expo.modules.agentrouternativecontrols.AgentRouterNativeControlsModule",
+      "expo.modules.agentrouternativecontrols.AgentRouterWorkspaceNavigationModule",
+      "expo.modules.agentrouternativecontrols.AgentRouterKeyboardCommandsModule",
+      "expo.modules.agentrouternativecontrols.AgentRouterFoldPostureModule",
+      "expo.modules.agentrouternativecontrols.AgentRouterSecretInputModule"
+    ]
+  }
+}
