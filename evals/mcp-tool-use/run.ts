@@ -391,8 +391,9 @@ const toolResult = (id: string, content: unknown): Block => ({
 });
 const texts = (content: typeof Content.Type) =>
   typeof content === "string" ? [content] : content.flatMap((block) => block.text ?? []);
-const isT3Name = (name: string) =>
-  name.startsWith(T3_PREFIX) || name.startsWith("mcp__agentrouter__");
+const t3PrefixOf = (name: string) =>
+  [T3_PREFIX, "mcp__agentrouter__"].find((prefix) => name.startsWith(prefix));
+const isT3Name = (name: string) => t3PrefixOf(name) !== undefined;
 const hasTool = (tools: ReadonlyArray<ApiTool>, name: string) =>
   tools.some((tool) => tool.name === name);
 
@@ -410,8 +411,9 @@ const CODEX_NAMES: Readonly<Record<string, string>> = {
 };
 export const normalizeToolName = (name: string) => {
   const bare = name.slice(name.lastIndexOf(".") + 1);
-  return isT3Name(bare)
-    ? bare.slice(T3_PREFIX.length)
+  const prefix = t3PrefixOf(bare);
+  return prefix !== undefined
+    ? bare.slice(prefix.length)
     : (CODEX_NAMES[bare] ?? bare.slice(bare.lastIndexOf("_") + 1));
 };
 export const normalizeToolInput = (name: string, input: unknown) => {

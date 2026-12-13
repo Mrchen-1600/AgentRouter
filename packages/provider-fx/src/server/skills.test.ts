@@ -63,7 +63,9 @@ describe("discoverFxSkills", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-fx-skills-home-" });
+      const home = yield* fileSystem
+        .makeTempDirectoryScoped({ prefix: "t3-fx-skills-home-" })
+        .pipe(Effect.flatMap(fileSystem.realPath));
       const workspace = path.join(home, "app");
       const writeSkillFile = (folder: string, contents: string) =>
         fileSystem
@@ -185,10 +187,9 @@ describe("discoverFxSkills", () => {
         path.join(home, ".fx/skills"),
       );
 
-      const skills = yield* discoverFxSkills({
-        cwd: path.join(home, "app"),
-        environment: { HOME: home },
-      });
+      const cwd = path.join(home, "app");
+      yield* fileSystem.makeDirectory(cwd);
+      const skills = yield* discoverFxSkills({ cwd, environment: { HOME: home } });
 
       assert.deepEqual(
         skills.map((skill) => skill.name),
