@@ -15,14 +15,21 @@ import {
   threadSearchSubject,
   type ThreadSearchShell,
 } from "@agentrouter/client-runtime/state/thread-search";
-import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@agentrouter/shared/paletteSearch";
+import {
+  foldSearchQuery,
+  rankSearchItems,
+  scoreThreadSearch,
+} from "@agentrouter/shared/paletteSearch";
 import {
   isListedThreadLineage,
   type ContextMenuItem,
   type EnvironmentId,
   type ThreadId,
 } from "@agentrouter/contracts";
-import type { SidebarProjectSortOrder, SidebarThreadSortOrder } from "@agentrouter/contracts/settings";
+import type {
+  SidebarProjectSortOrder,
+  SidebarThreadSortOrder,
+} from "@agentrouter/contracts/settings";
 import type { AsyncResult } from "effect/reactivity";
 import {
   effectiveSnoozed,

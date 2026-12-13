@@ -16,10 +16,10 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
-    "@effect/platform-node": "catalog:",
     "@agentrouter/contracts": "workspace:*",
     "@agentrouter/shared": "workspace:*",
     "@agentrouter/source-control-core": "workspace:*",
+    "@effect/platform-node": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

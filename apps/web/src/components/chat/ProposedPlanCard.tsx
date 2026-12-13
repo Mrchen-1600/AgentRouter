@@ -1,4 +1,7 @@
-import { proposedPlanTitle, stripDisplayedPlanMarkdown } from "@agentrouter/shared/proposedPlanText";
+import {
+  proposedPlanTitle,
+  stripDisplayedPlanMarkdown,
+} from "@agentrouter/shared/proposedPlanText";
 import { memo, useState, useId } from "react";
 import { findRevealRef } from "./markdownFindContext";
 import {

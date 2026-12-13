@@ -83,10 +83,11 @@ describe("renderCliShim", () => {
     });
     expect(run(shim, []).stdout).toContain(`home=${root}/home`);
     expect(run(shim, [], { AGENTROUTER_HOME: "/elsewhere" }).stdout).toContain("home=/elsewhere");
-    const relative = NodeChildProcess.spawnSync("./bin/agentrouter", [], {
+    const relative = NodeChildProcess.spawnSync("/bin/sh", ["-c", "exec ./bin/agentrouter"], {
       cwd: root,
       encoding: "utf8",
     });
+    expect(relative.status).toBe(3);
     expect(relative.stdout).toContain(`cli=${shim}`);
   });
 

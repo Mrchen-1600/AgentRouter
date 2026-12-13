@@ -1,4 +1,8 @@
-import type { PullRequestActivity, PullRequestCheck, PullRequestComment } from "@agentrouter/contracts";
+import type {
+  PullRequestActivity,
+  PullRequestCheck,
+  PullRequestComment,
+} from "@agentrouter/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
   normalizedReviewState,

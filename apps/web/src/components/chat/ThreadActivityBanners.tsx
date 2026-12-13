@@ -5,7 +5,10 @@ import type {
   OrchestrationV2ProviderSession,
   ThreadId,
 } from "@agentrouter/contracts";
-import type { EnvironmentThreadShell, ThreadStructure } from "@agentrouter/client-runtime/state/shell";
+import type {
+  EnvironmentThreadShell,
+  ThreadStructure,
+} from "@agentrouter/client-runtime/state/shell";
 import {
   presentPendingBackgroundWork,
   presentProviderGoal,

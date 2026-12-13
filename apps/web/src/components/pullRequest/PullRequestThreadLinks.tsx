@@ -3,7 +3,12 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@agentrouter/client-runtime/environment";
 import { visibleLinkedThreads } from "@agentrouter/client-runtime/state/threads";
 import { settlePromise, squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
-import type { EnvironmentId, PullRequestRef, ScopedThreadRef, ThreadId } from "@agentrouter/contracts";
+import type {
+  EnvironmentId,
+  PullRequestRef,
+  ScopedThreadRef,
+  ThreadId,
+} from "@agentrouter/contracts";
 import { CheckIcon, MessageSquareIcon } from "lucide-react";
 import { useState } from "react";
 import { threadPullRequestLinkMode } from "@agentrouter/client-runtime/thread-pull-request-compatibility";

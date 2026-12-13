@@ -5,7 +5,10 @@ import {
   EnvironmentHttpApi,
 } from "@agentrouter/contracts";
 import { isDevProxiedPath } from "@agentrouter/shared/devProxy";
-import { injectMcpAppCookieBootstrap, injectMcpAppThemeBootstrap } from "@agentrouter/shared/mcpApp";
+import {
+  injectMcpAppCookieBootstrap,
+  injectMcpAppThemeBootstrap,
+} from "@agentrouter/shared/mcpApp";
 import { decodeOtlpTraceRecords } from "@agentrouter/shared/observability";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";

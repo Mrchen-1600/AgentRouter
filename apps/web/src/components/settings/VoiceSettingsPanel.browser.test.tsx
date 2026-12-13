@@ -1,4 +1,7 @@
-import { PrimaryConnectionTarget, RelayConnectionTarget } from "@agentrouter/client-runtime/connection";
+import {
+  PrimaryConnectionTarget,
+  RelayConnectionTarget,
+} from "@agentrouter/client-runtime/connection";
 import type * as Effect from "effect/Effect";
 import {
   EnvironmentId,

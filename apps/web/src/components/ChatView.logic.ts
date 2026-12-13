@@ -12,7 +12,10 @@ import {
 } from "@agentrouter/shared/orchestrationV2ThreadError";
 import * as Option from "effect/Option";
 import type { SetStateAction } from "react";
-import { applyClaudePromptEffortPrefix, resolvePromptInjectedEffort } from "@agentrouter/shared/model";
+import {
+  applyClaudePromptEffortPrefix,
+  resolvePromptInjectedEffort,
+} from "@agentrouter/shared/model";
 import { getProviderModelCapabilities } from "../providerModels";
 import { sanitizeThreadErrorMessage } from "@agentrouter/client-runtime/errors";
 import type { EnvironmentThread, ThreadStructure } from "@agentrouter/client-runtime/state/shell";

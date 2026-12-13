@@ -7,7 +7,10 @@ import type {
   OrchestrationV2SubagentWorkflow,
   OrchestrationV2TurnItem,
 } from "@agentrouter/contracts";
-import { isOrchestrationV2WorkActive, isProviderNativeSubagentThread } from "@agentrouter/contracts";
+import {
+  isOrchestrationV2WorkActive,
+  isProviderNativeSubagentThread,
+} from "@agentrouter/contracts";
 
 export type RuntimeSubagentStatus =
   | "pending"

@@ -4,7 +4,10 @@ import {
   runAttachmentUploadCycle,
   verifyPersistedAttachmentUpload,
 } from "@agentrouter/client-runtime/state/attachments";
-import { runAtomCommand, squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
+import {
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@agentrouter/client-runtime/state/runtime";
 import type {
   ChatFileAttachment,
   ChatImageAttachment,

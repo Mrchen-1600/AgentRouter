@@ -68,7 +68,9 @@ class AgentRouterWorkspaceNavigationModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("AgentRouterWorkspaceNavigation")
     View(AgentRouterWorkspaceNavigationView::class) {
-      Prop("tabs") { view: AgentRouterWorkspaceNavigationView, value: List<String> -> view.tabs = value }
+      Prop("tabs") { view: AgentRouterWorkspaceNavigationView, value: List<String> ->
+        view.tabs = value
+      }
       Prop("selectedTab") { view: AgentRouterWorkspaceNavigationView, value: String ->
         view.selectedTab = value
       }
@@ -79,7 +81,9 @@ class AgentRouterWorkspaceNavigationModule : Module() {
       }
       Prop("rail") { view: AgentRouterWorkspaceNavigationView, value: Boolean -> view.rail = value }
       Prop("dark") { view: AgentRouterWorkspaceNavigationView, value: Boolean -> view.dark = value }
-      Prop("textScale") { view: AgentRouterWorkspaceNavigationView, value: Float -> view.textScale = value }
+      Prop("textScale") { view: AgentRouterWorkspaceNavigationView, value: Float ->
+        view.textScale = value
+      }
       Prop("newEnabled") { view: AgentRouterWorkspaceNavigationView, value: Boolean ->
         view.newEnabled = value
       }

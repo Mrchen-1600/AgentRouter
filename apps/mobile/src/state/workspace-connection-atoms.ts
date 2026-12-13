@@ -1,4 +1,7 @@
-import type { EnvironmentPresentation, NetworkStatus } from "@agentrouter/client-runtime/connection";
+import type {
+  EnvironmentPresentation,
+  NetworkStatus,
+} from "@agentrouter/client-runtime/connection";
 import type { EnvironmentCatalogState } from "@agentrouter/client-runtime/state/connections";
 import type { EnvironmentId } from "@agentrouter/contracts";
 import { createEnvironmentSummaryAtoms } from "@agentrouter/client-runtime/state/presentation";

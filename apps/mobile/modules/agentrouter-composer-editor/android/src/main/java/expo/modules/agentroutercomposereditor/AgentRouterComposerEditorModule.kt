@@ -2,6 +2,7 @@ package expo.modules.agentroutercomposereditor
 
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.views.ViewDefinitionBuilder
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -11,7 +12,8 @@ import org.json.JSONArray
 internal object AgentRouterComposerClipboard {
   // Pasted thread links become chips in JS; packages/shared/src/threadLinks.ts parses them.
   fun hasThreadLink(text: String): Boolean =
-    text.contains("agentrouter-thread://v2/") || text.contains("t3-thread://v2/") || text.contains("https://app.t3.codes/threads/")
+    text.contains("agentrouter-thread://v2/") || text.contains("t3-thread://v2/") ||
+      text.contains("https://app.t3.codes/threads/")
 
   fun write(context: Context, text: String, fragment: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -95,11 +97,17 @@ class AgentRouterComposerEditorModule : Module() {
       Prop("lineHeight") { view: AgentRouterComposerEditorView, lineHeight: Double ->
         view.setLineHeight(lineHeight.toFloat())
       }
-      Prop("contentInsetVertical") { view: AgentRouterComposerEditorView, contentInsetVertical: Double ->
+      Prop("contentInsetVertical") {
+          view: AgentRouterComposerEditorView,
+          contentInsetVertical: Double
+        ->
         view.setContentInsetVertical(contentInsetVertical.toInt())
       }
 
-      Prop("singleLineCentered") { view: AgentRouterComposerEditorView, singleLineCentered: Boolean ->
+      Prop("singleLineCentered") {
+          view: AgentRouterComposerEditorView,
+          singleLineCentered: Boolean
+        ->
         view.setSingleLineCentered(singleLineCentered)
       }
       Prop("editable") { view: AgentRouterComposerEditorView, editable: Boolean ->
@@ -127,27 +135,31 @@ class AgentRouterComposerEditorModule : Module() {
         view.setMaxInputChars(maxInputChars)
       }
 
-      Events(
-        "onComposerChange",
-        "onComposerSelectionChange",
-        "onComposerFocus",
-        "onComposerBlur",
-        "onComposerPasteImages",
-        "onComposerContextPress",
-        "onComposerPasteContext",
-        "onComposerPasteText",
-        "onComposerContentSizeChange",
-      )
+      defineEditorEventsAndCommands()
+    }
+  }
 
-      AsyncFunction("focus") { view: AgentRouterComposerEditorView ->
-        view.focusEditor()
-      }
-      AsyncFunction("blur") { view: AgentRouterComposerEditorView ->
-        view.blurEditor()
-      }
-      AsyncFunction("setSelection") { view: AgentRouterComposerEditorView, start: Int, end: Int ->
-        view.setSelection(start, end)
-      }
+  private fun ViewDefinitionBuilder<AgentRouterComposerEditorView>.defineEditorEventsAndCommands() {
+    Events(
+      "onComposerChange",
+      "onComposerSelectionChange",
+      "onComposerFocus",
+      "onComposerBlur",
+      "onComposerPasteImages",
+      "onComposerContextPress",
+      "onComposerPasteContext",
+      "onComposerPasteText",
+      "onComposerContentSizeChange",
+    )
+
+    AsyncFunction("focus") { view: AgentRouterComposerEditorView ->
+      view.focusEditor()
+    }
+    AsyncFunction("blur") { view: AgentRouterComposerEditorView ->
+      view.blurEditor()
+    }
+    AsyncFunction("setSelection") { view: AgentRouterComposerEditorView, start: Int, end: Int ->
+      view.setSelection(start, end)
     }
   }
 }

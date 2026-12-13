@@ -12,6 +12,9 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
+    "@agentrouter/client-runtime": "workspace:*",
+    "@agentrouter/contracts": "workspace:*",
+    "@agentrouter/shared": "workspace:*",
     "@alchemy.run/axiom": "catalog:",
     "@alchemy.run/cloudflare": "catalog:",
     "@alchemy.run/drizzle": "catalog:",
@@ -22,9 +25,6 @@
     "@effect/sql-sqlite-do": "catalog:",
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
-    "@agentrouter/client-runtime": "workspace:*",
-    "@agentrouter/contracts": "workspace:*",
-    "@agentrouter/shared": "workspace:*",
     "alchemy": "catalog:",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "catalog:"

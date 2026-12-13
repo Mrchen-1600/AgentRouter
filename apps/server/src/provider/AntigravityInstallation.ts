@@ -2,7 +2,10 @@
 import * as EffectNodeStream from "@effect/platform-node/NodeStream";
 import { ProviderDriverKind, type ProviderInstallState } from "@agentrouter/contracts";
 import * as HostProcess from "@agentrouter/shared/HostProcess";
-import { resolveNodeExecutable, nodeRuntimeUnavailableMessage } from "@agentrouter/shared/nodeRuntime";
+import {
+  resolveNodeExecutable,
+  nodeRuntimeUnavailableMessage,
+} from "@agentrouter/shared/nodeRuntime";
 import { resolveCommandPath } from "@agentrouter/shared/shell";
 import * as Clock from "effect/Clock";
 import * as Cause from "effect/Cause";

@@ -9,7 +9,10 @@ import {
   Connectivity,
   Wakeups,
 } from "@agentrouter/client-runtime/connection";
-import { managedRelayAccountChanges, managedRelaySessionAtom } from "@agentrouter/client-runtime/relay";
+import {
+  managedRelayAccountChanges,
+  managedRelaySessionAtom,
+} from "@agentrouter/client-runtime/relay";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

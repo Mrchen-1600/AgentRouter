@@ -1,5 +1,9 @@
 import type { ChangeRequestTerminology } from "@agentrouter/client-runtime/source-control-clients";
-import type { PullRequestRef, PullRequestStack, ThreadPullRequestLink } from "@agentrouter/contracts";
+import type {
+  PullRequestRef,
+  PullRequestStack,
+  ThreadPullRequestLink,
+} from "@agentrouter/contracts";
 
 export function pullRequestStackMerge(
   stack: PullRequestStack,

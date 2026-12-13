@@ -1,6 +1,9 @@
 import { useAtomMount } from "@effect/atom-react";
 
-import { EnvironmentProject, EnvironmentThreadShell } from "@agentrouter/client-runtime/state/shell";
+import {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@agentrouter/client-runtime/state/shell";
 import type { AtomCommandResult } from "@agentrouter/client-runtime/state/runtime";
 import {
   createVcsStatusRevalidationAtomFamily,

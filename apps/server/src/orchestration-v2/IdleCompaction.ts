@@ -1,4 +1,7 @@
-import { isListedThreadLineage, type OrchestrationV2ThreadProjection } from "@agentrouter/contracts";
+import {
+  isListedThreadLineage,
+  type OrchestrationV2ThreadProjection,
+} from "@agentrouter/contracts";
 import { COMPACTION_SUGGESTION_MIN_TOKENS } from "@agentrouter/shared/claudeCompaction";
 import { derivePendingBackgroundWork } from "@agentrouter/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";

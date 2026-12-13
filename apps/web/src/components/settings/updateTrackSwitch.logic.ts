@@ -1,4 +1,8 @@
-import type { DesktopBridge, DesktopUpdateChannel, DesktopUpdateState } from "@agentrouter/contracts";
+import type {
+  DesktopBridge,
+  DesktopUpdateChannel,
+  DesktopUpdateState,
+} from "@agentrouter/contracts";
 import { acceptsTrackSwitchRelease } from "@agentrouter/shared/cliRelease";
 
 type TrackSwitchBridge = Pick<DesktopBridge, "setUpdateChannel">;

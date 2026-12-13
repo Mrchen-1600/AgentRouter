@@ -5,9 +5,12 @@ import * as NodeDns from "node:dns";
 import * as NodeOS from "node:os";
 import * as NodeSea from "node:sea";
 
-export const Platform = Context.Reference<NodeJS.Platform>("@agentrouter/shared/HostProcess/Platform", {
-  defaultValue: () => process.platform,
-});
+export const Platform = Context.Reference<NodeJS.Platform>(
+  "@agentrouter/shared/HostProcess/Platform",
+  {
+    defaultValue: () => process.platform,
+  },
+);
 
 export const Architecture = Context.Reference<NodeJS.Architecture>(
   "@agentrouter/shared/HostProcess/Architecture",
@@ -36,15 +39,18 @@ export const Hostname = Context.Reference<string>("@agentrouter/shared/HostProce
   defaultValue: () => NodeOS.hostname(),
 });
 
-export const Username = Context.Reference<string | null>("@agentrouter/shared/HostProcess/Username", {
-  defaultValue: () => {
-    try {
-      return NodeOS.userInfo().username.trim() || null;
-    } catch {
-      return null;
-    }
+export const Username = Context.Reference<string | null>(
+  "@agentrouter/shared/HostProcess/Username",
+  {
+    defaultValue: () => {
+      try {
+        return NodeOS.userInfo().username.trim() || null;
+      } catch {
+        return null;
+      }
+    },
   },
-});
+);
 
 export const HomeDirectory = Context.Reference<string>(
   "@agentrouter/shared/HostProcess/HomeDirectory",
@@ -86,9 +92,12 @@ export const InvokedAs = Context.Reference<string>("@agentrouter/shared/HostProc
   defaultValue: () => process.argv0,
 });
 
-export const IsExecutable = Context.Reference<boolean>("@agentrouter/shared/HostProcess/IsExecutable", {
-  defaultValue: () => NodeSea.isSea(),
-});
+export const IsExecutable = Context.Reference<boolean>(
+  "@agentrouter/shared/HostProcess/IsExecutable",
+  {
+    defaultValue: () => NodeSea.isSea(),
+  },
+);
 
 export class HostnameLookupError extends Schema.TaggedError<HostnameLookupError>()(
   "HostnameLookupError",
@@ -121,8 +130,11 @@ export const Addresses = Context.Reference<Effect.Effect<ReadonlySet<string>>>(
   },
 );
 
-export const UserId = Context.Reference<number | undefined>("@agentrouter/shared/HostProcess/UserId", {
-  defaultValue: () => process.getuid?.(),
-});
+export const UserId = Context.Reference<number | undefined>(
+  "@agentrouter/shared/HostProcess/UserId",
+  {
+    defaultValue: () => process.getuid?.(),
+  },
+);
 
 export const isWindows = Effect.map(Platform, (platform) => platform === "win32");

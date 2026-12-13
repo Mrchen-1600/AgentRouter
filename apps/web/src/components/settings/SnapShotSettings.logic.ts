@@ -1,4 +1,8 @@
-import type { ClientSettingsPatch, DesktopSnapShotState, SnapShotSound } from "@agentrouter/contracts";
+import type {
+  ClientSettingsPatch,
+  DesktopSnapShotState,
+  SnapShotSound,
+} from "@agentrouter/contracts";
 
 import { getUiLocale, translateMessage, type UiLocale } from "../../i18n";
 import { snapShotMetaMessages } from "../../i18n/domains/snapShotMeta";

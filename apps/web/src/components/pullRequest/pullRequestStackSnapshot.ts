@@ -1,4 +1,8 @@
-import type { PullRequestRef, PullRequestStack, ThreadPullRequestLink } from "@agentrouter/contracts";
+import type {
+  PullRequestRef,
+  PullRequestStack,
+  ThreadPullRequestLink,
+} from "@agentrouter/contracts";
 
 /** Saved membership supports navigation, never action head SHAs. */
 export function savedPullRequestStack(

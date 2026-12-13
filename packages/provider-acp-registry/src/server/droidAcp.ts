@@ -1,4 +1,7 @@
-import { type OrchestrationV2UserInputQuestion, TrimmedNonEmptyString } from "@agentrouter/contracts";
+import {
+  type OrchestrationV2UserInputQuestion,
+  TrimmedNonEmptyString,
+} from "@agentrouter/contracts";
 import type { AcpAdapterV2Flavor } from "@agentrouter/provider-acp/server/adapter";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";

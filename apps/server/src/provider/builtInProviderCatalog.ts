@@ -1,4 +1,8 @@
-import type { ProviderDriverKind, ProviderInstanceId, ServerProvider } from "@agentrouter/contracts";
+import type {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ServerProvider,
+} from "@agentrouter/contracts";
 import type * as Stream from "effect/Stream";
 import type { ManagedServerProvider } from "@agentrouter/provider-core/server/snapshot";
 

@@ -1,5 +1,9 @@
 import { Tooltip, TooltipTrigger, TooltipPopup } from "../ui/tooltip";
-import type { EnvironmentId, PullRequestRef, PullRequestStackMembership } from "@agentrouter/contracts";
+import type {
+  EnvironmentId,
+  PullRequestRef,
+  PullRequestStackMembership,
+} from "@agentrouter/contracts";
 import { useState } from "react";
 import { useDomainI18n } from "~/i18n";
 import { p2Pr2Messages } from "~/i18n/domains/p2_pr_2";

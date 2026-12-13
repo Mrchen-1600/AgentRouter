@@ -1,4 +1,7 @@
-import { stripDisplayedPlanMarkdown, proposedPlanTitle } from "@agentrouter/shared/proposedPlanText";
+import {
+  stripDisplayedPlanMarkdown,
+  proposedPlanTitle,
+} from "@agentrouter/shared/proposedPlanText";
 
 export function buildCollapsedProposedPlanPreviewMarkdown(
   planMarkdown: string,

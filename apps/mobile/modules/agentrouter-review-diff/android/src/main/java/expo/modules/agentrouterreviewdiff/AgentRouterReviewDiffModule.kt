@@ -3,6 +3,7 @@ package expo.modules.agentrouterreviewdiff
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.views.ViewDefinitionBuilder
 
 class AgentRouterReviewDiffModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -15,7 +16,10 @@ class AgentRouterReviewDiffModule : Module() {
       Prop("contentResetKey") { view: AgentRouterReviewDiffView, contentResetKey: String ->
         view.setContentResetKey(contentResetKey)
       }
-      Prop("collapsedFileIdsJson") { view: AgentRouterReviewDiffView, collapsedFileIdsJson: String ->
+      Prop("collapsedFileIdsJson") {
+          view: AgentRouterReviewDiffView,
+          collapsedFileIdsJson: String
+        ->
         view.setCollapsedFileIdsJson(collapsedFileIdsJson)
       }
       Prop("viewedFileIdsJson") { view: AgentRouterReviewDiffView, viewedFileIdsJson: String ->
@@ -24,7 +28,10 @@ class AgentRouterReviewDiffModule : Module() {
       Prop("selectedRowIdsJson") { view: AgentRouterReviewDiffView, selectedRowIdsJson: String ->
         view.setSelectedRowIdsJson(selectedRowIdsJson)
       }
-      Prop("collapsedCommentIdsJson") { view: AgentRouterReviewDiffView, collapsedCommentIdsJson: String ->
+      Prop("collapsedCommentIdsJson") {
+          view: AgentRouterReviewDiffView,
+          collapsedCommentIdsJson: String
+        ->
         view.setCollapsedCommentIdsJson(collapsedCommentIdsJson)
       }
       Prop("appearanceScheme") { view: AgentRouterReviewDiffView, appearanceScheme: String ->
@@ -54,39 +61,51 @@ class AgentRouterReviewDiffModule : Module() {
         view.setInitialFileId(fileId)
       }
 
-      Events(
-        "onDebug",
-        "onVisibleFileChange",
-        "onToggleFile",
-        "onToggleViewedFile",
-        "onPressLine",
-        "onToggleComment",
-      )
+      defineReviewEventsAndCommands()
+    }
+  }
 
-      AsyncFunction("scrollToFile") { view: AgentRouterReviewDiffView, fileId: String, animated: Boolean ->
-        view.scrollToFile(fileId, animated)
-      }
-      AsyncFunction("scrollToTop") { view: AgentRouterReviewDiffView, animated: Boolean ->
-        view.scrollToTop(animated)
-      }
-      AsyncFunction("setRowsJson") { view: AgentRouterReviewDiffView, rowsJson: String, resetKey: String ->
-        view.setContentResetKey(resetKey)
-        view.setRowsJson(rowsJson)
-      }
-      AsyncFunction("setTokensJson") { view: AgentRouterReviewDiffView, tokensJson: String ->
-        view.setTokensJson(tokensJson)
-      }
-      AsyncFunction("setTokensPatchJson") {
-          view: AgentRouterReviewDiffView,
-          tokensPatchJson: String,
-          promise: Promise
-        ->
-        view.setTokensPatchJson(tokensPatchJson) { accepted -> promise.resolve(accepted) }
-      }
+  private fun ViewDefinitionBuilder<AgentRouterReviewDiffView>.defineReviewEventsAndCommands() {
+    Events(
+      "onDebug",
+      "onVisibleFileChange",
+      "onToggleFile",
+      "onToggleViewedFile",
+      "onPressLine",
+      "onToggleComment",
+    )
 
-      OnViewDestroys { view: AgentRouterReviewDiffView ->
-        view.cleanup()
-      }
+    AsyncFunction("scrollToFile") {
+        view: AgentRouterReviewDiffView,
+        fileId: String,
+        animated: Boolean
+      ->
+      view.scrollToFile(fileId, animated)
+    }
+    AsyncFunction("scrollToTop") { view: AgentRouterReviewDiffView, animated: Boolean ->
+      view.scrollToTop(animated)
+    }
+    AsyncFunction("setRowsJson") {
+        view: AgentRouterReviewDiffView,
+        rowsJson: String,
+        resetKey: String
+      ->
+      view.setContentResetKey(resetKey)
+      view.setRowsJson(rowsJson)
+    }
+    AsyncFunction("setTokensJson") { view: AgentRouterReviewDiffView, tokensJson: String ->
+      view.setTokensJson(tokensJson)
+    }
+    AsyncFunction("setTokensPatchJson") {
+        view: AgentRouterReviewDiffView,
+        tokensPatchJson: String,
+        promise: Promise
+      ->
+      view.setTokensPatchJson(tokensPatchJson) { accepted -> promise.resolve(accepted) }
+    }
+
+    OnViewDestroys { view: AgentRouterReviewDiffView ->
+      view.cleanup()
     }
   }
 }

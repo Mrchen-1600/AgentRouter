@@ -31,9 +31,9 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@agentrouter/provider-testing": "workspace:*",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@agentrouter/provider-testing": "workspace:*",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }

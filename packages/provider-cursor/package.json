@@ -45,17 +45,17 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@cursor/sdk": "1.2.0",
     "@agentrouter/contracts": "workspace:*",
     "@agentrouter/provider-core": "workspace:*",
     "@agentrouter/shared": "workspace:*",
+    "@cursor/sdk": "1.2.0",
     "effect": "catalog:",
     "yaml": "catalog:"
   },
   "devDependencies": {
+    "@agentrouter/provider-testing": "workspace:*",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@agentrouter/provider-testing": "workspace:*",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }

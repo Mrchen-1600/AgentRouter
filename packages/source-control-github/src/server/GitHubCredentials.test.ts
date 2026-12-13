@@ -6,7 +6,11 @@ import * as Redacted from "effect/Redacted";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
-import { DEFAULT_SERVER_SETTINGS, SecretProviderId, SecretProviderKind } from "@agentrouter/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  SecretProviderId,
+  SecretProviderKind,
+} from "@agentrouter/contracts";
 import type * as SourceControlHost from "@agentrouter/source-control-core/server/SourceControlHost";
 import { applyServerSettingsPatch } from "@agentrouter/shared/serverSettings";
 import * as TestSourceControlHost from "@agentrouter/source-control-testing/TestSourceControlHost";

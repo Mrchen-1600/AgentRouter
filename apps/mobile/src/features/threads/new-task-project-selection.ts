@@ -1,7 +1,11 @@
 import type { EnvironmentConnectionPhase } from "@agentrouter/client-runtime/connection";
 import { availableScratchWorkspaceRoot } from "@agentrouter/client-runtime/operations/projects";
 import type { EnvironmentProject } from "@agentrouter/client-runtime/state/shell";
-import { repositoryGroupingKeyOf, type EnvironmentId, type ServerConfig } from "@agentrouter/contracts";
+import {
+  repositoryGroupingKeyOf,
+  type EnvironmentId,
+  type ServerConfig,
+} from "@agentrouter/contracts";
 
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import type { HomeProjectScope } from "../home/homeThreadList";

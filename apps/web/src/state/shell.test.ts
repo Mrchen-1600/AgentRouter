@@ -3,7 +3,10 @@ import {
   PrimaryConnectionTarget,
 } from "@agentrouter/client-runtime/connection";
 import type { EnvironmentCatalogState } from "@agentrouter/client-runtime/state/connections";
-import { EMPTY_SHELL_STATE, type EnvironmentShellState } from "@agentrouter/client-runtime/state/shell";
+import {
+  EMPTY_SHELL_STATE,
+  type EnvironmentShellState,
+} from "@agentrouter/client-runtime/state/shell";
 import { EnvironmentId } from "@agentrouter/contracts";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";

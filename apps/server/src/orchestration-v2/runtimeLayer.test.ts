@@ -40,6 +40,7 @@ import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -892,6 +893,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const eventSink = yield* EventSink.EventSinkV2;
       const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const worktreePath = yield* FileSystem.FileSystem.use((fs) =>
+        fs.makeTempDirectoryScoped({ prefix: `${name}-` }),
+      ).pipe(Effect.provide(NodeServices.layer));
       const threadId = ThreadId.make(name);
       yield* orchestrator.dispatch({
         type: "thread.create",
@@ -905,7 +909,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
-        worktreePath: `/tmp/t3-${name}`,
+        worktreePath,
       });
       yield* orchestrator.dispatch({
         type: "message.dispatch",
@@ -960,7 +964,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
             threadId,
             checkpointId,
             scopeId: scope.id,
-            restoreFiles: false,
+            restoreFiles: true,
           }),
       };
     });

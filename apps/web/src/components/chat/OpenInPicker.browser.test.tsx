@@ -1,4 +1,8 @@
-import { AuthOrchestrationOperateScope, EnvironmentId, type EditorId } from "@agentrouter/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  EnvironmentId,
+  type EditorId,
+} from "@agentrouter/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@agentrouter/shared/keybindings";
 import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";

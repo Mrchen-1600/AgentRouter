@@ -1,5 +1,8 @@
 import type { ProjectId } from "@agentrouter/contracts";
-import type { SidebarProjectSortOrder, SidebarThreadSortOrder } from "@agentrouter/contracts/settings";
+import type {
+  SidebarProjectSortOrder,
+  SidebarThreadSortOrder,
+} from "@agentrouter/contracts/settings";
 import type { EnvironmentThreadShell } from "./models.ts";
 
 export interface ThreadSortInput {

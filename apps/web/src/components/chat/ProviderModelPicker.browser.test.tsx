@@ -1,4 +1,8 @@
-import { ProviderDriverKind, ProviderInstanceId, type ModelSelection } from "@agentrouter/contracts";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ModelSelection,
+} from "@agentrouter/contracts";
 import { useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";

@@ -15,7 +15,11 @@ import {
   threadSearchMatchKey,
   threadSearchSubject,
 } from "@agentrouter/client-runtime/state/thread-search";
-import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@agentrouter/shared/paletteSearch";
+import {
+  foldSearchQuery,
+  rankSearchItems,
+  scoreThreadSearch,
+} from "@agentrouter/shared/paletteSearch";
 import {
   createInboxReturnTracker,
   isThreadWorking,

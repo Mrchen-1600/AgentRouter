@@ -1,4 +1,7 @@
-import { runAtomCommand, squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
+import {
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@agentrouter/client-runtime/state/runtime";
 import type { PreviewViewportSetting, ScopedThreadRef } from "@agentrouter/contracts";
 import * as Schema from "effect/Schema";
 

@@ -1,4 +1,8 @@
-import type { PullRequestRef, RepositoryIdentity, ThreadPullRequestKey } from "@agentrouter/contracts";
+import type {
+  PullRequestRef,
+  RepositoryIdentity,
+  ThreadPullRequestKey,
+} from "@agentrouter/contracts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { normalizeThreadPullRequestKey } from "../sourceControl/threadPullRequests.ts";
 

@@ -1,4 +1,7 @@
-import type { PullRequestReviewGuideExcerpt, PullRequestReviewGuideStop } from "@agentrouter/contracts";
+import type {
+  PullRequestReviewGuideExcerpt,
+  PullRequestReviewGuideStop,
+} from "@agentrouter/contracts";
 import type { ReviewGuideGenerationResult } from "@agentrouter/provider-core/server/textGeneration";
 import { unquoteGitPatchPath } from "@agentrouter/shared/gitPatchPath";
 

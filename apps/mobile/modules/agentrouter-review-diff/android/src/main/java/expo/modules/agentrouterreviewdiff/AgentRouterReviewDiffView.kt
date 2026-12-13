@@ -23,7 +23,10 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-class AgentRouterReviewDiffView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+class AgentRouterReviewDiffView(context: Context, appContext: AppContext) : ExpoView(
+  context,
+  appContext
+) {
   private val canvasView = DiffCanvasView(context)
   private val onDebug by EventDispatcher()
   private val onVisibleFileChange by EventDispatcher()
@@ -846,6 +849,7 @@ private class DiffCanvasView(context: Context) : View(context) {
 
   fun prepareRows(isCancelled: () -> Boolean = { false }) =
     drawing.prepareRows(tokensByRowId, style, width, isCancelled)
+
   fun useCodeLayouts(layouts: CodeLayoutCache) {
     drawing.codeLayouts = layouts
   }

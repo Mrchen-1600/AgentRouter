@@ -12,7 +12,10 @@ import {
   subagentDetailPreview,
 } from "@agentrouter/client-runtime/state/subagent-display";
 import { REASONING_EFFORT_OPTION_IDS } from "@agentrouter/client-runtime/state/thread-execution";
-import { getModelSelectionStringOptionValue, resolveSelectableModel } from "@agentrouter/shared/model";
+import {
+  getModelSelectionStringOptionValue,
+  resolveSelectableModel,
+} from "@agentrouter/shared/model";
 import { getTraitsSpeedDisplay, TraitsSpeedIcon } from "./TraitsSpeed";
 import type { ReactNode } from "react";
 import {

@@ -1,4 +1,8 @@
-import type { EnvironmentId, ManagedPolicySummary, ProviderDriverKind } from "@agentrouter/contracts";
+import type {
+  EnvironmentId,
+  ManagedPolicySummary,
+  ProviderDriverKind,
+} from "@agentrouter/contracts";
 
 import { useServerConfigs } from "./entities";
 import { usePrimaryEnvironmentId } from "./environments";

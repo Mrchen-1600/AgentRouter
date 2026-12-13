@@ -121,7 +121,11 @@ test("releases the first nightly when no nightly is published", async () => {
 
 test("uses publication time, not release order or the tagged commit date", async () => {
   const { options } = fixture({
-    releases: [nightly(10), nightly(1), nightly(20, { tagName: "harness-v0.9.0-nightly.20260905.90" })],
+    releases: [
+      nightly(10),
+      nightly(1),
+      nightly(20, { tagName: "harness-v0.9.0-nightly.20260905.90" }),
+    ],
   });
   assert.equal(await shouldReleaseNightly(options), false);
 });
@@ -165,7 +169,11 @@ test("compares against the newest nightly across pages once the gap has passed",
 
 test("ignores stable releases and drafts when checking the gap", async () => {
   const { options } = fixture({
-    releases: [nightly(0, { tagName: "harness-v1.0.0" }), nightly(0, { isDraft: true }), nightly(7)],
+    releases: [
+      nightly(0, { tagName: "harness-v1.0.0" }),
+      nightly(0, { isDraft: true }),
+      nightly(7),
+    ],
   });
   assert.equal(await shouldReleaseNightly(options), true);
 });
@@ -229,11 +237,16 @@ test("stable releases read every page, even after a recent nightly", async () =>
       [nightly(1, { tagName: "harness-v1.0.1-nightly.20260905.123" })],
     ],
   });
-  assert.equal((await resolveLatestNightlyCommit(options)).tag, "harness-v1.0.1-nightly.20260905.123");
+  assert.equal(
+    (await resolveLatestNightlyCommit(options)).tag,
+    "harness-v1.0.1-nightly.20260905.123",
+  );
   assert.deepEqual(refs, ["harness-v1.0.1-nightly.20260905.123"]);
 });
 
 test("stable releases fail when no nightly is published", async () => {
-  const { options } = nightlyCommitFixture({ releases: [nightly(1, { tagName: "harness-v1.0.0" })] });
+  const { options } = nightlyCommitFixture({
+    releases: [nightly(1, { tagName: "harness-v1.0.0" })],
+  });
   await assert.rejects(resolveLatestNightlyCommit(options), /No published nightly found/);
 });

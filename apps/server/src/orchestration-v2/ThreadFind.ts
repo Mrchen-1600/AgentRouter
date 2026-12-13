@@ -7,7 +7,10 @@ import {
   ThreadId,
   TurnItemId,
 } from "@agentrouter/contracts";
-import { searchableMessageSegments, searchablePlanSegments } from "@agentrouter/shared/threadFindText";
+import {
+  searchableMessageSegments,
+  searchablePlanSegments,
+} from "@agentrouter/shared/threadFindText";
 import { countThreadSearchOccurrences } from "@agentrouter/shared/threadSearch";
 import * as Cache from "effect/Cache";
 import * as Data from "effect/Data";

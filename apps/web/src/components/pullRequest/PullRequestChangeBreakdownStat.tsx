@@ -1,5 +1,9 @@
 import { formatDiffCount } from "@agentrouter/client-runtime/diff-count";
-import type { EnvironmentId, PullRequestChangeBreakdown, PullRequestRef } from "@agentrouter/contracts";
+import type {
+  EnvironmentId,
+  PullRequestChangeBreakdown,
+  PullRequestRef,
+} from "@agentrouter/contracts";
 import { useState } from "react";
 
 import { useDomainI18n } from "~/i18n";

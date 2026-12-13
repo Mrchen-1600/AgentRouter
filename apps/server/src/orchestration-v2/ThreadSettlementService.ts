@@ -259,7 +259,9 @@ export class ThreadSettlementServiceV2 extends Context.Service<
   }
 >()("agentrouter/orchestration-v2/ThreadSettlementService/ThreadSettlementServiceV2") {}
 
-function autoSettlementConfigured(settings: import("@agentrouter/contracts").ServerSettings): boolean {
+function autoSettlementConfigured(
+  settings: import("@agentrouter/contracts").ServerSettings,
+): boolean {
   if (settings.sidebarAutoSettleOnMerge || settings.sidebarAutoSettleAfterDays !== null) {
     return true;
   }

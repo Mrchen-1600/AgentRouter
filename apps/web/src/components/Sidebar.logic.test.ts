@@ -42,7 +42,13 @@ import {
 } from "@agentrouter/client-runtime/state/thread-sort";
 import { resolveProjectExpanded } from "../uiStateStore";
 import { threadSearchMatchKey } from "@agentrouter/client-runtime/state/thread-search";
-import { EnvironmentId, ProjectId, ProviderInstanceId, RunId, ThreadId } from "@agentrouter/contracts";
+import {
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  RunId,
+  ThreadId,
+} from "@agentrouter/contracts";
 
 import {
   DEFAULT_INTERACTION_MODE,

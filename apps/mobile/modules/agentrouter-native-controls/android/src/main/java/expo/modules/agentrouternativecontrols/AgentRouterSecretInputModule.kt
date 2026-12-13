@@ -33,15 +33,21 @@ class AgentRouterSecretInputModule : Module() {
       Prop("inputLabel") { view: AgentRouterSecretInputView, value: String ->
         view.input.contentDescription = value
       }
-      Prop("textColor") { view: AgentRouterSecretInputView, value: Int -> view.input.setTextColor(value) }
+      Prop("textColor") { view: AgentRouterSecretInputView, value: Int ->
+        view.input.setTextColor(value)
+      }
       Prop("placeholderColor") { view: AgentRouterSecretInputView, value: Int ->
         view.input.setHintTextColor(value)
       }
-      Prop("cursorColor") { view: AgentRouterSecretInputView, value: Int -> view.setCursorColor(value) }
+      Prop("cursorColor") { view: AgentRouterSecretInputView, value: Int ->
+        view.setCursorColor(value)
+      }
       Prop("fontSize") { view: AgentRouterSecretInputView, value: Float ->
         view.input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, value)
       }
-      Prop("editable") { view: AgentRouterSecretInputView, value: Boolean -> view.input.isEnabled = value }
+      Prop("editable") { view: AgentRouterSecretInputView, value: Boolean ->
+        view.input.isEnabled = value
+      }
       Events("onChangeText", "onSubmit")
     }
   }
@@ -52,7 +58,10 @@ class AgentRouterSecretInputModule : Module() {
  * credential autofill, so password managers offer logins above the keyboard; this view owns the
  * EditText so it can.
  */
-class AgentRouterSecretInputView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+class AgentRouterSecretInputView(
+  context: Context,
+  appContext: AppContext
+) : ExpoView(context, appContext) {
   // Yoga sizes this view; the EditText inside is laid out by Android.
   override val shouldUseAndroidLayout = true
 
@@ -91,7 +100,9 @@ class AgentRouterSecretInputView(context: Context, appContext: AppContext) : Exp
     input.addTextChangedListener(
       object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+
         override fun afterTextChanged(s: Editable?) {
           if (applyingValue) return
           val value = s?.toString() ?: ""

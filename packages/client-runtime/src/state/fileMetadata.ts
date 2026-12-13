@@ -7,7 +7,10 @@ import {
   type ThreadId,
   WS_METHODS,
 } from "@agentrouter/contracts";
-import { normalizeProjectPathForComparison, resolveWorkspaceFilePath } from "@agentrouter/shared/path";
+import {
+  normalizeProjectPathForComparison,
+  resolveWorkspaceFilePath,
+} from "@agentrouter/shared/path";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

@@ -207,18 +207,22 @@ describe("scoreThreadSearch", () => {
   it("ranks a title holding the words above the app's own branch prefix and project name", () => {
     const busy = { activityAt: NOW, opens: { openedAt: NOW, score: 6, picks: [] } };
     expect(
-      rankTitles("t3 connect", [
+      rankTitles("agentrouter connect", [
         thread("Diagnose Connect provisioning failures", {
           ...busy,
-          branch: "t3/diagnose-connect",
-          projectTitle: "t3code",
+          branch: "agentrouter/diagnose-connect",
+          projectTitle: "agentrouter",
         }),
-        thread("T3 Connect Tunnel Lifecycle Review", { projectTitle: "t3code" }),
+        thread("AgentRouter Connect Tunnel Lifecycle Review", { projectTitle: "agentrouter" }),
       ])[0],
-    ).toBe("T3 Connect Tunnel Lifecycle Review");
+    ).toBe("AgentRouter Connect Tunnel Lifecycle Review");
     expect(
-      rankTitles("t3code", [
-        thread("Fix sidebar lag", { ...busy, projectTitle: "t3code", branch: "t3code/sidebar" }),
+      rankTitles("agentrouter", [
+        thread("Fix sidebar lag", {
+          ...busy,
+          projectTitle: "agentrouter",
+          branch: "agentrouter/sidebar",
+        }),
         thread("AgentRouter vs Gemini Token Volume", { projectTitle: "slophouse" }),
       ])[0],
     ).toBe("AgentRouter vs Gemini Token Volume");
@@ -360,7 +364,7 @@ describe("scoreThreadSearch beyond Latin text and titles", () => {
     // Short words before a mere prefix are a coincidence.
     expect(rankTitles("inth", [thread("Show skill names in thread overview")])).toEqual([]);
     expect(rankTitles("tos", [thread("Move Client State to Server")])).toEqual([]);
-    expect(rankTitles("t3co", [thread("AgentRouter vs Gemini")])).toEqual([
+    expect(rankTitles("agentrou", [thread("AgentRouter vs Gemini")])).toEqual([
       "AgentRouter vs Gemini",
     ]);
     expect(rankTitles('"sidebar lag"', [thread("Fix sidebar lag")])).toEqual(["Fix sidebar lag"]);

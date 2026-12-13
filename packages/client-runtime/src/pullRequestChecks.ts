@@ -1,4 +1,8 @@
-import type { PullRequestCheck, PullRequestChecks, PullRequestDetail } from "@agentrouter/contracts";
+import type {
+  PullRequestCheck,
+  PullRequestChecks,
+  PullRequestDetail,
+} from "@agentrouter/contracts";
 
 export function resolvePullRequestDetailChecks(
   detail: PullRequestDetail | null,

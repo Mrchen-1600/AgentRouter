@@ -1,6 +1,9 @@
 import { assert } from "@effect/vitest";
 import type { ProviderReplayTranscript } from "@agentrouter/contracts";
-import { normalizeTerminalOutput, terminalOutputPlainText } from "@agentrouter/shared/terminalOutput";
+import {
+  normalizeTerminalOutput,
+  terminalOutputPlainText,
+} from "@agentrouter/shared/terminalOutput";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {

@@ -14,10 +14,10 @@
     "test": "vp test run --config ../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@effect/platform-node": "catalog:",
     "@agentrouter/contracts": "workspace:*",
     "@agentrouter/provider-core": "workspace:*",
     "@agentrouter/shared": "workspace:*",
+    "@effect/platform-node": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
