@@ -125,7 +125,8 @@ export const listScheduledDeliveryRuns = Effect.fn("taskDeliveryProjection.listS
     JOIN orchestration_v2_projection_threads AS thread ON thread.thread_id = d.thread_id
     LEFT JOIN orchestration_v2_projection_runs AS run ON run.run_id = (
       SELECT r.run_id FROM orchestration_v2_projection_runs AS r
-      WHERE r.thread_id = d.thread_id AND json_extract(r.payload_json, '$.userMessageId') = d.message_id
+      WHERE r.thread_id = d.thread_id
+        AND CASE WHEN json_valid(r.payload_json) THEN json_extract(r.payload_json, '$.userMessageId') END = d.message_id
       ORDER BY r.ordinal LIMIT 1
     )
     WHERE d.task_id = ${input.taskId} AND thread.deleted_at IS NULL

@@ -4326,47 +4326,51 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
-    it.effect.each(["t3", "T3"])("flattens a generated name when parent %s blocks it", (parent) =>
-      Effect.gen(function* () {
-        const cwd = yield* makeTmpDir();
-        yield* initRepoWithCommit(cwd);
-        const driver = yield* GitVcsDriver.GitVcsDriver;
-        // A local `t3` branch is why launches start on the flat `t3-<hex>` temporary branch.
-        yield* git(cwd, ["branch", parent]);
-        yield* git(cwd, ["checkout", "-b", "t3-abcd1234"]);
-        yield* git(cwd, ["branch", "t3-fix-login"]);
-
-        const renamed = yield* driver.renameBranch({
-          cwd,
-          oldBranch: "t3-abcd1234",
-          newBranch: "agentrouter/fix-login",
-        });
-
-        assert.equal(renamed.branch, "t3-fix-login-1");
-        assert.equal(yield* git(cwd, ["branch", "--show-current"]), "t3-fix-login-1");
-      }),
-    );
-
-    it.effect.each(["t3-fix-login/child", "T3-Fix-Login/child", "T3-FIX-LOGIN"])(
-      "skips a flattened name blocked by %s",
-      (occupied) =>
+    it.effect.each(["agentrouter", "AgentRouter"])(
+      "flattens a generated name when parent %s blocks it",
+      (parent) =>
         Effect.gen(function* () {
           const cwd = yield* makeTmpDir();
           yield* initRepoWithCommit(cwd);
           const driver = yield* GitVcsDriver.GitVcsDriver;
-          yield* git(cwd, ["branch", "t3"]);
-          yield* git(cwd, ["checkout", "-b", "t3-abcd1234"]);
-          yield* git(cwd, ["branch", occupied]);
+          // A branch occupying the namespace forces the flat temporary name.
+          yield* git(cwd, ["branch", parent]);
+          yield* git(cwd, ["checkout", "-b", "agentrouter-abcd1234"]);
+          yield* git(cwd, ["branch", "agentrouter-fix-login"]);
 
           const renamed = yield* driver.renameBranch({
             cwd,
-            oldBranch: "t3-abcd1234",
+            oldBranch: "agentrouter-abcd1234",
             newBranch: "agentrouter/fix-login",
           });
 
-          assert.equal(renamed.branch, "t3-fix-login-1");
-          assert.equal(yield* git(cwd, ["branch", "--show-current"]), "t3-fix-login-1");
+          assert.equal(renamed.branch, "agentrouter-fix-login-1");
+          assert.equal(yield* git(cwd, ["branch", "--show-current"]), "agentrouter-fix-login-1");
         }),
+    );
+
+    it.effect.each([
+      "agentrouter-fix-login/child",
+      "AgentRouter-Fix-Login/child",
+      "AGENTROUTER-FIX-LOGIN",
+    ])("skips a flattened name blocked by %s", (occupied) =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        yield* git(cwd, ["branch", "agentrouter"]);
+        yield* git(cwd, ["checkout", "-b", "agentrouter-abcd1234"]);
+        yield* git(cwd, ["branch", occupied]);
+
+        const renamed = yield* driver.renameBranch({
+          cwd,
+          oldBranch: "agentrouter-abcd1234",
+          newBranch: "agentrouter/fix-login",
+        });
+
+        assert.equal(renamed.branch, "agentrouter-fix-login-1");
+        assert.equal(yield* git(cwd, ["branch", "--show-current"]), "agentrouter-fix-login-1");
+      }),
     );
 
     it.effect("refuses exhausted automatic suffixes without changing existing branches", () =>
@@ -5106,6 +5110,7 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
 
     it.effect("keeps generated worktree folders short without changing long branch names", () =>
       Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const cwd = yield* makeTmpDir();
         const { initialBranch } = yield* initRepoWithCommit(cwd);
@@ -5131,9 +5136,16 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           const folder = pathService.basename(created.worktree.path);
           assert.isAtMost(Buffer.byteLength(folder), 40);
           assert.equal(yield* git(created.worktree.path, ["branch", "--show-current"]), branch);
+          const registeredPath = yield* fs.realPath(created.worktree.path);
           assert.include(
-            yield* git(cwd, ["-c", "core.quotePath=false", "worktree", "list", "--porcelain"]),
-            `worktree ${created.worktree.path}`,
+            (yield* git(cwd, [
+              "-c",
+              "core.quotePath=false",
+              "worktree",
+              "list",
+              "--porcelain",
+            ])).split("\n"),
+            `worktree ${registeredPath}`,
           );
           folders.add(folder);
         }

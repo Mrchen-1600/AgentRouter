@@ -104,9 +104,12 @@ describe("buildErrorReport", () => {
   });
 
   it("stops at cause cycles and survives values that are not errors", () => {
-    const loop = new Error("outer");
-    loop.cause = loop;
-    expect(buildErrorReport(loop, environment).match(/outer/g)).toHaveLength(1);
+    const outer = new Error("outer");
+    const inner = new Error("inner", { cause: outer });
+    outer.cause = inner;
+    const report = buildErrorReport(outer, environment);
+    expect(report).toMatch(/^Error: outer(?:\n|$)/);
+    expect(report.match(/^Caused by: .+$/gm)).toEqual(["Caused by: Error: inner"]);
     expect(buildErrorReport("plain text", environment)).toMatch(/^plain text\n/);
     expect(buildErrorReport({ code: 42 }, environment)).toMatch(/^\{"code":42\}\n/);
     expect(buildErrorReport(Object.create(null), environment)).toMatch(/^\{\}\n/);

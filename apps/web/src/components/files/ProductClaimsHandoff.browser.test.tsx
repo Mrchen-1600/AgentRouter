@@ -82,10 +82,13 @@ it("opens a listing review from a handoff and shows the source behind each decis
   const areas = screen.getByRole("navigation", { name: "Workspace areas" });
   await areas.getByRole("button", { name: "GitTree", exact: true }).click();
   const delivery = screen.getByRole("button", {
-    name: /Deliver listing review.*Open handoff\/review\.json/,
+    name: /Deliver listing review.*review\.json/,
   });
   await expect.element(delivery).toBeVisible();
   await delivery.click();
+  const fileLink = screen.getByRole("button", { name: "Open handoff/review.json", exact: true });
+  await expect.element(fileLink).toBeVisible();
+  await fileLink.click();
   const report = screen.getByRole("region", { name: "Product claims review" });
   await expect.element(report).toBeVisible();
   expect(report.element().textContent).toContain(`SKU ${sample.sku} · Revision ${sample.revision}`);
@@ -115,9 +118,5 @@ it("opens a listing review from a handoff and shows the source behind each decis
   await expect.element(screen.getByRole("button", { name: "Show claims review" })).toBeVisible();
   await expect.element(screen.getByText('"sku"', { exact: false }).first()).toBeVisible();
   await screen.getByRole("button", { name: "Show claims review" }).click();
-  await expect.element(report).toBeVisible();
-  await areas.getByRole("button", { name: "GitTree", exact: true }).click();
-  await expect.element(delivery).toBeVisible();
-  await screen.getByRole("link", { name: "review.json", exact: true }).click();
   await expect.element(report).toBeVisible();
 });

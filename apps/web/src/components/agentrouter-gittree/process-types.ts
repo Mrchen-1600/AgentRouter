@@ -1,5 +1,4 @@
 import type { OrchestrationV2ProjectedTurnItem, ThreadId } from "@agentrouter/contracts";
-import type { CSSProperties } from "react";
 interface TrajectoryNode {
   readonly id: string;
   readonly parentId: string | null;
@@ -180,5 +179,3 @@ export interface ProcessSurfaceActions {
   readonly onToggleMaximize?: () => void;
   readonly onSelectModel?: (actor: string) => void;
 }
-export const laneStyle = (color: string): CSSProperties =>
-  ({ "--lc": color, "--cc": color }) as CSSProperties;

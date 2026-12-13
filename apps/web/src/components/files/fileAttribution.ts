@@ -65,7 +65,7 @@ function stripMacPrivatePrefix(value: string): string {
       : value;
 }
 
-export function normalizeWorkspacePath(raw: string, workspaceRoot?: string): string | null {
+function normalizeWorkspacePath(raw: string, workspaceRoot?: string): string | null {
   const trimmed = raw.trim().replace(/\\/g, "/");
   if (!trimmed) return null;
   if (workspaceRoot) {

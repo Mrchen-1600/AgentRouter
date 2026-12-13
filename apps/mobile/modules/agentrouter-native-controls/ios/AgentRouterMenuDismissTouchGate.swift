@@ -58,7 +58,7 @@ final class AgentRouterMenuDismissTouchGate: UIGestureRecognizer, UIGestureRecog
   }
 }
 
-public final class AgentRouterMenuDismissTouchGateSubscriber: ExpoAppDelegateSubscriber {
+public final class AgentRouterMenuDismissSubscriber: ExpoAppDelegateSubscriber {
   public func subscriberDidRegister() {
     NotificationCenter.default.addObserver(
       self,

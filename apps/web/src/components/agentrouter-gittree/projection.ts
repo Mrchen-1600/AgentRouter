@@ -124,7 +124,7 @@ function formatPreviewPayload(value: unknown, maxLength = 3500): string | null {
   }
 }
 
-export function formatCompactProviderName(providerName: string | null | undefined): string | null {
+function formatCompactProviderName(providerName: string | null | undefined): string | null {
   const trimmed = providerName?.trim();
   if (!trimmed) return null;
   return trimmed.replace(/\s+CLI$/i, "").trim() || trimmed;

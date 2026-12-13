@@ -150,7 +150,7 @@ export class EnvironmentLinks extends Context.Service<
       readonly environmentId: string;
     }) => Effect.Effect<boolean, EnvironmentLinkRevokePersistenceError>;
   }
->()("agentrouter-harness-relay/environments/EnvironmentLinks") {}
+>()("agentrouter-relay/environments/EnvironmentLinks") {}
 
 function agentAwarenessDeliveryUserKeyCondition(input: {
   readonly environmentId: string;

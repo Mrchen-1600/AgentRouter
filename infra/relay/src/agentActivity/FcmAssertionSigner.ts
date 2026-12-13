@@ -32,7 +32,7 @@ export class FcmAssertionSigner extends Context.Service<
       readonly issuedAt: number;
     }) => Effect.Effect<string, FcmAssertionSigningError>;
   }
->()("agentrouter-harness-relay/agentActivity/FcmAssertionSigner") {}
+>()("agentrouter-relay/agentActivity/FcmAssertionSigner") {}
 
 const make = Effect.gen(function* () {
   const { subtle } = yield* WebCrypto.WebCrypto;

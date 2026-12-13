@@ -31,4 +31,4 @@ export class HookInbox extends Context.Service<
       readonly endpointKey: string;
     }) => Effect.Effect<void, HookInboxError>;
   }
->()("agentrouter-harness-relay/hooks/HookInbox") {}
+>()("agentrouter-relay/hooks/HookInbox") {}

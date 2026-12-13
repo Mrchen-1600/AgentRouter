@@ -3,8 +3,8 @@
   "apple": {
     "modules": ["AgentRouterNativeControlsModule", "AgentRouterKeyboardCommandsModule"],
     "appDelegateSubscribers": [
-      "AgentRouterWorkspaceOrientationSubscriber",
-      "AgentRouterMenuDismissTouchGateSubscriber",
+      "AgentRouterOrientationSubscriber",
+      "AgentRouterMenuDismissSubscriber",
       "AgentRouterBackgroundGraceSubscriber"
     ]
   },

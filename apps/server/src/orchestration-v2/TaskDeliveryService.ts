@@ -58,7 +58,7 @@ const textOf = (bytes: Uint8Array) => {
   }
 };
 
-export function locateDeliveryQuote(text: string, reference: TaskDeliveryEvidenceInput) {
+function locateDeliveryQuote(text: string, reference: TaskDeliveryEvidenceInput) {
   let offset = 0;
   let target = text;
   if (reference.heading !== undefined) {

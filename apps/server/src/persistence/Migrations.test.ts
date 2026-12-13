@@ -99,6 +99,39 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
+  it.effect.each([81, 82])("keeps run history when upgrading the dispatch index from %s", (from) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: from });
+      if (from === 82) {
+        yield* sql`DROP INDEX orchestration_v2_runs_dispatch_message_idx`;
+        yield* sql`
+          CREATE INDEX orchestration_v2_runs_dispatch_message_idx
+          ON orchestration_v2_projection_runs (
+            thread_id, json_extract(payload_json, '$.userMessageId'), ordinal
+          )
+        `;
+      }
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_runs
+          (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
+        VALUES ('run-1', 'thread-1', 1, 'codex', 'completed', '2026-01-01', '{"userMessageId":"message-1"}')
+      `;
+      const writeCorruptRun = sql`
+        INSERT INTO orchestration_v2_projection_runs
+          (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
+        VALUES ('run-2', 'thread-1', 2, 'codex', 'completed', '2026-01-01', '{broken')
+      `;
+      if (from === 81) yield* writeCorruptRun;
+      yield* runMigrations();
+      if (from === 82) yield* writeCorruptRun;
+      assert.deepStrictEqual(
+        yield* sql`SELECT payload_json FROM orchestration_v2_projection_runs ORDER BY ordinal`,
+        [{ payload_json: '{"userMessageId":"message-1"}' }, { payload_json: "{broken" }],
+      );
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("drops the unused correlation index and keeps correlation values", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

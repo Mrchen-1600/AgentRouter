@@ -261,7 +261,7 @@ export function ThreadTaskDeliveries({ thread }: { thread: ScopedThreadRef }) {
   );
 }
 
-export function DeliveryCard({
+function DeliveryCard({
   environmentId,
   record,
 }: {

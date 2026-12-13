@@ -1,7 +1,7 @@
 import ExpoModulesCore
 import UIKit
 
-public final class AgentRouterWorkspaceOrientationSubscriber: ExpoAppDelegateSubscriber {
+public final class AgentRouterOrientationSubscriber: ExpoAppDelegateSubscriber {
   private static let hingeWindows = NSHashTable<UIWindow>.weakObjects()
 
   static func allowHingeOrientations(in window: UIWindow) {
