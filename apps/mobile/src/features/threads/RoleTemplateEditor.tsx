@@ -75,16 +75,12 @@ export function MobileRoleTemplateEditor({
       return;
     }
     setBusy(true);
-    try {
-      const result = await update({
-        environmentId,
-        input: { patch: { projectSettingsOverrides: { [projectId]: merged } } },
-      });
-      if (result._tag === "Failure") setError(String(squashAtomCommandFailure(result)));
-      else onSaved(result.value.projectSettingsOverrides[projectId]);
-    } finally {
-      setBusy(false);
-    }
+    const result = await update({
+      environmentId,
+      input: { patch: { projectSettingsOverrides: { [projectId]: merged } } },
+    }).finally(() => setBusy(false));
+    if (result._tag === "Failure") setError(String(squashAtomCommandFailure(result)));
+    else onSaved(result.value.projectSettingsOverrides[projectId]);
   };
   const projectVars = project.variables ?? [],
     nodeVars = draft.nodeVariables ?? [];

@@ -144,23 +144,19 @@ function Editor(p: Props & { record: GraphRecord | null }) {
   const send = async (action: GraphChange["action"]) => {
     setBusy(true);
     setError("");
-    try {
-      const res = await change({
-        environmentId: p.environmentId,
-        input: {
-          threadId: p.threadId,
-          projectId: p.projectId,
-          action,
-          revision: "plan" in action ? rev : (r?.revision ?? 0),
-        },
-      });
-      if (res._tag === "Failure") setError(String(squashAtomCommandFailure(res)));
-      else {
-        setRev(res.value.revision);
-        if (action.type === "save" || action.type === "start") p.onOpenThread(p.threadId);
-      }
-    } finally {
-      setBusy(false);
+    const res = await change({
+      environmentId: p.environmentId,
+      input: {
+        threadId: p.threadId,
+        projectId: p.projectId,
+        action,
+        revision: "plan" in action ? rev : (r?.revision ?? 0),
+      },
+    }).finally(() => setBusy(false));
+    if (res._tag === "Failure") setError(String(squashAtomCommandFailure(res)));
+    else {
+      setRev(res.value.revision);
+      if (action.type === "save" || action.type === "start") p.onOpenThread(p.threadId);
     }
   };
   const patch = (id: string, update: Partial<GraphNode>) =>
@@ -549,23 +545,19 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                 label="复制为新草稿"
                 disabled={!can || busy}
                 click={async () => {
+                  const threadId = ThreadId.make(uuidv4());
                   setBusy(true);
-                  try {
-                    const threadId = ThreadId.make(uuidv4());
-                    const res = await change({
-                      environmentId: p.environmentId,
-                      input: {
-                        projectId: p.projectId,
-                        threadId,
-                        revision: 0,
-                        action: { type: "save", plan: r.plan },
-                      },
-                    });
-                    if (res._tag === "Success") p.onOpenThread(threadId);
-                    else setError(String(squashAtomCommandFailure(res)));
-                  } finally {
-                    setBusy(false);
-                  }
+                  const res = await change({
+                    environmentId: p.environmentId,
+                    input: {
+                      projectId: p.projectId,
+                      threadId,
+                      revision: 0,
+                      action: { type: "save", plan: r.plan },
+                    },
+                  }).finally(() => setBusy(false));
+                  if (res._tag === "Success") p.onOpenThread(threadId);
+                  else setError(String(squashAtomCommandFailure(res)));
                 }}
               />
               {current &&
@@ -645,22 +637,18 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                           disabled={!write || busy || r.applied === n.sha}
                           click={async () => {
                             setBusy(true);
-                            try {
-                              const res = await apply({
-                                environmentId: p.environmentId,
-                                input: {
-                                  projectId: p.projectId,
-                                  threadId: p.threadId,
-                                  revision: r.revision,
-                                  node: n.id,
-                                  sha: n.sha!,
-                                },
-                              });
-                              if (res._tag === "Failure")
-                                setError(String(squashAtomCommandFailure(res)));
-                            } finally {
-                              setBusy(false);
-                            }
+                            const res = await apply({
+                              environmentId: p.environmentId,
+                              input: {
+                                projectId: p.projectId,
+                                threadId: p.threadId,
+                                revision: r.revision,
+                                node: n.id,
+                                sha: n.sha!,
+                              },
+                            }).finally(() => setBusy(false));
+                            if (res._tag === "Failure")
+                              setError(String(squashAtomCommandFailure(res)));
                           }}
                         />
                       )}
