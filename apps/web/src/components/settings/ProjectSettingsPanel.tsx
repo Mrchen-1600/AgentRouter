@@ -51,6 +51,7 @@ import {
 } from "./ProjectFaviconPickerDialog";
 import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
+import { ProjectAgentRoles } from "./ProjectAgentRoles";
 import {
   defaultProjectIcon,
   hasDefaultProjectIcon,
@@ -669,6 +670,24 @@ function ProjectDetail({
           ) : null}
         </SettingsSection>
         <ProjectDefaultsSettings category="project" />
+        {group.memberProjects
+          .filter(
+            (member) =>
+              environmentById.get(member.environmentId)?.serverConfig?.environment.capabilities
+                .taskGraphs,
+          )
+          .map((member) => (
+            <ProjectAgentRoles
+              key={`${member.environmentId}:${member.id}`}
+              environmentId={member.environmentId}
+              projectId={member.id}
+              {...(group.memberProjects.length > 1
+                ? {
+                    checkout: `${member.environmentLabel ?? member.environmentId} · ${member.workspaceRoot}`,
+                  }
+                : {})}
+            />
+          ))}
         <ProjectActionsSettings />
         {checkoutChoices}
         <SettingsSection title={t("project.danger.sectionTitle")}>

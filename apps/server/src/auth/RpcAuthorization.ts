@@ -118,6 +118,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.knowledgeList]: AuthOrchestrationReadScope,
   [WS_METHODS.taskDeliveryList]: AuthOrchestrationReadScope,
+  [WS_METHODS.taskGraphWatch]: AuthOrchestrationReadScope,
+  [WS_METHODS.taskGraphDiff]: AuthFilesystemReadScope,
   [WS_METHODS.taskDeliverySubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.taskDeliveryScheduledRuns]: AuthOrchestrationReadScope,
   [WS_METHODS.taskDeliveryRead]: AuthOrchestrationReadScope,

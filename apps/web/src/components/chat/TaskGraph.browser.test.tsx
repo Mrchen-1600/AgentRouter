@@ -1,0 +1,316 @@
+import {
+  EnvironmentId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+  type GraphChange,
+  type GraphRecord,
+  type ServerProvider,
+  type ServerSettingsPatch,
+} from "@agentrouter/contracts";
+import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
+import { render } from "../../../test/render";
+import { TaskGraphButton } from "./TaskGraph";
+import "~/index.css";
+
+const calls = vi.hoisted(() => ({
+  change: vi.fn<(v: { input: GraphChange }) => Promise<unknown>>(),
+  settings: vi.fn<(v: { input: { patch: ServerSettingsPatch } }) => Promise<unknown>>(),
+  record: vi.fn<() => GraphRecord | null>(),
+  settingsTag: Symbol("settings"),
+}));
+vi.mock(import("../../state/use-atom-command"), () => ({
+  useAtomCommand: ((command: { tag?: symbol }) =>
+    command.tag === calls.settingsTag ? calls.settings : calls.change) as never,
+}));
+vi.mock(import("../../state/query"), () => ({
+  useEnvironmentQuery: (() => ({ isSuccess: true, data: calls.record(), error: null })) as never,
+}));
+vi.mock(import("../../state/server"), async () => {
+  const { Atom } = await import("effect/reactivity");
+  const config = Atom.make({
+    environment: { capabilities: { taskGraphs: true, agentRoleTemplates: true } },
+    settings: { projectSettingsOverrides: {} },
+  });
+  const allowed = Atom.make(true);
+  return {
+    serverEnvironment: {
+      configValueAtom: () => config,
+      updateSettings: { tag: calls.settingsTag, permissionAtom: () => allowed },
+    } as never,
+  };
+});
+vi.mock(import("@agentrouter/client-runtime/state/task-graphs"), async (original) => {
+  const actual = await original(),
+    { Atom } = await import("effect/reactivity");
+  const allow = Atom.make(true);
+  return {
+    ...actual,
+    createTaskGraphAtoms: ((...args: Parameters<typeof actual.createTaskGraphAtoms>) => {
+      const result = actual.createTaskGraphAtoms(...args);
+      return {
+        ...result,
+        change: { ...result.change, permissionAtom: () => allow },
+        apply: { ...result.apply, permissionAtom: () => allow },
+      };
+    }) as typeof actual.createTaskGraphAtoms,
+  };
+});
+function setup() {
+  calls.record.mockReset().mockReturnValue(null);
+  calls.change.mockReset().mockResolvedValue({ _tag: "Success", value: { revision: 1 } });
+  calls.settings.mockReset().mockImplementation(async ({ input }) => ({
+    _tag: "Success",
+    value: { projectSettingsOverrides: input.patch.projectSettingsOverrides },
+  }));
+}
+
+const defaultModel = { instanceId: ProviderInstanceId.make("devReplay"), model: "example" };
+const selectedModel = { instanceId: ProviderInstanceId.make("special"), model: "reviewer" };
+const providers: readonly ServerProvider[] = [
+  {
+    instanceId: selectedModel.instanceId,
+    driver: ProviderDriverKind.make("acpRegistry"),
+    displayName: "Replay",
+    enabled: true,
+    installed: true,
+    status: "ready",
+    version: null,
+    auth: { status: "authenticated" },
+    checkedAt: "2026-12-17T00:00:00Z",
+    supportedRuntimeModes: ["approval-required", "full-access"],
+    models: [
+      { slug: selectedModel.model, name: "Review Model", isCustom: true, capabilities: null },
+    ],
+    skills: [],
+    slashCommands: [],
+  },
+];
+
+it("keeps both developers parallel and dispatches the selected review prerequisites only on start", async () => {
+  setup();
+  await page.viewport(1280, 900);
+  await using screen = await render(
+    <TaskGraphButton
+      projectId={ProjectId.make("acme")}
+      threadId={ThreadId.make("preflight")}
+      environmentId={EnvironmentId.make("dev")}
+      model={defaultModel}
+      mode="full-access"
+      roles={[]}
+      providers={providers}
+      onOpenThread={() => {}}
+    />,
+  );
+  await screen.getByRole("button", { name: "任务图", exact: true }).click();
+  const popup = page.getByRole("dialog"),
+    start = popup.getByRole("button", { name: "启动任务图" });
+  await expect.element(start).toBeDisabled();
+  await popup.getByRole("textbox", { name: "任务目标" }).fill("合并审查示例");
+  for (const [i, role] of ["frontend", "backend", "review"].entries()) {
+    if (i) await popup.getByRole("button", { name: "添加 Agent" }).click();
+    await popup.getByRole("textbox", { name: "节点名称" }).fill(["表单", "接口", "审查"][i]!);
+    await popup.getByRole("textbox", { name: "具体任务" }).fill("验证指定行为");
+    await popup.getByRole("combobox", { name: "角色" }).selectOptions(role);
+  }
+  const flow = popup.getByRole("list", { name: "节点与依赖" });
+  const review = popup.getByRole("group", { name: "审查的配置", exact: true });
+  await review.getByRole("checkbox", { name: "表单" }).click();
+  await review.getByRole("checkbox", { name: "接口" }).click();
+  const modelPicker = review.getByRole("combobox", { name: "模型" });
+  await modelPicker.selectOptions(
+    modelPicker.getByRole("option", { name: "Replay · Review Model" }),
+  );
+  const mode = review.getByRole("combobox", { name: "运行模式" });
+  await expect
+    .element(mode.getByRole("option", { name: "自动（不可用）", exact: true }))
+    .toBeDisabled();
+  await mode.selectOptions("approval-required");
+  await expect.element(flow.getByRole("button", { name: /审查.*等 表单、接口/ })).toBeVisible();
+  await page.viewport(414, 896);
+  await flow.getByRole("button", { name: /审查.*等 表单、接口/ }).click();
+  await expect.element(popup.getByRole("region", { name: "节点详情", exact: true })).toHaveFocus();
+  await popup.getByRole("button", { name: "返回执行关系" }).click();
+  await expect.element(popup.getByRole("region", { name: "执行关系", exact: true })).toHaveFocus();
+  await page.viewport(1280, 900);
+  await flow.getByRole("button", { name: /表单.*可直接开始/ }).click();
+  await expect
+    .element(flow.getByRole("button", { name: "删除节点：表单", exact: true }))
+    .toBeDisabled();
+  await popup.getByRole("button", { name: "添加 Agent" }).click();
+  await flow.getByRole("button", { name: /表单.*可直接开始/ }).click();
+  await flow.getByRole("button", { name: "删除节点：Agent 4", exact: true }).click();
+  await expect
+    .element(flow.getByRole("button", { name: /Agent 4.*可直接开始/ }))
+    .not.toBeInTheDocument();
+  await expect.element(popup.getByRole("textbox", { name: "节点名称" })).toHaveValue("表单");
+  const reverse = popup
+    .getByRole("group", { name: "表单的配置", exact: true })
+    .getByRole("checkbox", { name: "审查（会成环）" });
+  await expect.element(reverse).toBeDisabled();
+  expect(calls.change).not.toHaveBeenCalled();
+  await start.click();
+  const action = calls.change.mock.calls[0]?.[0].input.action;
+  expect(action?.type).toBe("start");
+  if (action?.type !== "start") throw new Error("No graph start");
+  const [a, b, c] = action.plan.nodes;
+  expect([a?.role, b?.role, c?.role]).toEqual(["frontend", "backend", "review"]);
+  expect([a?.after, b?.after, c?.after]).toEqual([[], [], [a?.id, b?.id]]);
+  expect(c).toMatchObject({ model: selectedModel, mode: "approval-required" });
+  expect(action.promptDigest).toMatch(/^[0-9a-f]{64}$/);
+});
+
+it("edits a project template without discarding the node and previews the values the agent will receive", async () => {
+  setup();
+  await using screen = await render(
+    <TaskGraphButton
+      projectId={ProjectId.make("acme")}
+      threadId={ThreadId.make("template-preview")}
+      environmentId={EnvironmentId.make("dev")}
+      model={{ instanceId: ProviderInstanceId.make("devReplay"), model: "example" }}
+      mode="approval-required"
+      roles={[]}
+      providers={[]}
+      onOpenThread={() => {}}
+    />,
+  );
+  await screen.getByRole("button", { name: "任务图", exact: true }).click();
+  const popup = page.getByRole("dialog");
+  await popup.getByRole("textbox", { name: "任务目标" }).fill("上线登录");
+  await popup.getByRole("textbox", { name: "项目背景", exact: true }).fill("本次使用 PostgreSQL");
+  await popup.getByRole("textbox", { name: "节点名称" }).fill("接口");
+  const preview = popup.getByRole("region", { name: "发送正文" });
+  await popup.getByRole("combobox", { name: "角色" }).selectOptions("frontend");
+  await expect.element(preview).not.toBeInTheDocument();
+  await popup.getByText("预览发送内容", { exact: true }).click();
+  await expect.element(preview).toBeVisible();
+  expect(preview.element().textContent).toContain("你是一名资深前端开发工程师。");
+  await popup.getByRole("combobox", { name: "角色" }).selectOptions("backend");
+  expect(preview.element().textContent).toContain("你是一名资深后端开发工程师。");
+  expect(preview.element().textContent).toContain("待填写：具体任务");
+  await popup.getByRole("textbox", { name: "具体任务" }).fill("实现登录接口");
+  await popup.getByRole("button", { name: "编辑项目模板" }).click();
+  await popup
+    .getByRole("textbox", { name: "角色提示词模板" })
+    .fill("你是一名后端工程师。\n{{project_context}}\n{{task}}\n{{checks}}");
+  await popup
+    .getByRole("textbox", { name: "项目背景", exact: true })
+    .last()
+    .fill("Acme 使用 SQLite");
+  await popup.getByRole("button", { name: "添加节点变量" }).click();
+  await popup.getByRole("textbox", { name: "变量名" }).fill("checks");
+  await popup.getByRole("textbox", { name: "显示名称" }).fill("验收项");
+  await popup.getByRole("checkbox", { name: "必填" }).click();
+  await popup.getByRole("button", { name: "保存项目模板" }).click();
+  await expect
+    .element(popup.getByRole("textbox", { name: "具体任务" }))
+    .toHaveValue("实现登录接口");
+  await expect.element(popup.getByRole("button", { name: "启动任务图" })).toBeDisabled();
+  await popup.getByRole("textbox", { name: "验收项（必填）" }).fill("未登录应返回 401");
+  await popup.getByText("预览发送内容", { exact: true }).click();
+  await expect.element(preview).toBeVisible();
+  expect(preview.element().textContent).toBe(
+    "你是一名后端工程师。\n本次使用 PostgreSQL\n实现登录接口\n未登录应返回 401",
+  );
+  expect(
+    calls.settings.mock.calls[0]?.[0].input.patch.projectSettingsOverrides?.[ProjectId.make("acme")]
+      ?.agentRoleInputs?.context,
+  ).toBe("Acme 使用 SQLite");
+  expect(calls.change).not.toHaveBeenCalled();
+  const start = popup.getByRole("button", { name: "启动任务图" });
+  await start.click();
+  expect(calls.change.mock.calls[0]?.[0].input.action).toMatchObject({
+    type: "start",
+    plan: {
+      projectContext: "本次使用 PostgreSQL",
+      nodes: [{ task: "实现登录接口", roleValues: { checks: "未登录应返回 401" } }],
+    },
+    promptDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
+  });
+});
+
+it("shows a waiting agent and its blocked dependent on the same graph without navigating on selection", async () => {
+  setup();
+  const projectId = ProjectId.make("acme");
+  const threadId = ThreadId.make("active-graph");
+  const child = ThreadId.make("backend");
+  const openThread = vi.fn();
+  const record: GraphRecord = {
+    projectId,
+    threadId,
+    revision: 2,
+    generation: 1,
+    phase: "active",
+    plan: {
+      goal: "交付并审查登录",
+      model: defaultModel,
+      mode: "full-access",
+      nodes: [
+        {
+          id: "backend",
+          role: "backend",
+          title: "实现登录",
+          task: "实现登录",
+          after: [],
+          workspace: "shared",
+        },
+        {
+          id: "review",
+          role: "review",
+          title: "审查登录",
+          task: "审查登录",
+          after: ["backend"],
+          workspace: "shared",
+        },
+      ],
+    },
+    attempts: [
+      {
+        id: "backend",
+        attempt: 1,
+        state: "waiting",
+        model: selectedModel,
+        mode: "approval-required",
+        roleLabel: "后端开发",
+        rolePrompt: "实现登录",
+        child,
+        dispatched: true,
+      },
+      {
+        id: "review",
+        attempt: 1,
+        state: "pending",
+        model: defaultModel,
+        mode: "full-access",
+        roleLabel: "代码审查",
+        rolePrompt: "审查登录",
+      },
+    ],
+  };
+  calls.record.mockReturnValue(record);
+  await using screen = await render(
+    <TaskGraphButton
+      environmentId={EnvironmentId.make("dev")}
+      projectId={projectId}
+      threadId={threadId}
+      model={defaultModel}
+      mode="full-access"
+      roles={[]}
+      providers={providers}
+      onOpenThread={openThread}
+    />,
+  );
+  await screen.getByRole("button", { name: "任务图", exact: true }).click();
+  const popup = page.getByRole("dialog");
+  const flow = popup.getByRole("list", { name: "节点与依赖" });
+  const review = flow.getByRole("button", { name: "审查登录，等待前置" });
+  await review.click();
+  await expect.element(popup.getByText("等待 实现登录 完成", { exact: true })).toBeVisible();
+  expect(openThread).not.toHaveBeenCalled();
+  await flow.getByRole("button", { name: "实现登录，等待输入或审批" }).click();
+  await expect.element(popup.getByText("打开节点线程，查看需要回答或批准的请求。")).toBeVisible();
+  await popup.getByRole("button", { name: "打开节点线程" }).click();
+  expect(openThread).toHaveBeenCalledWith(child);
+});

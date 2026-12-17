@@ -305,6 +305,21 @@ it.effect(
         const registry = yield* setup;
         registry.set(sessions(env), AsyncResult.success(grant(true)));
         const git = createCommandPermissions(runtime, WS_METHODS.vcsInit);
+        const graph = createCommandPermissions(runtime, WS_METHODS.taskGraphChange);
+        const graphApply = createCommandPermissions(runtime, WS_METHODS.taskGraphApply);
+        const graphNode = {
+          threadId: "job",
+          projectId: "acme",
+          revision: 2,
+          action: { type: "capture", node: "A", include: ["ui.tsx"] },
+        };
+        yield* graph.authorize(registry, env, {
+          ...graphNode,
+          action: { type: "cancel", node: "A" },
+        });
+        expect(
+          (yield* graph.authorize(registry, env, graphNode).pipe(Effect.flip)).requiredPermission,
+        ).toBe(AuthSourceControlWriteScope);
         expect((yield* git.authorize(registry, env).pipe(Effect.flip)).requiredPermission).toBe(
           AuthSourceControlWriteScope,
         );
@@ -317,6 +332,9 @@ it.effect(
           }),
         );
         yield* git.authorize(registry, env);
+        expect(
+          (yield* graphApply.authorize(registry, env).pipe(Effect.flip)).requiredPermission,
+        ).toBe(AuthOrchestrationOperateScope);
         const prepare = createCommandPermissions(runtime, WS_METHODS.gitPreparePullRequestThread);
         const input = {
           cwd: "/repo",
@@ -339,6 +357,8 @@ it.effect(
         );
         expect(registry.get(prepare.permissionAtom(env, input))).toBe(true);
         yield* prepare.authorize(registry, env, input);
+        yield* graph.authorize(registry, env, graphNode);
+        yield* graphApply.authorize(registry, env);
       }),
     ),
 );

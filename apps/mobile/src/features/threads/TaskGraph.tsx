@@ -1,0 +1,676 @@
+import { useState } from "react";
+import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  RuntimeMode,
+  ThreadId,
+  roleVariableFields,
+  projectAgentRole,
+  type EnvironmentId,
+  type GraphAddress,
+  type GraphPlan,
+  type GraphNode,
+  type GraphRecord,
+  type GraphChange,
+  type ServerConfig,
+} from "@agentrouter/contracts";
+import {
+  createTaskGraphAtoms,
+  graphNodeActions,
+  graphStateLabel,
+  graphDependencies,
+  graphLaunchIssue,
+  graphRoleOptions,
+  graphPromptReview,
+  graphRolePreview,
+  roleTemplateConfigChanged,
+  newGraphNode,
+} from "@agentrouter/client-runtime/state/task-graphs";
+import { squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
+import { connectionAtomRuntime } from "../../connection/runtime";
+import { Sheet } from "../../components/ui/Sheet";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { useEnvironmentQuery } from "../../state/query";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { uuidv4 } from "../../lib/uuid";
+import { MobileRoleTemplateEditor } from "./RoleTemplateEditor";
+
+const graphs = createTaskGraphAtoms(connectionAtomRuntime);
+interface Props extends GraphAddress {
+  environmentId: EnvironmentId;
+  model: GraphPlan["model"];
+  mode: RuntimeMode;
+  config: ServerConfig;
+  onOpenThread: (id: ThreadId) => void;
+}
+function Action({
+  label,
+  click,
+  disabled = false,
+}: {
+  label: string;
+  click: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={click}
+      className="self-start rounded-lg border border-border px-2 py-1 disabled:opacity-40"
+    >
+      <Text className="text-foreground">{label}</Text>
+    </Pressable>
+  );
+}
+export function MobileTaskGraph(p: Props) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="任务图"
+        className="size-[44px] shrink-0 items-center justify-center active:opacity-70"
+        onPress={() => {
+          Keyboard.dismiss();
+          setOpen(true);
+        }}
+      >
+        <SymbolView
+          name="point.3.connected.trianglepath.dotted"
+          size={20}
+          tintColorClassName="accent-foreground-muted"
+        />
+      </Pressable>
+      {open && (
+        <Sheet title="多 Agent 任务图" onClose={() => setOpen(false)}>
+          <GraphSheet
+            {...p}
+            onOpenThread={(id) => {
+              setOpen(false);
+              p.onOpenThread(id);
+            }}
+          />
+        </Sheet>
+      )}
+    </>
+  );
+}
+function GraphSheet(p: Props) {
+  const q = useEnvironmentQuery(
+    graphs.watch({
+      environmentId: p.environmentId,
+      input: { projectId: p.projectId, threadId: p.threadId },
+    }),
+  );
+  return q.isSuccess ? (
+    <Editor {...p} record={q.data} />
+  ) : (
+    <Text className="text-foreground">{q.error ?? "正在读取…"}</Text>
+  );
+}
+function Editor(p: Props & { record: GraphRecord | null }) {
+  const r = p.record;
+  const latest = p.config.settings.projectSettingsOverrides[p.projectId];
+  const templatesEnabled = p.config.environment.capabilities.agentRoleTemplates === true;
+  const [templates, setTemplates] = useState({ entry: latest, baseline: latest });
+  const entry = templates.entry;
+  const [editing, setEditing] = useState(false);
+  const roles = graphRoleOptions((templatesEnabled ? entry : latest)?.agentRoles ?? []);
+  const [plan, setPlan] = useState<GraphPlan>(
+    () => r?.plan ?? { goal: "", mode: p.mode, model: p.model, nodes: [newGraphNode(uuidv4())] },
+  );
+  const [selected, setSelected] = useState("");
+  const [showRole, setShowRole] = useState(true);
+  const [rev, setRev] = useState(r?.revision ?? 0),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    [advanced, setAdvanced] = useState("");
+  const [included, setIncluded] = useState<Record<string, string[]>>({}),
+    [diffNode, setDiffNode] = useState("");
+  const diff = useEnvironmentQuery(
+    diffNode
+      ? graphs.diff({
+          environmentId: p.environmentId,
+          input: { projectId: p.projectId, threadId: p.threadId, node: diffNode },
+        })
+      : null,
+  );
+  const apply = useAtomCommand(graphs.apply, { reportFailure: false }),
+    write = useAtomValue(graphs.apply.permissionAtom(p.environmentId));
+  const change = useAtomCommand(graphs.change, { reportFailure: false }),
+    can = useAtomValue(graphs.change.permissionAtom(p.environmentId));
+  const send = async (action: GraphChange["action"]) => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await change({
+        environmentId: p.environmentId,
+        input: {
+          threadId: p.threadId,
+          projectId: p.projectId,
+          action,
+          revision: "plan" in action ? rev : (r?.revision ?? 0),
+        },
+      });
+      if (res._tag === "Failure") setError(String(squashAtomCommandFailure(res)));
+      else {
+        setRev(res.value.revision);
+        if (action.type === "save" || action.type === "start") p.onOpenThread(p.threadId);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const patch = (id: string, update: Partial<GraphNode>) =>
+    setPlan({ ...plan, nodes: plan.nodes.map((n) => (n.id === id ? { ...n, ...update } : n)) });
+  const inputStyle = "rounded-lg border border-border p-2 text-foreground";
+  const review = templatesEnabled
+    ? graphPromptReview(plan, roles, entry?.agentRoleInputs)
+    : undefined;
+  const issue = graphLaunchIssue(plan, roles) ?? review?.issue;
+  const isDraft = !r || r.phase === "draft";
+  const stale =
+    isDraft &&
+    templatesEnabled &&
+    roleTemplateConfigChanged(templates.baseline, latest) &&
+    roleTemplateConfigChanged(entry, latest);
+  const nodes = isDraft ? plan.nodes : r.plan.nodes;
+  const current = nodes.find((node) => node.id === selected) ?? nodes[0];
+  const role = roles.find((item) => item.id === current?.role);
+  const fields =
+    role && templatesEnabled ? roleVariableFields(role, entry?.agentRoleInputs) : undefined;
+  const preview =
+    role && current && templatesEnabled
+      ? graphRolePreview(plan, current, role, entry?.agentRoleInputs)
+      : undefined;
+  const nameOf = (node: GraphNode) => node.title.trim() || `Agent ${nodes.indexOf(node) + 1}`;
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      contentContainerClassName="gap-3 p-4"
+    >
+      {editing && role ? (
+        <MobileRoleTemplateEditor
+          role={projectAgentRole(role.id, latest?.agentRoles) ?? role}
+          entry={latest}
+          environmentId={p.environmentId}
+          projectId={p.projectId}
+          onSaved={(next) => {
+            setTemplates({ entry: next, baseline: latest });
+            setEditing(false);
+            setError("");
+          }}
+          onClose={() => setEditing(false)}
+        />
+      ) : (
+        <>
+          {error && (
+            <View className="gap-1">
+              <Text accessibilityRole="alert" className="text-foreground">
+                {error}
+              </Text>
+              {templatesEnabled && isDraft && !stale && (
+                <Action
+                  label="刷新模板与预览"
+                  click={() => {
+                    setTemplates({ entry: latest, baseline: latest });
+                    setError("");
+                  }}
+                />
+              )}
+            </View>
+          )}
+          {stale && (
+            <View className="gap-2 rounded-lg border border-border p-3">
+              <Text accessibilityRole="alert" className="text-sm text-foreground">
+                当前项目的角色模板或变量已更新。草稿内容不会丢失。
+              </Text>
+              <Action
+                label="刷新模板与预览"
+                click={() => {
+                  setTemplates({ entry: latest, baseline: latest });
+                  setError("");
+                }}
+              />
+            </View>
+          )}
+          {isDraft ? (
+            <>
+              <Text className="font-agentrouter-medium text-sm text-foreground">任务目标</Text>
+              <TextInput
+                accessibilityLabel="任务目标"
+                placeholder="任务目标"
+                className={inputStyle}
+                value={plan.goal}
+                onChangeText={(goal) => setPlan({ ...plan, goal })}
+              />
+              {templatesEnabled && (
+                <>
+                  <Text className="font-agentrouter-medium text-sm text-foreground">项目背景</Text>
+                  <TextInput
+                    accessibilityLabel="项目背景"
+                    placeholder="可选，例如：技术栈和本次改动的背景"
+                    value={plan.projectContext ?? entry?.agentRoleInputs?.context ?? ""}
+                    maxLength={8000}
+                    multiline
+                    editable={can && !busy}
+                    className={inputStyle}
+                    onChangeText={(projectContext) =>
+                      setPlan((old) => ({ ...old, projectContext }))
+                    }
+                  />
+                  <Text className="text-xs text-muted-foreground">修改只影响这张任务图。</Text>
+                </>
+              )}
+            </>
+          ) : (
+            <Text className="font-agentrouter-medium text-foreground">{r.plan.goal}</Text>
+          )}
+          <View className="gap-1 rounded-xl border border-border p-2">
+            <Text className="px-2 pb-1 font-agentrouter-medium text-xs text-muted-foreground">
+              节点与依赖 · {nodes.length} 个节点
+            </Text>
+            <ScrollView
+              nestedScrollEnabled
+              style={{ maxHeight: 200 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              {nodes.map((node, i) => {
+                const run = r?.attempts.find((item) => item.id === node.id);
+                const dependents = isDraft
+                  ? nodes.filter((item) => item.after.includes(node.id))
+                  : [];
+                const waits = node.after
+                  .map((id) => nodes.find((item) => item.id === id))
+                  .flatMap((item) => (item ? [nameOf(item)] : []));
+                return (
+                  <View
+                    key={node.id}
+                    className={
+                      current?.id === node.id
+                        ? "flex-row items-center rounded-lg bg-primary/10"
+                        : "flex-row items-center rounded-lg"
+                    }
+                  >
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: current?.id === node.id }}
+                      onPress={() => setSelected(node.id)}
+                      className="min-w-0 flex-1 flex-row items-center gap-3 rounded-lg p-2"
+                    >
+                      <View className="size-7 items-center justify-center rounded-md bg-subtle-strong">
+                        <Text className="text-xs text-foreground">{i + 1}</Text>
+                      </View>
+                      <View className="min-w-0 flex-1">
+                        <Text className="font-agentrouter-medium text-foreground" numberOfLines={1}>
+                          {nameOf(node)}
+                        </Text>
+                        <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+                          {run
+                            ? graphStateLabel[run.state]
+                            : waits.length
+                              ? `等 ${waits.join("、")}`
+                              : "可直接开始"}
+                        </Text>
+                      </View>
+                    </Pressable>
+                    {isDraft && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`删除节点：${nameOf(node)}`}
+                        accessibilityHint={
+                          dependents.length
+                            ? `先解除 ${dependents.map(nameOf).join("、")} 的依赖`
+                            : "从当前任务图移除这一节点"
+                        }
+                        accessibilityState={{ disabled: !can || busy || dependents.length > 0 }}
+                        disabled={!can || busy || dependents.length > 0}
+                        className="size-[44px] items-center justify-center active:opacity-70 disabled:opacity-35"
+                        onPress={() => {
+                          setPlan((old) => ({
+                            ...old,
+                            nodes: old.nodes.filter((item) => item.id !== node.id),
+                          }));
+                          if (current?.id === node.id)
+                            setSelected(nodes[i + 1]?.id ?? nodes[i - 1]?.id ?? "");
+                        }}
+                      >
+                        <SymbolView
+                          name="trash"
+                          size={17}
+                          tintColorClassName="accent-foreground-muted"
+                        />
+                      </Pressable>
+                    )}
+                  </View>
+                );
+              })}
+            </ScrollView>
+            {isDraft && (
+              <Action
+                label="添加 Agent"
+                disabled={!can || busy || nodes.length >= 32}
+                click={() => {
+                  const node = newGraphNode(uuidv4());
+                  setPlan({ ...plan, nodes: [...plan.nodes, node] });
+                  setSelected(node.id);
+                }}
+              />
+            )}
+          </View>
+          {isDraft ? (
+            <>
+              {current &&
+                [current].map((n) => (
+                  <View key={n.id} className="gap-2 pt-1">
+                    <Text className="font-agentrouter-medium text-foreground">{nameOf(n)}</Text>
+                    <TextInput
+                      accessibilityLabel="节点名称"
+                      placeholder="节点名称"
+                      className={inputStyle}
+                      value={n.title}
+                      onChangeText={(title) => patch(n.id, { title })}
+                    />
+                    <View className="flex-row flex-wrap gap-1">
+                      {roles.map((role) => (
+                        <Action
+                          key={role.id}
+                          label={`${n.role === role.id ? "✓ " : ""}${role.label}`}
+                          click={() => patch(n.id, { role: role.id })}
+                        />
+                      ))}
+                    </View>
+                    <TextInput
+                      accessibilityLabel="具体任务"
+                      placeholder="具体任务"
+                      multiline
+                      className={inputStyle}
+                      value={n.task}
+                      onChangeText={(task) => patch(n.id, { task })}
+                    />
+                    {fields && (
+                      <View className="gap-2 rounded-lg border border-border p-3">
+                        <Text className="font-agentrouter-medium text-foreground">角色提示词</Text>
+                        <Action label="编辑项目模板" click={() => setEditing(true)} />
+                        {fields.project.map((variable) => (
+                          <Text key={variable.name} className="text-sm text-muted-foreground">
+                            项目变量「{variable.label}」
+                            {variable.value.trim()
+                              ? "已填写"
+                              : variable.required
+                                ? "待在项目模板中填写"
+                                : "未填写"}
+                          </Text>
+                        ))}
+                        {fields.node.map((variable) => (
+                          <View key={variable.name} className="gap-1">
+                            <Text className="text-sm text-foreground">
+                              {variable.label}
+                              {variable.required ? "（必填）" : ""}
+                            </Text>
+                            <TextInput
+                              accessibilityLabel={variable.label}
+                              multiline
+                              maxLength={8000}
+                              className={inputStyle}
+                              value={n.roleValues?.[variable.name] ?? ""}
+                              onChangeText={(value) =>
+                                patch(n.id, {
+                                  roleValues: { ...n.roleValues, [variable.name]: value },
+                                })
+                              }
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                    <Action
+                      label={
+                        showRole ? "收起预览" : templatesEnabled ? "预览发送内容" : "查看角色指令"
+                      }
+                      click={() => setShowRole(!showRole)}
+                    />
+                    {showRole && (
+                      <View className="gap-2 rounded-lg bg-subtle-strong p-3">
+                        <Text selectable className="text-sm text-foreground">
+                          {templatesEnabled ? preview?.text : role?.prompt}
+                        </Text>
+                        {preview?.issue && (
+                          <Text className="text-xs text-muted-foreground">{preview.issue}</Text>
+                        )}
+                        {templatesEnabled && n.after.length > 0 && (
+                          <Text className="text-xs text-muted-foreground">
+                            前置节点完成后会追加结果及来源。
+                          </Text>
+                        )}
+                      </View>
+                    )}
+                    <Text className="font-agentrouter-medium text-foreground">等待前置节点</Text>
+                    <Text className="text-xs text-muted-foreground">
+                      选中的节点全部完成后才开始；不选即可并行。
+                    </Text>
+                    <View className="flex-row flex-wrap gap-1">
+                      {plan.nodes
+                        .filter((v) => v.id !== n.id)
+                        .map((v) => (
+                          <Action
+                            key={v.id}
+                            label={`${n.after.includes(v.id) ? "✓ " : ""}${v.title || `Agent ${plan.nodes.indexOf(v) + 1}`}`}
+                            click={() =>
+                              patch(n.id, {
+                                after: n.after.includes(v.id)
+                                  ? n.after.filter((x) => x !== v.id)
+                                  : [...n.after, v.id],
+                              })
+                            }
+                          />
+                        ))}
+                    </View>
+                    <Action
+                      label="高级设置"
+                      click={() => setAdvanced(advanced === n.id ? "" : n.id)}
+                    />
+                    {advanced === n.id && (
+                      <View className="gap-1">
+                        <Text className="text-foreground">
+                          模型：{n.model?.model ?? "继承"} · 权限：{n.mode ?? "继承"}
+                        </Text>
+                        {p.config.providers.flatMap((provider) =>
+                          provider.models.map((m) => (
+                            <Action
+                              key={`${provider.instanceId}:${m.slug}`}
+                              label={`${provider.instanceId} · ${m.slug}`}
+                              click={() =>
+                                patch(n.id, {
+                                  model: { instanceId: provider.instanceId, model: m.slug },
+                                })
+                              }
+                            />
+                          )),
+                        )}
+                        {RuntimeMode.literals.map((mode) => (
+                          <Action label={mode} key={mode} click={() => patch(n.id, { mode })} />
+                        ))}
+                        <Action
+                          label="恢复继承模型与权限"
+                          click={() => {
+                            const { model: _, mode: __, ...rest } = n;
+                            setPlan({
+                              ...plan,
+                              nodes: plan.nodes.map((v) => (v.id === n.id ? rest : v)),
+                            });
+                          }}
+                        />
+                        {(["shared", "worktree", "integrated"] as const).map((w) => (
+                          <Action
+                            key={w}
+                            label={`${n.workspace === w ? "✓ " : ""}${{ shared: "共享工作区", worktree: "独立 worktree", integrated: "集成前置代码" }[w]}`}
+                            click={() => patch(n.id, { workspace: w })}
+                          />
+                        ))}
+                      </View>
+                    )}
+                    {nodes.some((item) => item.after.includes(n.id)) && (
+                      <Text className="text-xs text-muted-foreground">
+                        先解除{" "}
+                        {nodes
+                          .filter((item) => item.after.includes(n.id))
+                          .map(nameOf)
+                          .join("、")}{" "}
+                        的依赖再删除。
+                      </Text>
+                    )}
+                  </View>
+                ))}
+              {issue && <Text className="text-muted-foreground">{issue}</Text>}
+              <Action
+                label="保存草稿"
+                disabled={!can || busy}
+                click={() => void send({ type: "save", plan })}
+              />
+              <Action
+                label="启动任务图"
+                disabled={!can || busy || stale || !!issue}
+                click={() =>
+                  void send({
+                    type: "start",
+                    plan,
+                    ...(review?.digest ? { promptDigest: review.digest } : {}),
+                  })
+                }
+              />
+            </>
+          ) : (
+            <>
+              <Action
+                label="复制为新草稿"
+                disabled={!can || busy}
+                click={async () => {
+                  setBusy(true);
+                  try {
+                    const threadId = ThreadId.make(uuidv4());
+                    const res = await change({
+                      environmentId: p.environmentId,
+                      input: {
+                        projectId: p.projectId,
+                        threadId,
+                        revision: 0,
+                        action: { type: "save", plan: r.plan },
+                      },
+                    });
+                    if (res._tag === "Success") p.onOpenThread(threadId);
+                    else setError(String(squashAtomCommandFailure(res)));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+              {current &&
+                [current].map((node) => {
+                  const n = r.attempts.find((a) => a.id === node.id);
+                  if (!n) return null;
+                  return (
+                    <View key={n.id} className="gap-2">
+                      <Text className="text-foreground">
+                        {node.title} · {graphStateLabel[n.state]} · {n.roleLabel} · {n.model.model}
+                      </Text>
+                      {n.state === "pending" && (
+                        <Text className="text-foreground">
+                          等待：{graphDependencies(r, node).join("、")}
+                        </Text>
+                      )}
+                      {n.child && n.dispatched && (
+                        <Action label="打开节点线程" click={() => p.onOpenThread(n.child!)} />
+                      )}
+                      {n.result && (
+                        <Text selectable className="text-foreground">
+                          {n.result}
+                        </Text>
+                      )}
+                      {n.state === "awaiting_artifact" &&
+                        n.files?.map((f) => (
+                          <Action
+                            key={f}
+                            label={`${included[n.id]?.includes(f) ? "✓ " : ""}${f}`}
+                            click={() =>
+                              setIncluded((old) => ({
+                                ...old,
+                                [n.id]: old[n.id]?.includes(f)
+                                  ? (old[n.id] ?? []).filter((x) => x !== f)
+                                  : [...(old[n.id] ?? []), f],
+                              }))
+                            }
+                          />
+                        ))}
+                      {(n.sha || (node.workspace === "integrated" && n.inputSha)) && (
+                        <Action
+                          label="查看版本差异"
+                          click={() => setDiffNode(diffNode === n.id ? "" : n.id)}
+                        />
+                      )}
+                      {diffNode === n.id && (
+                        <Text selectable className="text-foreground">
+                          {diff.error ?? diff.data?.text ?? "读取中…"}
+                          {diff.data?.truncated ? "（预览已截断）" : ""}
+                        </Text>
+                      )}
+                      {(["cancel", "retry", "capture"] as const)
+                        .filter((k) => graphNodeActions(n)[k])
+                        .map((k) => (
+                          <Action
+                            key={k}
+                            label={
+                              {
+                                cancel: "取消节点",
+                                retry: "继续或重试",
+                                capture: "确认取舍并固定版本",
+                              }[k]
+                            }
+                            disabled={!can || busy}
+                            click={() =>
+                              void send(
+                                k === "capture"
+                                  ? { type: k, node: n.id, include: included[n.id] ?? [] }
+                                  : { type: k, node: n.id },
+                              )
+                            }
+                          />
+                        ))}
+                      {node.workspace === "integrated" && n.state === "completed" && n.sha && (
+                        <Action
+                          label={`${r.applied === n.sha ? "已应用" : "批准并应用到父工作区"} · ${n.sha.slice(0, 9)}`}
+                          disabled={!write || busy || r.applied === n.sha}
+                          click={async () => {
+                            setBusy(true);
+                            try {
+                              const res = await apply({
+                                environmentId: p.environmentId,
+                                input: {
+                                  projectId: p.projectId,
+                                  threadId: p.threadId,
+                                  revision: r.revision,
+                                  node: n.id,
+                                  sha: n.sha!,
+                                },
+                              });
+                              if (res._tag === "Failure")
+                                setError(String(squashAtomCommandFailure(res)));
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        />
+                      )}
+                    </View>
+                  );
+                })}
+            </>
+          )}
+        </>
+      )}
+    </ScrollView>
+  );
+}

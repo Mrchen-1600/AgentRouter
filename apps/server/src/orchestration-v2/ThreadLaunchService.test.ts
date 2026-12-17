@@ -18,14 +18,20 @@ import {
   DEFAULT_SERVER_SETTINGS,
   GitCommandError,
   MessageId,
+  NodeId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderSessionId,
   OrchestrationV2ThreadProjectionJson,
+  RuntimeRequestId,
   ScheduledTaskId,
   type ServerProvider,
   ThreadId,
+  projectAgentRole,
+  renderAgentRole,
 } from "@agentrouter/contracts";
+import { rolePromptDigest } from "@agentrouter/shared/rolePromptDigest";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";
@@ -60,6 +66,9 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as IdAllocator from "@agentrouter/provider-core/server/IdAllocator";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
+import * as Graphs from "./TaskGraphService.ts";
+import { EventSinkV2 } from "./EventSink.ts";
+import { EventId, type GraphRecord, type GraphPlan } from "@agentrouter/contracts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as ThreadTitleRegeneration from "./ThreadTitleRegenerationService.ts";
@@ -276,6 +285,7 @@ function makeHarness(options: HarnessOptions = {}) {
   );
   return {
     layer: Layer.mergeAll(
+      layerOrchestrator,
       layerLaunch,
       layerRegistry,
       layerThreadManagement,
@@ -323,6 +333,341 @@ function launchInput(input: {
     creationSource: "web" as const,
   };
 }
+
+it.effect(
+  "recovers parallel graph branches and launches their join once with the selected roles",
+  () => {
+    const provider: ServerProvider = {
+      instanceId: modelSelection.instanceId,
+      driver: adapter.driver,
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00Z",
+      models: [
+        { slug: modelSelection.model, name: "Synthetic", isCustom: false, capabilities: null },
+      ],
+      skills: [],
+      slashCommands: [],
+    };
+    const harness = makeHarness({
+      providers: [provider],
+      managedFolders: Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+        namedProjectsRoot: "/projects",
+        isScratchProject: (id) => Effect.succeed(id === otherProjectId),
+        folderForThread: () => Effect.succeedNone,
+      }),
+    });
+    const layer = Graphs.layer.pipe(
+      Layer.provideMerge(harness.layer),
+      Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
+      Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "agentrouter-graph-test-" })),
+      Layer.provide(NodeServices.layer),
+    );
+    return Effect.gen(function* () {
+      const graphs = yield* Graphs.TaskGraphService,
+        threads = yield* ThreadManagement.ThreadManagementService,
+        sink = yield* EventSinkV2;
+      const addr = { projectId, threadId: ThreadId.make("synthetic-graph") };
+      const plan: GraphPlan = {
+        model: modelSelection,
+        mode: "approval-required",
+        goal: "实现并审查",
+        nodes: [
+          {
+            id: "C",
+            role: "review",
+            title: "审查",
+            task: "检查两份结果",
+            after: ["A", "B"],
+            workspace: "shared",
+          },
+          {
+            id: "A",
+            role: "frontend",
+            title: "界面",
+            task: "实现表单",
+            after: [],
+            workspace: "shared",
+          },
+          {
+            id: "B",
+            role: "backend",
+            title: "接口",
+            task: "实现接口",
+            after: [],
+            workspace: "shared",
+          },
+        ],
+      };
+      const draft = yield* graphs.change({ ...addr, revision: 0, action: { type: "save", plan } });
+      const scratch = ThreadId.make("synthetic-scratch-graph");
+      const refused = yield* Effect.flip(
+        graphs.change({
+          projectId: otherProjectId,
+          threadId: scratch,
+          revision: 0,
+          action: {
+            type: "start",
+            plan: { ...plan, nodes: plan.nodes.map((n) => ({ ...n, workspace: "worktree" })) },
+          },
+        }),
+      );
+      assert.include(refused.message, "独立 worktree 需要 Git 项目");
+      assert.isNull(yield* threads.getThreadShell(scratch));
+      assert.isEmpty((yield* threads.getThreadProjection(addr.threadId)).runs);
+      const tryNodes = (nodes: GraphPlan["nodes"]) =>
+        graphs.change({
+          ...addr,
+          revision: draft.revision,
+          action: { type: "start", plan: { ...plan, nodes } },
+        });
+      assert.isTrue(
+        yield* Effect.isFailure(tryNodes(plan.nodes.map((n) => ({ ...n, mode: "full-access" })))),
+      );
+      assert.isTrue(
+        yield* Effect.isFailure(
+          tryNodes(plan.nodes.map((n) => ({ ...n, role: "project:missing" }))),
+        ),
+      );
+      assert.isTrue(
+        yield* Effect.isFailure(
+          graphs.change({
+            ...addr,
+            revision: draft.revision,
+            action: {
+              type: "start",
+              plan: {
+                ...plan,
+                nodes: plan.nodes.map((n) => (n.id === "A" ? { ...n, after: ["C"] } : n)),
+              },
+            },
+          }),
+        ),
+      );
+      const projectSettings = yield* ServerSettings.ServerSettingsService;
+      const customRole = {
+        ...projectAgentRole("backend")!,
+        prompt:
+          "你是一名资深后端开发工程师。\n{{project_context}}\n{{task}}\n{{checks}}\n检查服务端行为",
+        nodeVariables: [{ name: "checks", label: "验收项", required: true }],
+      };
+      const setInputs = (context: string) =>
+        projectSettings.updateSettings({
+          projectSettingsOverrides: {
+            [projectId]: { agentRoleInputs: { context }, agentRoles: [customRole] },
+          },
+        });
+      yield* setInputs("旧范围");
+      assert.include((yield* Effect.flip(tryNodes(plan.nodes))).message, "验收项");
+      const prepared = {
+        ...plan,
+        nodes: plan.nodes.map((node) =>
+          node.id === "B" ? { ...node, roleValues: { checks: "验证 {{task}} 原样保留" } } : node,
+        ),
+      };
+      const expectedPrompt = (node: GraphPlan["nodes"][number], context: string) => {
+        const rendered = renderAgentRole(
+          node.id === "B" ? customRole : projectAgentRole(node.role)!,
+          { project: { context }, graphGoal: plan.goal, task: node.task, values: node.roleValues },
+        );
+        if (rendered.issue !== undefined) throw new Error(rendered.issue);
+        return rendered.text;
+      };
+      const digest = (context: string) =>
+        rolePromptDigest(prepared.nodes.map((node) => [node.id, expectedPrompt(node, context)]));
+      yield* setInputs("新范围");
+      assert.include(
+        (yield* Effect.flip(
+          graphs.change({
+            ...addr,
+            revision: draft.revision,
+            action: { type: "start", plan: prepared, promptDigest: digest("旧范围") },
+          }),
+        )).message,
+        "重新预览",
+      );
+      assert.isEmpty((yield* graphs.load(addr))!.attempts);
+      const localContext = "本图使用本地背景";
+      const action = {
+        type: "start",
+        plan: { ...prepared, projectContext: localContext },
+        promptDigest: digest(localContext),
+      } as const;
+      const started = yield* graphs.change({
+        ...addr,
+        revision: draft.revision,
+        action,
+      });
+      assert.equal(
+        (yield* graphs.change({
+          ...addr,
+          revision: draft.revision,
+          action,
+        })).revision,
+        started.revision,
+      );
+      assert.deepEqual(
+        started.attempts.map((n) => n.state),
+        ["pending", "running", "running"],
+      );
+      const mark = Effect.fn("test.completeGraphChild")(function* (child: ThreadId) {
+        const projection = yield* threads.getThreadProjection(child),
+          run = projection.runs[0]!,
+          now = yield* DateTime.now;
+        assert.equal(projection.thread.lineage.parentThreadId, addr.threadId);
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make(`done:${run.id}`),
+              type: "run.updated",
+              threadId: child,
+              runId: run.id,
+              providerInstanceId: modelSelection.instanceId,
+              driver: adapter.driver,
+              occurredAt: now,
+              payload: { ...run, status: "completed", completedAt: now },
+            },
+          ],
+        });
+      });
+      const until = (f: (g: GraphRecord) => boolean) =>
+        graphs.watch(addr).pipe(
+          Stream.filter((g): g is GraphRecord => g !== null && f(g)),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+        );
+      const a = started.attempts[1]!,
+        b = started.attempts[2]!;
+      assert.include(
+        (yield* threads.getThreadProjection(a.child!)).messages[0]!.text,
+        "页面与交互",
+      );
+      assert.equal(
+        (yield* threads.getThreadProjection(b.child!)).messages[0]!.text,
+        expectedPrompt(prepared.nodes[2]!, localContext),
+      );
+      yield* mark(a.child!);
+      yield* graphs.start;
+      const one = yield* until((g) => g.attempts[1]?.state === "completed");
+      assert.equal(one.attempts[0]?.state, "pending");
+      const run = (yield* threads.getThreadProjection(b.child!)).runs[0]!;
+      const now = yield* DateTime.now;
+      const requestId = RuntimeRequestId.make("graph-approval");
+      const request = {
+        id: requestId,
+        nodeId: NodeId.make("graph-approval-node"),
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "command",
+        status: "pending",
+        responseCapability: {
+          type: "live",
+          providerSessionId: ProviderSessionId.make("graph-approval-session"),
+        },
+        createdAt: now,
+        resolvedAt: null,
+      } as const;
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make("graph-run-started"),
+            type: "run.updated",
+            threadId: b.child!,
+            runId: run.id,
+            occurredAt: now,
+            payload: { ...run, status: "running", startedAt: now },
+          },
+          {
+            id: EventId.make("graph-approval-pending"),
+            type: "runtime-request.updated",
+            threadId: b.child!,
+            runId: run.id,
+            occurredAt: now,
+            payload: request,
+          },
+        ],
+      });
+      const waiting = yield* until((g) => g.attempts[2]?.state === "waiting");
+      assert.equal(waiting.attempts[0]?.state, "pending");
+      assert.equal((yield* threads.getThreadProjection(b.child!)).runs[0]?.status, "running");
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make("graph-approval-resolved"),
+            type: "runtime-request.updated",
+            threadId: b.child!,
+            runId: run.id,
+            occurredAt: now,
+            payload: { ...request, status: "resolved", decision: "accept", resolvedAt: now },
+          },
+        ],
+      });
+      const resumed = yield* until((g) => g.attempts[2]?.state === "running");
+      const stopping = yield* graphs.change({
+        ...addr,
+        revision: resumed.revision,
+        action: { type: "cancel", node: "B" },
+      });
+      if (stopping.attempts[2]?.state === "cancelling") yield* mark(b.child!);
+      const blocked = yield* until(
+        (g) => g.phase === "blocked" && g.notified === `${g.generation}:blocked`,
+      );
+      assert.equal(blocked.attempts[1]?.child, a.child);
+      assert.equal(blocked.attempts[0]?.child, undefined);
+      yield* setInputs("再次更新，不应改变重试正文");
+      const retried = yield* graphs.change({
+        ...addr,
+        revision: blocked.revision,
+        action: { type: "retry", node: "B" },
+      });
+      const nextB = retried.attempts[2]!;
+      assert.equal(nextB.attempt, 2);
+      assert.notEqual(nextB.child, b.child);
+      assert.equal(
+        (yield* threads.getThreadProjection(nextB.child!)).messages[0]!.text,
+        expectedPrompt(prepared.nodes[2]!, localContext),
+      );
+      yield* projectSettings.updateSettings({
+        projectSettingsOverrides: {
+          [projectId]: {
+            agentRoles: [
+              { id: "review", label: "Reviewer", prompt: "Updated template", readOnly: true },
+            ],
+          },
+        },
+      });
+      yield* mark(nextB.child!);
+      const denied = yield* until(
+        (g) =>
+          g.phase === "blocked" &&
+          g.attempts[0]?.state === "failed" &&
+          g.notified === `${g.generation}:blocked`,
+      );
+      assert.include(denied.attempts[0]!.result!, "read-only");
+      yield* projectSettings.updateSettings({
+        projectSettingsOverrides: { [projectId]: { agentRoles: [] } },
+      });
+      yield* graphs.change({
+        ...addr,
+        revision: denied.revision,
+        action: { type: "retry", node: "C" },
+      });
+      const joined = yield* until((g) => g.attempts[0]?.state === "running");
+      const child = joined.attempts[0]!.child!;
+      const review = yield* threads.getThreadProjection(child);
+      assert.lengthOf(review.runs, 1);
+      assert.include(review.messages[0]!.text, a.child!);
+      assert.include(review.messages[0]!.text, nextB.child!);
+      assert.notInclude(review.messages[0]!.text, "Updated template");
+      yield* mark(child);
+      yield* until((g) => g.phase === "completed" && g.notified === `${g.generation}:completed`);
+      assert.lengthOf((yield* threads.getThreadProjection(addr.threadId)).runs, 3);
+    }).pipe(Effect.provide(layer));
+  },
+);
 
 it.effect.each(
   (["new", "existing"] as const).flatMap((target) =>

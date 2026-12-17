@@ -26,7 +26,7 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
 import { resolveNewThreadModelSelection } from "@agentrouter/shared/usageLimits";
 import { resolveProjectSettings } from "@agentrouter/shared/projectSettings";
-import { resolveRuntimeMode } from "../../delegatedTaskModes.ts";
+import { resolveRuntimeMode, resolveRoleMode, requireAgentRole } from "../../delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../threadAccess.ts";
@@ -216,14 +216,31 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 Effect.orElseSucceed(() => runtimeMode),
               )
             : runtimeMode;
+        let prompt = input.message;
         if (!replaying) {
           const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
-          startedRuntimeMode = yield* resolveRuntimeMode(startedRuntimeMode, input.runtimeMode, {
-            modelSelection,
-            supportedRuntimeModes: providers.find(
-              (provider) => provider.instanceId === modelSelection.instanceId,
-            )?.supportedRuntimeModes,
-          });
+          const config =
+            input.delegatedFrom && linkOrigin
+              ? (yield* (yield* ServerSettings.ServerSettingsService).getSettings.pipe(
+                  Effect.mapError(unavailable),
+                )).projectSettingsOverrides[projectId]?.agentRoles
+              : undefined;
+          const localRole = config?.find((role) => role.id === (input.delegatedRole ?? "general"));
+          if (input.delegatedRole?.startsWith("project:") && !localRole)
+            yield* requireAgentRole(input.delegatedRole, config);
+          if (localRole && prompt && !input.rolePromptRendered)
+            prompt = `${localRole.prompt}\n\n${prompt}`;
+          startedRuntimeMode = yield* resolveRoleMode(
+            localRole,
+            startedRuntimeMode,
+            input.runtimeMode,
+            {
+              modelSelection,
+              supportedRuntimeModes: providers.find(
+                (provider) => provider.instanceId === modelSelection.instanceId,
+              )?.supportedRuntimeModes,
+            },
+          );
         }
         const result = yield* ThreadMessageIntake.launchThread({
           commandId,
@@ -240,7 +257,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 initialMessage: {
                   messageId,
                   ...(caller === undefined ? {} : { senderThreadId: caller.id }),
-                  text: input.message ?? "",
+                  text: prompt ?? "",
                   attachments,
                 },
               }),

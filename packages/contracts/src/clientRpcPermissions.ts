@@ -16,6 +16,7 @@ import {
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
 import { WS_METHODS } from "./rpc.ts";
 import { TaskDeliverySubmitInput } from "./taskDelivery.ts";
+import { GraphChange } from "./taskGraph.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
@@ -70,6 +71,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeUpsert]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskDeliverySubmit]: AuthOrchestrationOperateScope,
+  [WS_METHODS.taskGraphChange]: AuthOrchestrationOperateScope,
+  [WS_METHODS.taskGraphApply]: AuthSourceControlWriteScope,
   [WS_METHODS.taskDeliveryDecide]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeUploadFile]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeMountProjectFile]: AuthOrchestrationOperateScope,
@@ -95,11 +98,23 @@ export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 const decodePrepareThread = Schema.decodeUnknownSync(GitPreparePullRequestThreadInput);
 const decodeStackedAction = Schema.decodeUnknownSync(GitRunStackedActionInput);
 const decodeTaskDeliverySubmit = Schema.decodeUnknownSync(TaskDeliverySubmitInput);
+const decodeGraphChange = Schema.decodeUnknownSync(GraphChange);
 
 export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
+  if (method === WS_METHODS.taskGraphApply)
+    return [AuthSourceControlWriteScope, AuthOrchestrationOperateScope];
+  if (method === WS_METHODS.taskGraphChange && input !== undefined) {
+    const { action } = decodeGraphChange(input);
+    if (
+      action.type === "capture" ||
+      action.type === "retry" ||
+      (action.type === "start" && action.plan.nodes.some((n) => n.workspace !== "shared"))
+    )
+      return [AuthOrchestrationOperateScope, AuthSourceControlWriteScope];
+  }
   if (method === WS_METHODS.taskDeliverySubmit && input !== undefined) {
     const delivery = decodeTaskDeliverySubmit(input);
     if (

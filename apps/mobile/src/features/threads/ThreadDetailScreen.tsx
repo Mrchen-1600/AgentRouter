@@ -23,6 +23,7 @@ import {
   snoozeWakeLabel,
 } from "@agentrouter/client-runtime/state/thread-settled";
 import type { WorktreeSetupCardProps } from "./worktree-setup-card";
+import { MobileTaskGraph } from "./TaskGraph";
 import type { ComposerTextPaste } from "../../native/AgentRouterComposerEditor.types";
 import { type EnvironmentConnectionPhase } from "@agentrouter/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@agentrouter/client-runtime/state/shell";
@@ -218,6 +219,7 @@ export interface ThreadDetailScreenProps {
       availableHeight: number,
     ) => React.ReactNode;
     readonly controls: React.ReactNode;
+    readonly onOpenGraphThread?: (threadId: EnvironmentThreadShell["id"]) => void;
     readonly editorRef: React.RefObject<ComposerEditorHandle | null>;
     readonly sendBlockedReason: string | null;
     readonly interactionLocked: boolean;
@@ -1866,6 +1868,31 @@ function ThreadDetailBody(
                         }
                         contentMaxWidth={contentMaxWidth}
                         draftControls={props.draftMode?.controls}
+                        taskGraphAction={
+                          props.serverConfig?.environment.capabilities.taskGraphs &&
+                          !props.activePendingApproval &&
+                          !props.activePendingUserInput &&
+                          !props.queuedRunEdit ? (
+                            <MobileTaskGraph
+                              key={selectedThreadKey}
+                              threadId={props.selectedThread.id}
+                              projectId={props.selectedThread.projectId}
+                              environmentId={props.environmentId}
+                              model={props.selectedThread.modelSelection}
+                              mode={props.selectedThread.runtimeMode}
+                              config={props.serverConfig}
+                              onOpenThread={(threadId) => {
+                                if (props.draftMode?.onOpenGraphThread)
+                                  props.draftMode.onOpenGraphThread(threadId);
+                                else
+                                  openLinkedThread({
+                                    environmentId: props.environmentId,
+                                    threadId,
+                                  });
+                              }}
+                            />
+                          ) : null
+                        }
                         connectionState={props.connectionStateLabel}
                         environmentLabel={props.environmentLabel}
                         selectedThread={props.selectedThread}

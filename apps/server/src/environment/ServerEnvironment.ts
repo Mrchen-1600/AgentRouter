@@ -220,6 +220,8 @@ export const make = Effect.gen(function* () {
     ...(databaseMigration === undefined ? {} : { databaseMigration }),
     capabilities: {
       taskDelivery: true,
+      taskGraphs: true,
+      agentRoleTemplates: true,
       repositoryIdentity: true,
       connectionProbe: true,
       attachmentUploads: true,

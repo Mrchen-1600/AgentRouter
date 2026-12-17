@@ -9,6 +9,7 @@ import {
   type OrchestrationV2RemoteTaskChild,
   type OrchestrationV2Subagent,
   type ProjectId,
+  type ProjectAgentRole,
   type ProviderInstanceId,
   ProviderDriverKind,
   type RunId,
@@ -29,8 +30,9 @@ import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
 import {
   resolveInteractionMode,
+  resolveRoleMode,
   resolveRuntimeMode,
-  taskPrompt,
+  resolveDelegatedPrompt,
 } from "../mcp/delegatedTaskModes.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -76,6 +78,8 @@ export class RemoteDelegation extends Context.Service<
           readonly environmentId: EnvironmentId;
         };
       },
+      role?: ProjectAgentRole,
+      project?: import("@agentrouter/contracts").AgentRoleProjectInputs,
     ) => Effect.Effect<{ readonly taskId: NodeId }, OrchestratorMcpFailure>;
     /**
      * Stops the task's thread there, then completes it here as cancelled. A
@@ -185,7 +189,7 @@ const make = Effect.gen(function* () {
   });
 
   const delegate: RemoteDelegation["Service"]["delegate"] = Effect.fn("RemoteDelegation.delegate")(
-    function* (scope, input) {
+    function* (scope, input, role, project) {
       const parent = yield* threads.getThreadRecords(scope.thread.threadId, ["runs"]).pipe(
         Effect.mapError(
           () =>
@@ -222,9 +226,14 @@ const make = Effect.gen(function* () {
       // The provider and model inherit as they do for a task here. Another
       // provider there has no model to inherit, so the caller names one.
       const inherited = parent.thread.modelSelection;
-      const instanceId = target.providerInstanceId ?? inherited.instanceId;
+      const roleDefault =
+        !target.providerInstanceId && !target.model ? role?.defaultModel : undefined;
+      const instanceId =
+        target.providerInstanceId ?? roleDefault?.instanceId ?? inherited.instanceId;
       const model =
-        target.model ?? (instanceId === inherited.instanceId ? inherited.model : undefined);
+        target.model ??
+        roleDefault?.model ??
+        (instanceId === inherited.instanceId ? inherited.model : undefined);
       if (model === undefined) {
         return yield* new OrchestratorMcpFailure({
           code: "target_required",
@@ -239,8 +248,15 @@ const make = Effect.gen(function* () {
       // Modes asked for are checked against this thread. Omitted ones are left
       // to the other side, which inherits this thread's modes capped by the
       // link's access, so a narrower link still takes the task.
-      const runtimeMode =
-        input.runtimeMode === undefined || input.runtimeMode === "inherit"
+      const sourceMode = yield* resolveRoleMode(
+        role,
+        parent.thread.runtimeMode,
+        input.runtimeMode,
+        { modelSelection: { instanceId, model }, supportedRuntimeModes: undefined },
+      );
+      const runtimeMode = role?.maxRuntimeMode
+        ? sourceMode
+        : input.runtimeMode === undefined || input.runtimeMode === "inherit"
           ? undefined
           : yield* resolveRuntimeMode(parent.thread.runtimeMode, input.runtimeMode);
       const interactionMode =
@@ -257,7 +273,7 @@ const make = Effect.gen(function* () {
       // Both are scoped to the provider session, as every key a caller passes is:
       // the forwarder scopes the launch's, and the record's names it.
       const key = input.clientRequestId ?? (yield* random.uuidV4());
-      const task = taskPrompt(input);
+      const task = yield* resolveDelegatedPrompt(input, role, project);
       const launched = yield* forwarding.call(
         scope,
         ProjectToolkit.tools.t3_thread_launch,
@@ -269,6 +285,8 @@ const make = Effect.gen(function* () {
           ...(runtimeMode === undefined ? {} : { runtimeMode }),
           ...(interactionMode === undefined ? {} : { interactionMode }),
           message: task,
+          delegatedRole: role?.id ?? input.role ?? "general",
+          rolePromptRendered: true,
           clientRequestId: `delegate:${scope.thread.threadId}:${key}`,
           // The thread there shows it is this thread's subagent, with a way back.
           delegatedFrom: {

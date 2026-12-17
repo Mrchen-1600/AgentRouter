@@ -12,6 +12,16 @@ becomes an attachment when inserting it would exceed the message limit. On a
 hardware keyboard, use `Cmd+Shift+V` on Apple devices or `Ctrl+Shift+V` elsewhere
 to keep a large paste editable in the composer instead.
 
+## Plan a task graph before starting
+
+Open **任务图** in the composer. Give each agent a task and a role: use **开发** for a whole feature, or choose **前端开发** and **后端开发** for separate owners. **项目背景** starts with the project's default; changes here apply only to this graph. **预览发送内容** shows the selected role immediately and marks missing inputs while you fill in the task. **编辑项目模板** changes what the project uses for future tasks. If someone else updates the template while you work, refresh the preview before starting; your draft stays in place.
+
+On web and desktop, select a card in **执行关系** to configure that agent. Arrows run from a prerequisite to the node that waits for it. Choose prerequisites in the node settings; a node with none can start independently. **执行设置** shows the model and runtime mode, including what the node inherits. For a joint review, give the reviewer both developers as prerequisites and select **集成前置代码** as its workspace. Results from prerequisite nodes are added when they finish.
+
+Save a draft to return to it without running a model. Starting freezes the plan. Reopen **任务图** in the parent thread to check results, cancel one node, or retry an interrupted one. Other branches continue. The server keeps the plan across disconnections and restarts. If a provider cannot resume, the node needs an explicit retry.
+
+Independent worktrees start from a committed version. If a developer leaves uncommitted files, select which ones to include when fixing its result version; unselected files stay in the child's worktree. The reviewer sees the fixed results together. Check the version diff before approving application to a clean parent checkout. If the parent branch or commit has changed, make a new plan based on its current version.
+
 ## Formatting
 
 The composer writes Markdown and shows it styled as you type. When your cursor

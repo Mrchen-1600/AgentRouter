@@ -278,6 +278,15 @@ import {
   TaskDeliveryVersion,
 } from "./taskDelivery.ts";
 import {
+  GraphAddress,
+  GraphChange,
+  GraphRecord,
+  GraphError,
+  GraphApply,
+  GraphDiffInput,
+  GraphDiff,
+} from "./taskGraph.ts";
+import {
   ProjectCreateNewInput,
   ProjectCreateNewResult,
   ProjectCreateFromThreadInput,
@@ -600,6 +609,10 @@ export const WS_METHODS = {
 
   knowledgeList: "knowledge.list",
   taskDeliveryList: "taskDelivery.list",
+  taskGraphWatch: "taskGraph.watch",
+  taskGraphChange: "taskGraph.change",
+  taskGraphApply: "taskGraph.apply",
+  taskGraphDiff: "taskGraph.diff",
   taskDeliverySubscribe: "taskDelivery.subscribe",
   taskDeliveryScheduledRuns: "taskDelivery.scheduledRuns",
   taskDeliveryRead: "taskDelivery.read",
@@ -2458,6 +2471,27 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribePromptSuggestionRpc,
   WsKnowledgeListRpc,
   WsTaskDeliveryListRpc,
+  Rpc.make(WS_METHODS.taskGraphWatch, {
+    payload: GraphAddress,
+    success: Schema.NullOr(GraphRecord),
+    error: Schema.Union([GraphError, EnvironmentAuthorizationError]),
+    stream: true,
+  }),
+  Rpc.make(WS_METHODS.taskGraphChange, {
+    payload: GraphChange,
+    success: GraphRecord,
+    error: Schema.Union([GraphError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.taskGraphApply, {
+    payload: GraphApply,
+    success: GraphRecord,
+    error: Schema.Union([GraphError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.taskGraphDiff, {
+    payload: GraphDiffInput,
+    success: GraphDiff,
+    error: Schema.Union([GraphError, EnvironmentAuthorizationError]),
+  }),
   WsTaskDeliverySubscribeRpc,
   WsTaskDeliveryScheduledRunsRpc,
   WsTaskDeliveryReadRpc,

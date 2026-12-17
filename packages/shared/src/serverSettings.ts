@@ -285,6 +285,12 @@ function mergeProjectSettingsOverridesPatch(
       // Preserve downgraded storage, but reject new unknown writes so clients can detect unsupported settings.
       ...pickOverrideKeys(current[projectId], false),
       ...pickOverrideKeys(entry, true),
+      ...(entry.agentRoles === undefined && current[projectId]?.agentRoles !== undefined
+        ? { agentRoles: current[projectId].agentRoles }
+        : {}),
+      ...(entry.agentRoleInputs === undefined && current[projectId]?.agentRoleInputs !== undefined
+        ? { agentRoleInputs: current[projectId].agentRoleInputs }
+        : {}),
       ...(Object.hasOwn(entry, "providerInstances") || storedProviderInstances === undefined
         ? {}
         : { providerInstances: storedProviderInstances }),

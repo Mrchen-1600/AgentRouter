@@ -21,6 +21,7 @@ import {
   isSecretReference,
   type SecretReference,
   withIdleCompaction,
+  projectRoleTemplatesIssue,
 } from "@agentrouter/contracts";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
@@ -1198,6 +1199,18 @@ const make = Effect.gen(function* () {
         // An older client echoes a reference as the redacted marker; restore it before vetting so
         // a removed provider's reference is cleared below rather than restored by persistence.
         const updated = withEchoedSecretReferences(current, yield* update(current));
+        for (const [projectId, change] of Object.entries(patch.projectSettingsOverrides ?? {})) {
+          if (!change || (change.agentRoles === undefined && change.agentRoleInputs === undefined))
+            continue;
+          const entry = updated.projectSettingsOverrides[ProjectId.make(projectId)];
+          const issue = projectRoleTemplatesIssue(entry?.agentRoles ?? [], entry?.agentRoleInputs);
+          if (issue)
+            return yield* new ServerSettingsError({
+              settingsPath,
+              operation: "write-file",
+              cause: new Error(issue),
+            });
+        }
         // Vet before secrets: a variable the policy hides from clients is not one they removed.
         const vetted = managed.vetWrite(current, yield* normalizeServerSettings(updated), patch);
         if (vetted._tag === "Locked") {

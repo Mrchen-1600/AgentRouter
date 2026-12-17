@@ -1,0 +1,82 @@
+import {
+  NonNegativeInt,
+  OrchestratorMcpFailure,
+  TrimmedNonEmptyString,
+} from "@agentrouter/contracts";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Tool, Toolkit } from "effect/ai";
+import { TaskGraphService } from "../../orchestration-v2/TaskGraphService.ts";
+import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import { McpInvocationContext, requireThreadScope } from "../McpInvocationContext.ts";
+import * as Access from "../McpToolAccess.ts";
+
+export const TaskGraphToolkit = Toolkit.make(
+  Tool.make("task_graph", {
+    description:
+      "Read the configured task graph in this parent thread. Cancel or retry one node using its id and the observed revision. Completion wakes the parent; do not poll.",
+    parameters: Schema.Struct({
+      action: Schema.Literals(["read", "cancel", "retry"]),
+      node: Schema.optional(TrimmedNonEmptyString),
+      revision: Schema.optional(NonNegativeInt),
+    }),
+    success: Schema.Struct({
+      phase: Schema.String,
+      revision: NonNegativeInt,
+      nodes: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          title: Schema.String,
+          role: Schema.String,
+          state: Schema.String,
+          after: Schema.Array(Schema.String),
+        }),
+      ),
+    }),
+    failure: OrchestratorMcpFailure,
+    failureMode: "return",
+    dependencies: [McpInvocationContext, ThreadManagementService, TaskGraphService],
+  }).annotate(Tool.Destructive, true),
+);
+export const layer = Access.toLayer(TaskGraphToolkit, {
+  task_graph: Access.actsAsCaller(({ action, node, revision }) =>
+    Effect.gen(function* () {
+      const scope = yield* requireThreadScope(yield* McpInvocationContext, "task_graph");
+      const invalid = (message: string) =>
+        new OrchestratorMcpFailure({ code: "invalid_request", message });
+      if (!scope.capabilities.has("orchestration"))
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "This credential does not allow orchestration.",
+        });
+      const threads = yield* ThreadManagementService,
+        graphs = yield* TaskGraphService;
+      const shell = yield* threads
+        .getThreadShell(scope.thread.threadId)
+        .pipe(Effect.mapError((e) => invalid(e.message)));
+      if (!shell || shell.deletedAt || shell.providerInstanceId !== scope.thread.providerInstanceId)
+        return yield* invalid("The parent thread is unavailable.");
+      const address = { projectId: shell.projectId, threadId: shell.id };
+      if (action !== "read" && (revision === undefined || node === undefined))
+        return yield* invalid("Supply a node id and the graph revision.");
+      const g =
+        action === "read"
+          ? yield* graphs.load(address).pipe(Effect.mapError((e) => invalid(e.message)))
+          : yield* graphs
+              .change({ ...address, revision: revision!, action: { type: action, node: node! } })
+              .pipe(Effect.mapError((e) => invalid(e.message)));
+      if (!g) return yield* invalid("This thread has no configured task graph.");
+      return {
+        phase: g.phase,
+        revision: g.revision,
+        nodes: g.plan.nodes.map((n) => ({
+          id: n.id,
+          title: n.title,
+          role: n.role,
+          after: n.after,
+          state: g.attempts.find((a) => a.id === n.id)?.state ?? "draft",
+        })),
+      };
+    }),
+  ),
+});

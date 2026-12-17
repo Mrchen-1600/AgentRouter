@@ -46,6 +46,12 @@ Settings that are environment-wide stay read-only while a project is selected. W
 targets disagree, a control shows **Mixed** until you choose one value. Appearance, keyboard,
 and other phone-only settings ignore the filter.
 
+## Agent roles
+
+In **Settings → Projects → 项目 Agent 角色** on web or desktop, customize a built-in role or add one for the selected project. You can also edit the selected role from a task graph. The template uses `{{project_context}}` for shared background, `{{graph_goal}}` for the overall goal, and `{{task}}` for the agent's assignment. Add project variables for reusable values or node variables for values that differ by assignment. Include `{{task}}` exactly once. Restoring the built-in template keeps project values and the role's model and permission settings.
+
+Set default and allowed models and the maximum permission mode in project settings. A node cannot exceed the parent thread's permissions. **要求强制只读** prevents launch when the environment cannot guarantee a read-only workspace across the provider and its tools.
+
 ## Pin and archive projects
 
 Pinned projects come first in the project pickers: the project picker on a new thread, the

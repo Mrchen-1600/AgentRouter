@@ -128,6 +128,7 @@ import * as IdAllocator from "@agentrouter/provider-core/server/IdAllocator";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as KnowledgeService from "./knowledge/KnowledgeService.ts";
 import { TaskDeliveryService } from "./orchestration-v2/TaskDeliveryService.ts";
+import { TaskGraphService } from "./orchestration-v2/TaskGraphService.ts";
 import * as FileMetadataService from "./files/FileMetadataService.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as GuestShareService from "./guest/GuestShareService.ts";
@@ -1451,6 +1452,7 @@ export const layerWsRpc = (
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const knowledgeService = yield* KnowledgeService.KnowledgeService;
       const taskDelivery = yield* TaskDeliveryService;
+      const taskGraphs = yield* TaskGraphService;
       const fileMetadataService = yield* FileMetadataService.FileMetadataService;
       const secretRequests = yield* SecretRequests.SecretRequests;
       const guestShares = yield* GuestShareService.GuestShareService;
@@ -2376,6 +2378,10 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.knowledgeList]: (input) => knowledgeService.list(input),
         [WS_METHODS.taskDeliveryList]: (input) => taskDelivery.list(input),
+        [WS_METHODS.taskGraphWatch]: (input) => taskGraphs.watch(input),
+        [WS_METHODS.taskGraphDiff]: (input) => taskGraphs.diff(input),
+        [WS_METHODS.taskGraphChange]: (input) => taskGraphs.change(input),
+        [WS_METHODS.taskGraphApply]: (input) => taskGraphs.apply(input),
         [WS_METHODS.taskDeliverySubscribe]: (input) => taskDelivery.subscribe(input),
         [WS_METHODS.taskDeliveryScheduledRuns]: (input) => taskDelivery.scheduledRuns(input),
         [WS_METHODS.taskDeliveryRead]: (input) => taskDelivery.read(input),
@@ -3556,6 +3562,7 @@ export const layer = Layer.unwrap(
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const knowledgeService = yield* KnowledgeService.KnowledgeService;
     const taskDelivery = yield* TaskDeliveryService;
+    const taskGraphs = yield* TaskGraphService;
     const fileMetadataService = yield* FileMetadataService.FileMetadataService;
     const peerLinks = yield* PeerLinks.PeerLinks;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
@@ -3648,6 +3655,7 @@ export const layer = Layer.unwrap(
               ),
               Layer.provide(Layer.succeed(KnowledgeService.KnowledgeService, knowledgeService)),
               Layer.provide(Layer.succeed(TaskDeliveryService, taskDelivery)),
+              Layer.provide(Layer.succeed(TaskGraphService, taskGraphs)),
               Layer.provide(
                 Layer.succeed(FileMetadataService.FileMetadataService, fileMetadataService),
               ),

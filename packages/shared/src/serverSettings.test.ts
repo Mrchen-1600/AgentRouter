@@ -516,11 +516,25 @@ describe("serverSettings helpers", () => {
   it("keeps a project's providerInstances override when a patch entry omits the key", () => {
     const instanceId = ProviderInstanceId.make("codex_work");
     const projectId = ProjectId.make("project-a");
+    const agentRoles = [
+      {
+        id: "review",
+        label: "Reviewer",
+        prompt: "Inspect the diff.",
+        maxRuntimeMode: "approval-required",
+      },
+    ] as const;
+    const agentRoleInputs = {
+      context: "Acme workspace",
+      variables: [{ name: "api_contract", label: "接口契约", required: true, value: "v2" }],
+    };
     const current = {
       ...DEFAULT_SERVER_SETTINGS,
       projectSettingsOverrides: {
         [projectId]: {
           newWorktreesStartFromOrigin: true,
+          agentRoles,
+          agentRoleInputs,
           providerInstances: { [instanceId]: { enabled: false } },
         },
       },
@@ -534,6 +548,8 @@ describe("serverSettings helpers", () => {
 
     expect(patched.projectSettingsOverrides[projectId]).toEqual({
       newWorktreesStartFromOrigin: false,
+      agentRoles,
+      agentRoleInputs,
       providerInstances: { [instanceId]: { enabled: false } },
     });
   });

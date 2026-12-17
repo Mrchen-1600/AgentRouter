@@ -1,7 +1,6 @@
 import {
   CommandId,
   type RunId,
-  isProviderAvailable,
   MessageId,
   type ModelSelection,
   NodeId,
@@ -65,6 +64,7 @@ import {
   isOrchestrationV2WorkActive,
   resolveProjectProviderInstanceEnabled,
   SECRET_REQUEST_UNSAVED_NOTE,
+  roleVariableFields,
 } from "@agentrouter/contracts";
 import {
   getProviderOptionCurrentValue,
@@ -124,8 +124,11 @@ import {
   interactionModeRank,
   resolveInteractionMode,
   resolveRuntimeMode,
+  requireAgentRole,
+  resolveRoleMode,
+  delegationConstraints as providerConstraints,
   runtimeModeRank,
-  taskPrompt,
+  resolveDelegatedPrompt,
 } from "./delegatedTaskModes.ts";
 import { isLiveCallerShell, threadNotFound } from "./threadAccess.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
@@ -350,33 +353,6 @@ function capabilityModelOption(descriptor: ProviderOptionDescriptor): Orchestrat
       descriptor.type === "boolean" ? [false, true] : descriptor.options.map((choice) => choice.id),
     ...(defaultValue === undefined ? {} : { default: defaultValue }),
   };
-}
-
-function providerConstraints(
-  provider: ServerProvider | undefined,
-  supportsOrchestrationV2: boolean,
-): ReadonlyArray<string> {
-  const constraints: Array<string> = [];
-  if (!supportsOrchestrationV2) {
-    constraints.push("No V2 provider adapter is registered.");
-  }
-  if (provider === undefined) return constraints;
-  if (!isProviderAvailable(provider)) {
-    constraints.push(provider.unavailableReason ?? "Provider driver is unavailable.");
-  }
-  if (!provider.enabled) {
-    constraints.push("Provider instance is disabled.");
-    // Disabled snapshots contain placeholders for installation, health, and auth.
-    return constraints;
-  }
-  if (!provider.installed) constraints.push("Provider executable is not installed.");
-  if (provider.status === "error" || provider.status === "disabled") {
-    constraints.push(provider.message ?? `Provider status is ${provider.status}.`);
-  }
-  if (provider.auth.status === "unauthenticated") {
-    constraints.push("Provider is not authenticated.");
-  }
-  return constraints;
 }
 
 /** t3_thread_launch keeps a selection as given, so it can hold options its model does not have. */
@@ -2322,7 +2298,21 @@ const make = Effect.gen(function* () {
       );
       const inherited = parent?.thread.modelSelection;
       const searchTerms = input.search?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
+      const projectRoles = parent && settings.projectSettingsOverrides[parent.thread.projectId];
+      const roles = projectRoles?.agentRoles;
       return {
+        ...(roles?.length
+          ? {
+              projectRoles: roles.map((role) => {
+                const { node } = roleVariableFields(role, projectRoles?.agentRoleInputs);
+                return {
+                  id: role.id,
+                  label: role.label,
+                  ...(node.length ? { variables: node } : {}),
+                };
+              }),
+            }
+          : {}),
         parentThreadId: parent?.thread.id ?? null,
         inheritedProviderInstanceId: inherited?.instanceId ?? null,
         inheritedModel: inherited?.model ?? null,
@@ -2405,11 +2395,26 @@ const make = Effect.gen(function* () {
       if (input.target !== undefined && environmentId !== undefined) {
         yield* requireCapability(callerScope);
         const scope = yield* requireThreadScope(callerScope, "delegate_task");
+        const caller = yield* loadProjection(scope.thread.threadId, false);
+        const projectSettings = (yield* serverSettings.getSettings.pipe(
+          Effect.mapError(() => failure("orchestration_error", "Unable to load project roles.")),
+        )).projectSettingsOverrides[caller.thread.projectId];
+        const configured = projectSettings?.agentRoles;
+        const roleId = input.role ?? "general";
+        const role =
+          input.role || configured?.some((r) => r.id === roleId)
+            ? yield* requireAgentRole(roleId, configured)
+            : undefined;
         // The task's child runs as an ordinary thread there; this thread keeps the task.
-        const { taskId } = yield* remoteDelegation.delegate(scope, {
-          ...input,
-          target: { ...input.target, environmentId },
-        });
+        const { taskId } = yield* remoteDelegation.delegate(
+          scope,
+          {
+            ...input,
+            target: { ...input.target, environmentId },
+          },
+          role,
+          projectSettings?.agentRoleInputs,
+        );
         return yield* input.mode === "wait"
           ? awaitTask(scope, taskId, input.timeoutMs)
           : readTask(scope, taskId, false, true);
@@ -2445,13 +2450,34 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      const projectSettings = (yield* serverSettings.getSettings.pipe(
+        Effect.mapError(() => failure("orchestration_error", "Unable to load project roles.")),
+      )).projectSettingsOverrides[parent.thread.projectId];
+      const configured = projectSettings?.agentRoles;
+      const role =
+        input.role || configured?.some((r) => r.id === "general")
+          ? yield* requireAgentRole(input.role ?? "general", configured)
+          : undefined;
+      const useRoleDefault =
+        input.target?.model === undefined &&
+        input.target?.providerInstanceId === undefined &&
+        input.target?.driverKind === undefined &&
+        role?.defaultModel;
       const target = yield* resolveTargetRechecking({
         parent,
-        target: input.target,
+        target: useRoleDefault
+          ? {
+              ...input.target,
+              providerInstanceId: useRoleDefault.instanceId,
+              model: useRoleDefault.model,
+              options: input.target?.options ?? useRoleDefault.options,
+            }
+          : input.target,
         providers,
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
       });
-      const runtimeMode = yield* resolveRuntimeMode(
+      const runtimeMode = yield* resolveRoleMode(
+        role,
         parent.thread.runtimeMode,
         input.runtimeMode,
         target,
@@ -2493,6 +2519,7 @@ const make = Effect.gen(function* () {
       // ThreadManagementService.dispatch is the chokepoint for this command
       // type's own enablement check, using the same command id and its
       // receipt-replay exemption, so no separate assert runs here.
+      const task = yield* resolveDelegatedPrompt(input, role, projectSettings?.agentRoleInputs);
       const result = yield* threadManagement
         .dispatch({
           type: "delegated_task.request",
@@ -2502,7 +2529,7 @@ const make = Effect.gen(function* () {
           parentThreadId: scope.thread.threadId,
           parentRunId: parentRun.id,
           parentNodeId: parentRun.rootNodeId,
-          task: taskPrompt(input),
+          task,
           ...(input.title === undefined ? {} : { title: input.title }),
           modelSelection: target.modelSelection,
           runtimeMode,

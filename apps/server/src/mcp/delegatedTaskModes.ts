@@ -6,6 +6,14 @@ import {
   type OrchestratorMcpRuntimeMode,
   type ProviderInteractionMode,
   type RuntimeMode,
+  type ProjectAgentRole,
+  type AgentRoleId,
+  projectAgentRole,
+  renderAgentRole,
+  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  type AgentRoleProjectInputs,
+  isProviderAvailable,
+  type ServerProvider,
 } from "@agentrouter/contracts";
 import * as Effect from "effect/Effect";
 
@@ -88,8 +96,96 @@ export function resolveInteractionMode(
 }
 
 /** The task as its child receives it, with the role the caller asked for. */
-export function taskPrompt(input: OrchestratorMcpDelegateTaskInput): string {
-  return input.role === undefined || input.role === "general"
-    ? input.task
-    : `Act as the ${input.role} sub-agent for this task.\n\n${input.task}`;
+export function taskPrompt(
+  input: OrchestratorMcpDelegateTaskInput,
+  role = input.role && projectAgentRole(input.role),
+  project?: AgentRoleProjectInputs,
+) {
+  return input.role && role
+    ? renderAgentRole(role, {
+        task: input.task,
+        values: input.roleValues,
+        project,
+        maxLength: PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+      })
+    : { text: input.task };
+}
+
+export const resolveDelegatedPrompt = Effect.fn("Delegation.resolvePrompt")(function* (
+  input: OrchestratorMcpDelegateTaskInput,
+  role?: ProjectAgentRole,
+  project?: AgentRoleProjectInputs,
+) {
+  const rendered = taskPrompt(input, role, project);
+  if (rendered.issue !== undefined)
+    return yield* new OrchestratorMcpFailure({ code: "invalid_request", message: rendered.issue });
+  return rendered.text;
+});
+
+export function requireAgentRole(
+  id: AgentRoleId,
+  roles?: readonly ProjectAgentRole[],
+): Effect.Effect<ProjectAgentRole, OrchestratorMcpFailure> {
+  const role = projectAgentRole(id, roles);
+  return role
+    ? Effect.succeed(role)
+    : Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `Unknown project role: ${id}`,
+        }),
+      );
+}
+
+export function resolveRoleMode(
+  role: ProjectAgentRole | undefined,
+  parent: RuntimeMode,
+  requested: OrchestratorMcpRuntimeMode | undefined,
+  target: NonNullable<Parameters<typeof resolveRuntimeMode>[2]>,
+) {
+  if (role?.readOnly)
+    return Effect.fail(
+      new OrchestratorMcpFailure({
+        code: "invalid_request",
+        message:
+          "This environment does not guarantee a read-only workspace for the provider and all its tools.",
+      }),
+    );
+  if (
+    role?.allowedModels &&
+    !role.allowedModels.some(
+      (model) =>
+        model.instanceId === target.modelSelection.instanceId &&
+        model.model === target.modelSelection.model,
+    )
+  )
+    return Effect.fail(
+      new OrchestratorMcpFailure({
+        code: "model_unavailable",
+        message: "This model is not allowed for the selected project role.",
+      }),
+    );
+  const ceiling =
+    role?.maxRuntimeMode && runtimeModeRank(role.maxRuntimeMode) < runtimeModeRank(parent)
+      ? role.maxRuntimeMode
+      : parent;
+  return resolveRuntimeMode(ceiling, requested, target);
+}
+
+export function delegationConstraints(
+  provider: ServerProvider | undefined,
+  supportsV2: boolean,
+): string[] {
+  const constraints: string[] = [];
+  if (!supportsV2) constraints.push("No V2 provider adapter is registered.");
+  if (!provider) return constraints;
+  if (!isProviderAvailable(provider))
+    constraints.push(provider.unavailableReason ?? "Provider driver is unavailable.");
+  if (!provider.enabled) return [...constraints, "Provider instance is disabled."];
+  if (!provider.installed) constraints.push("Provider executable is not installed.");
+  if (provider.status === "error" || provider.status === "disabled")
+    constraints.push(provider.message ?? `Provider status is ${provider.status}.`);
+  if (provider.auth.status === "unauthenticated")
+    constraints.push("Provider is not authenticated.");
+  return constraints;
 }

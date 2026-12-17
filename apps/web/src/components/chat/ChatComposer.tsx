@@ -334,6 +334,7 @@ export interface ChatComposerHandle {
 }
 
 export interface ChatComposerProps {
+  taskGraphAction?: React.ReactNode;
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
   canOperateThread: boolean;
@@ -2823,6 +2824,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (isInsideRestingComposerControlScope(activeElement)) {
         return;
       }
+      if (activeElement instanceof Element && activeElement.closest("[data-task-graph-dialog]")) {
+        return;
+      }
       if (
         activeElement instanceof Node &&
         ((composerSurface && composerSurface.contains(activeElement)) ||
@@ -3176,12 +3180,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       focusComposer={focusComposer}
     />
   ) : null;
+  const taskGraphAction =
+    !projectSelectionRequired &&
+    !activePendingProgress &&
+    !isComposerApprovalState &&
+    !isEditingQueuedMessage &&
+    speechInput.state.phase === "idle"
+      ? props.taskGraphAction
+      : null;
   return (
     <form
       ref={composerFormRef}
       onSubmit={submitComposerStable}
       onFocusCapture={(event) => {
         const activeElement = event.target;
+        if (
+          activeElement instanceof Element &&
+          activeElement.closest("[data-task-graph-dialog], [data-task-graph-trigger]")
+        ) {
+          return;
+        }
         if (
           activeElement instanceof Element &&
           activeElement.closest('[data-testid="composer-editor"]')
@@ -3301,6 +3319,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       : t("composer.askAnythingShort"))}
                 </button>
                 {collapsedComposerImagePreviews}
+                {taskGraphAction}
                 <button
                   type="button"
                   data-chat-composer-transition-actions="true"
@@ -3538,7 +3557,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
-                {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
+                {composerAttachButton || (!isComposerCollapsedMobile && taskGraphAction) ? (
+                  <div className="me-2 flex shrink-0 items-center gap-0.5">
+                    {composerAttachButton}
+                    {!isComposerCollapsedMobile && taskGraphAction}
+                  </div>
+                ) : null}
                 <div
                   data-chat-composer-actions="right"
                   data-chat-composer-transition-actions="true"

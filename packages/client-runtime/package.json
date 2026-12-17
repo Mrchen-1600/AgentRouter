@@ -151,6 +151,10 @@
       "types": "./src/state/taskDelivery.ts",
       "default": "./src/state/taskDelivery.ts"
     },
+    "./state/task-graphs": {
+      "types": "./src/state/taskGraphs.ts",
+      "default": "./src/state/taskGraphs.ts"
+    },
     "./state/assets": {
       "types": "./src/state/assets.ts",
       "default": "./src/state/assets.ts"

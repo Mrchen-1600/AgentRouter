@@ -82,6 +82,7 @@ import * as KnowledgeHandlers from "./toolkits/knowledge/handlers.ts";
 import { KnowledgeToolkit } from "./toolkits/knowledge/tools.ts";
 import * as TaskDeliveryHandlers from "./toolkits/taskDelivery/handlers.ts";
 import { TaskDeliveryToolkit } from "./toolkits/taskDelivery/tools.ts";
+import * as TaskGraphTools from "./toolkits/taskGraph.ts";
 import { requestUrl } from "../requestUrl.ts";
 
 const mcpResourceMetadataUrl = (request: HttpServerRequest.HttpServerRequest) =>
@@ -1255,6 +1256,7 @@ export const layerTools = Layer.mergeAll(
   layerPullRequestsToolkit,
   layerKnowledgeToolkit,
   toolkitRegistration(TaskDeliveryToolkit, TaskDeliveryHandlers.layer),
+  toolkitRegistration(TaskGraphTools.TaskGraphToolkit, TaskGraphTools.layer),
   layerDeviceToolkit,
   layerHtmlToolkit,
 );

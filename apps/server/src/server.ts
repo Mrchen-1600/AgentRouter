@@ -133,6 +133,7 @@ import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as KnowledgeService from "./knowledge/KnowledgeService.ts";
 import * as TaskDeliveryService from "./orchestration-v2/TaskDeliveryService.ts";
+import * as TaskGraphs from "./orchestration-v2/TaskGraphService.ts";
 import * as FileMetadataService from "./files/FileMetadataService.ts";
 import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
 import * as PullRequestReadCache from "./pullRequest/PullRequestReadCache.ts";
@@ -826,6 +827,7 @@ const layerMakeRoutes = Layer.mergeAll(
     Layer.provide(McpOAuth.layerMcpClientAuthenticator),
   ),
   // Follows delegated tasks running in linked environments, including after a restart.
+  Layer.effectDiscard(TaskGraphs.TaskGraphService.pipe(Effect.flatMap((graphs) => graphs.start))),
   Layer.effectDiscard(
     RemoteDelegation.RemoteDelegation.pipe(Effect.flatMap((remote) => remote.start())),
   ),
@@ -836,6 +838,13 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(layerKnowledgeService),
   Layer.provide(layerFileMetadataService),
   Layer.provide(layerTaskDeliveryService),
+  Layer.provide(
+    TaskGraphs.layer.pipe(
+      Layer.provide(RuntimeLayer.layerEventSink),
+      Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
+      Layer.provide(GitVcsDriver.layer),
+    ),
+  ),
   // delegate_task to a linked environment, from /mcp and the follower above.
   Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
   // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.

@@ -123,6 +123,7 @@ import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { assistantCitationFromLocation } from "../lib/assistantCitationNavigation";
 import { ThreadTaskDeliveries } from "./chat/TaskDelivery";
+import { TaskGraphButton } from "./chat/TaskGraph";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { useStore } from "zustand";
 import { shallow } from "zustand/vanilla/shallow";
@@ -3771,6 +3772,38 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 activeThreadModelSelection={activeThread?.modelSelection}
                                 activeProjectId={activeProject?.id ?? null}
+                                taskGraphAction={
+                                  !embedded ? (
+                                    <TaskGraphButton
+                                      key={activeThreadKey}
+                                      environmentId={activeThread.environmentId}
+                                      projectId={activeThread.projectId}
+                                      threadId={activeThread.id}
+                                      model={
+                                        composerSelectedModelSelection ??
+                                        draftModelResolution?.selection ??
+                                        activeThread.modelSelection
+                                      }
+                                      mode={runtimeMode}
+                                      roles={
+                                        settings.projectSettingsOverrides[activeThread.projectId]
+                                          ?.agentRoles ?? []
+                                      }
+                                      providers={
+                                        providersByEnvironment.get(activeThread.environmentId) ?? []
+                                      }
+                                      onOpenThread={(id) => {
+                                        void navigate({
+                                          to: "/$environmentId/$threadId",
+                                          params: buildThreadRouteParams({
+                                            environmentId: activeThread.environmentId,
+                                            threadId: id,
+                                          }),
+                                        });
+                                      }}
+                                    />
+                                  ) : null
+                                }
                                 projectName={activeProject?.title}
                                 compactThreadUnavailable={compactThreadUnavailable}
                                 compactDisabled={compactDisabled}

@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./rolePromptDigest": {
+      "types": "./src/rolePromptDigest.ts",
+      "import": "./src/rolePromptDigest.ts"
+    },
     "./changedFileKind": {
       "types": "./src/changedFileKind.ts",
       "import": "./src/changedFileKind.ts"

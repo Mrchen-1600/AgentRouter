@@ -890,6 +890,12 @@ export function NewTaskDraftScreen(props: {
         }
         draftMode={{
           content: heroViewport,
+          onOpenGraphThread: (id) =>
+            navigation.dispatch(
+              CommonActions.setParams(
+                submittedThreadParams(String(selectedProject.environmentId), String(id)),
+              ),
+            ),
           controls: (
             <View className="pb-1">
               {projectClone && projectClone.phase !== "done" && selectedProject ? (
