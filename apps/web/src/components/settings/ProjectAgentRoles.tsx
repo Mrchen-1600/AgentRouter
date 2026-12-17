@@ -51,7 +51,8 @@ export function ProjectAgentRoles({
   const same = (a: ModelSelection | undefined, b: ModelSelection) =>
     a?.instanceId === b.instanceId && a.model === b.model;
   const templates = config.environment.capabilities.agentRoleTemplates;
-  const save = (next: readonly ProjectAgentRole[], inputs = entry?.agentRoleInputs) => {
+  const savedInputs = entry?.agentRoleInputs;
+  const save = (next: readonly ProjectAgentRole[], inputs = savedInputs) => {
     persist({
       projectSettingsOverrides: {
         [projectId]: { ...entry, agentRoles: next, ...(inputs ? { agentRoleInputs: inputs } : {}) },
@@ -74,7 +75,7 @@ export function ProjectAgentRoles({
             variant="outline"
             onClick={() => {
               setDraft(templates ? { ...r, prompt: roleTemplateText(r.prompt) } : r);
-              setProject(entry?.agentRoleInputs ?? {});
+              setProject(savedInputs ?? {});
               setError("");
             }}
           >
@@ -91,7 +92,7 @@ export function ProjectAgentRoles({
                 label: "",
                 prompt: templates ? "本次任务：\n{{task}}" : "",
               });
-              setProject(entry?.agentRoleInputs ?? {});
+              setProject(savedInputs ?? {});
               setError("");
             }}
           >
