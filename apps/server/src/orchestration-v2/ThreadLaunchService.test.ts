@@ -67,6 +67,8 @@ import * as IdAllocator from "@agentrouter/provider-core/server/IdAllocator";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as Graphs from "./TaskGraphService.ts";
+import * as GraphKnowledge from "../knowledge/KnowledgeService.ts";
+import * as GraphProjection from "./ProjectionStore.ts";
 import { EventSinkV2 } from "./EventSink.ts";
 import { EventId, type GraphRecord, type GraphPlan } from "@agentrouter/contracts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -361,6 +363,8 @@ it.effect(
       }),
     });
     const layer = Graphs.layer.pipe(
+      Layer.provideMerge(GraphKnowledge.layer.pipe(Layer.provide(GraphProjection.layer))),
+      Layer.provide(NodeCrypto.layer),
       Layer.provideMerge(harness.layer),
       Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
       Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "agentrouter-graph-test-" })),
@@ -511,15 +515,34 @@ it.effect(
       );
       assert.deepEqual(
         started.attempts.map((n) => n.state),
-        ["pending", "running", "running"],
+        ["pending", "starting", "starting"],
       );
-      const mark = Effect.fn("test.completeGraphChild")(function* (child: ThreadId) {
+      const mark = Effect.fn("test.completeGraphChild")(function* (child: ThreadId, text?: string) {
         const projection = yield* threads.getThreadProjection(child),
-          run = projection.runs[0]!,
+          run = projection.runs.at(-1)!,
           now = yield* DateTime.now;
         assert.equal(projection.thread.lineage.parentThreadId, addr.threadId);
         yield* sink.write({
           events: [
+            ...(text
+              ? [
+                  {
+                    id: EventId.make(`reply:${run.id}`),
+                    type: "message.updated" as const,
+                    threadId: child,
+                    runId: run.id,
+                    occurredAt: now,
+                    payload: {
+                      ...projection.messages[0]!,
+                      id: MessageId.make(`reply:${run.id}`),
+                      runId: run.id,
+                      role: "assistant" as const,
+                      text,
+                      streaming: false,
+                    },
+                  },
+                ]
+              : []),
             {
               id: EventId.make(`done:${run.id}`),
               type: "run.updated",
@@ -541,17 +564,102 @@ it.effect(
         );
       const a = started.attempts[1]!,
         b = started.attempts[2]!;
+      const submit = Effect.fn("test.submitGraphResult")(function* (child: ThreadId) {
+        const run = (yield* threads.getThreadProjection(child)).runs.at(-1)!;
+        const input = {
+          action: "submit" as const,
+          key: "final",
+          summary: "核实的结论",
+          body: `${"上游材料。".repeat(450)}复核由负责人执行。`,
+          evidence: ["虚构资料 B"],
+        };
+        yield* graphs.acceptReport(child, run.id, input);
+        yield* graphs.acceptReport(child, run.id, input);
+        assert.isTrue(
+          yield* Effect.isFailure(
+            graphs.acceptReport(child, run.id, { ...input, body: "其他结果" }),
+          ),
+        );
+      });
       assert.include(
         (yield* threads.getThreadProjection(a.child!)).messages[0]!.text,
         "页面与交互",
       );
-      assert.equal(
+      assert.include(
         (yield* threads.getThreadProjection(b.child!)).messages[0]!.text,
         expectedPrompt(prepared.nodes[2]!, localContext),
       );
-      yield* mark(a.child!);
+      yield* mark(a.child!, "只梳理还是改代码？");
+      const db = yield* SqlClient.SqlClient;
+      const legacyAddr = { projectId, threadId: ThreadId.make("legacy-graph") };
+      const { completionRule: _rule, ...legacyBase } = started;
+      const legacy = {
+        ...legacyBase,
+        ...legacyAddr,
+        attempts: started.attempts.map((n) => ({
+          id: n.id,
+          state: n.id === "C" ? "pending" : "completed",
+          attempt: 1,
+          model: n.model,
+          mode: n.mode,
+          roleLabel: n.roleLabel,
+          rolePrompt: n.rolePrompt,
+        })),
+      };
+      yield* db`INSERT INTO task_graphs(thread_id,project_id,revision,phase,body) VALUES(${legacyAddr.threadId},${projectId},${legacy.revision},'active',${JSON.stringify(legacy)})`;
       yield* graphs.start;
-      const one = yield* until((g) => g.attempts[1]?.state === "completed");
+      const legacyView = Option.getOrThrow(
+        yield* graphs.watch(legacyAddr).pipe(
+          Stream.filter((g) => g?.phase === "blocked"),
+          Stream.runHead,
+        ),
+      );
+      assert.isUndefined(legacyView?.attempts[0]?.child);
+      const unfinished = yield* until((g) =>
+        ["completed", "needs_report"].includes(g.attempts[1]?.state ?? ""),
+      );
+      assert.equal(unfinished.attempts[1]?.state, "needs_report");
+      assert.isUndefined(unfinished.attempts[0]?.child);
+      assert.equal(unfinished.attempts[1]?.result, "只梳理还是改代码？");
+      const follow = yield* graphs.change({
+        ...addr,
+        revision: unfinished.revision,
+        action: {
+          type: "answer",
+          attempt: 1,
+          node: a.id,
+          runId: unfinished.attempts[1]!.runId!,
+          commandId: CommandId.make("synthetic-answer"),
+          text: "只梳理，不改代码",
+        },
+      });
+      assert.equal(follow.attempts[1]?.child, a.child);
+      yield* submit(a.child!);
+      yield* db`CREATE TRIGGER block_graph_handoff BEFORE INSERT ON knowledge_entries BEGIN SELECT RAISE(ABORT,'synthetic storage failure'); END`;
+      yield* mark(a.child!);
+      const broken = yield* until((g) => g.attempts[1]?.state === "handoff_failed");
+      assert.isUndefined(broken.attempts[0]?.child);
+      yield* db`DROP TRIGGER block_graph_handoff`;
+      const one = yield* graphs.change({
+        ...addr,
+        revision: broken.revision,
+        action: { type: "retry", node: a.id },
+      });
+      assert.equal(one.attempts[1]?.attempt, 1);
+      assert.equal(one.attempts[1]?.state, "completed", one.attempts[1]?.result);
+      const pinned = one.attempts[1]!.handoff!;
+      const board = yield* GraphKnowledge.KnowledgeService;
+      assert.include((yield* board.read(pinned, b.child!)).content, "复核由负责人执行");
+      assert.isTrue(yield* Effect.isFailure(board.read(pinned, legacyAddr.threadId)));
+      yield* board.upsert({
+        entryId: pinned.entryId,
+        threadId: addr.threadId,
+        projectId,
+        scope: "thread",
+        title: "修改后的结论",
+        content: "后来编辑的正文",
+      });
+      assert.include((yield* board.read(pinned, b.child!)).content, "复核由负责人执行");
       assert.equal(one.attempts[0]?.state, "pending");
       const run = (yield* threads.getThreadProjection(b.child!)).runs[0]!;
       const now = yield* DateTime.now;
@@ -626,7 +734,21 @@ it.effect(
       const nextB = retried.attempts[2]!;
       assert.equal(nextB.attempt, 2);
       assert.notEqual(nextB.child, b.child);
-      assert.equal(
+      const oldView = Option.getOrThrow(
+        yield* graphs.watch({ ...addr, threadId: b.child! }).pipe(Stream.runHead),
+      );
+      assert.equal(oldView?.viewedAttempt?.attempt, 1);
+      assert.equal(oldView?.attempts[2]?.child, nextB.child);
+      assert.isTrue(
+        yield* Effect.isFailure(
+          graphs.acceptReport(b.child!, run.id, {
+            action: "ask",
+            key: "late",
+            body: "旧尝试的问题",
+          }),
+        ),
+      );
+      assert.include(
         (yield* threads.getThreadProjection(nextB.child!)).messages[0]!.text,
         expectedPrompt(prepared.nodes[2]!, localContext),
       );
@@ -639,6 +761,7 @@ it.effect(
           },
         },
       });
+      yield* submit(nextB.child!);
       yield* mark(nextB.child!);
       const denied = yield* until(
         (g) =>
@@ -655,13 +778,44 @@ it.effect(
         revision: denied.revision,
         action: { type: "retry", node: "C" },
       });
-      const joined = yield* until((g) => g.attempts[0]?.state === "running");
+      const joined = yield* until((g) => !!g.attempts[0]?.dispatched);
       const child = joined.attempts[0]!.child!;
       const review = yield* threads.getThreadProjection(child);
       assert.lengthOf(review.runs, 1);
       assert.include(review.messages[0]!.text, a.child!);
       assert.include(review.messages[0]!.text, nextB.child!);
       assert.notInclude(review.messages[0]!.text, "Updated template");
+      assert.include(review.messages[0]!.text, pinned.historyId);
+      yield* graphs.acceptReport(child, review.runs[0]!.id, {
+        action: "ask",
+        key: "format",
+        body: "汇报采用表格吗？",
+      });
+      yield* mark(child);
+      const question = yield* until(
+        (g) => g.attempts[0]?.question?.key === "format" && g.attempts[0]?.stage === "本轮已结束",
+      );
+      assert.equal(question.attempts[0]?.state, "waiting");
+      yield* threads.sendToThread({
+        projectId,
+        threadId: child,
+        commandId: CommandId.make("answer-in-child"),
+        messageId: MessageId.make("answer-in-child"),
+        mode: "queue",
+        createdBy: "user",
+        creationSource: "web",
+        attachments: [],
+        text: "采用表格。",
+      });
+      const continuing = yield* until(
+        (g) =>
+          !!g.attempts[0]?.runId &&
+          g.attempts[0].runId !== review.runs[0]!.id &&
+          !g.attempts[0].question,
+      );
+      assert.isUndefined(continuing.attempts[0]?.question);
+      assert.equal(continuing.attempts[0]?.attempt, joined.attempts[0]?.attempt);
+      yield* submit(child);
       yield* mark(child);
       yield* until((g) => g.phase === "completed" && g.notified === `${g.generation}:completed`);
       assert.lengthOf((yield* threads.getThreadProjection(addr.threadId)).runs, 3);

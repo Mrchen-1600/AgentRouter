@@ -51,10 +51,8 @@ const handlers = {
   knowledge_read: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const service = yield* KnowledgeService.KnowledgeService;
-      return yield* service.read({
-        entryId: input.entryId,
-        ...(input.maxChars !== undefined ? { maxChars: input.maxChars } : {}),
-      });
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      return yield* service.read(input, scope.thread?.threadId);
     }),
   ),
 

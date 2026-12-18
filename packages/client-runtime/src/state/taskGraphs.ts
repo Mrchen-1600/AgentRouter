@@ -156,6 +156,8 @@ export const graphStateLabel = {
   starting: "启动中",
   running: "执行中",
   waiting: "等待输入或审批",
+  needs_report: "待处理：未提交成果",
+  handoff_failed: "成果未交接",
   cancelling: "取消中",
   cancelled: "已取消",
   completed: "已完成",
@@ -165,10 +167,18 @@ export const graphStateLabel = {
   conflict: "待解决冲突",
 } as const;
 export const graphNodeActions = (node: GraphAttempt) => ({
-  cancel: ["pending", "starting", "running", "waiting", "conflict", "awaiting_artifact"].includes(
-    node.state,
-  ),
-  retry: ["failed", "interrupted", "cancelled", "conflict"].includes(node.state),
+  cancel: [
+    "pending",
+    "starting",
+    "running",
+    "waiting",
+    "needs_report",
+    "handoff_failed",
+    "cancelling",
+    "conflict",
+    "awaiting_artifact",
+  ].includes(node.state),
+  retry: ["failed", "interrupted", "cancelled", "conflict", "handoff_failed"].includes(node.state),
   capture: node.state === "awaiting_artifact",
 });
 export function graphDependencies(graph: GraphRecord, node: GraphNode) {

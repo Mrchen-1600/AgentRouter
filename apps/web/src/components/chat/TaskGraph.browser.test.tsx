@@ -4,6 +4,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
+  RunId,
   type GraphChange,
   type GraphRecord,
   type ServerProvider,
@@ -12,7 +13,7 @@ import {
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
-import { TaskGraphButton } from "./TaskGraph";
+import { TaskGraphButton, TaskGraphProgress } from "./TaskGraph";
 import "~/index.css";
 
 const calls = vi.hoisted(() => ({
@@ -313,4 +314,27 @@ it("shows a waiting agent and its blocked dependent on the same graph without na
   await expect.element(popup.getByText("打开节点线程，查看需要回答或批准的请求。")).toBeVisible();
   await popup.getByRole("button", { name: "打开节点线程" }).click();
   expect(openThread).toHaveBeenCalledWith(child);
+  const pending = {
+    ...record.attempts[0]!,
+    state: "needs_report" as const,
+    runId: RunId.make("clarification"),
+    stage: "本轮已结束",
+    result: "只梳理还是修改代码？",
+  };
+  await screen.rerender(
+    <TaskGraphProgress
+      record={{ ...record, completionRule: "explicit", attempts: [pending, record.attempts[1]!] }}
+      environmentId={EnvironmentId.make("dev")}
+      renderChild={(id) => <p>执行详情：{id}</p>}
+    />,
+  );
+  await expect.element(screen.getByText("只梳理还是修改代码？")).toBeVisible();
+  await screen.getByRole("textbox", { name: "回复此节点" }).fill("只梳理");
+  await screen.getByRole("button", { name: "回复此节点" }).click();
+  expect(calls.change.mock.calls.at(-1)?.[0].input).toMatchObject({
+    threadId,
+    action: { type: "answer", node: pending.id, runId: pending.runId, text: "只梳理" },
+  });
+  await screen.getByRole("button", { name: /实现登录.*待处理/ }).click();
+  await expect.element(screen.getByText(`执行详情：${child}`)).toBeVisible();
 });

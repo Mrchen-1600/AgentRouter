@@ -693,7 +693,8 @@ export const AcpProviderCapabilitiesV2 = {
     emitsToolStarted: true,
     emitsToolCompleted: true,
     emitsToolOutput: true,
-    supportsMcpTools: false,
+    // Every ACP session receives the stdio bridge even when the agent has no HTTP MCP transport.
+    supportsMcpTools: true,
     supportsDynamicToolCallbacks: false,
   },
   approvals: {

@@ -135,6 +135,7 @@ export type KnowledgeListResult = typeof KnowledgeListResult.Type;
 
 export const KnowledgeReadInput = Schema.Struct({
   entryId: KnowledgeEntryId,
+  historyId: Schema.optionalKey(KnowledgeHistoryId),
   maxChars: Schema.optionalKey(NonNegativeInt),
 });
 export type KnowledgeReadInput = typeof KnowledgeReadInput.Type;

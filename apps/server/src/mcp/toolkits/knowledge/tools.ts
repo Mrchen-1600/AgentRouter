@@ -2,6 +2,7 @@ import {
   KnowledgeDeleteResult,
   KnowledgeEntryDetail,
   KnowledgeEntryId,
+  KnowledgeHistoryId,
   KnowledgeListResult,
   KnowledgeOperationError,
   KnowledgeProposal,
@@ -52,7 +53,8 @@ const KnowledgeReadTool = Tool.make("knowledge_read", {
     "Read the full markdown body, source thread pointer, and metadata for one knowledge entry by `entryId`.",
   parameters: Schema.Struct({
     entryId: KnowledgeEntryId,
-    maxChars: Schema.optional(
+    historyId: Schema.optionalKey(KnowledgeHistoryId),
+    maxChars: Schema.optionalKey(
       Schema.Int.check(Schema.isBetween({ minimum: 200, maximum: 60_000 })),
     ),
   }),

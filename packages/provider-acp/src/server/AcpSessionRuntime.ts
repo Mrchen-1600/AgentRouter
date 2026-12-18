@@ -2087,6 +2087,29 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       ),
     );
 
+  const startupRequest = <A>(
+    method: string,
+    payload: unknown,
+    request: Effect.Effect<A, EffectAcpErrors.AcpError>,
+  ) =>
+    runLoggedRequest(
+      method,
+      payload,
+      request.pipe(
+        Effect.timeoutOrElse({
+          duration: options.sessionLoadTimeout ?? defaultSessionLoadTimeout,
+          orElse: () =>
+            Effect.fail(
+              new EffectAcpErrors.AcpTransportError({
+                operation: "call-rpc",
+                method,
+                detail: `ACP startup timed out at ${method}.`,
+                cause: `No response to ${method}.`,
+              }),
+            ),
+        }),
+      ),
+    );
   const initializeOnce = Effect.gen(function* () {
     const initializePayload = {
       protocolVersion: 2,
@@ -2095,7 +2118,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       ...(options.initializeMeta === undefined ? {} : { _meta: options.initializeMeta }),
     } satisfies EffectAcpSchema.InitializeRequest;
 
-    const initializeResult = yield* runLoggedRequest(
+    const initializeResult = yield* startupRequest(
       "initialize",
       initializePayload,
       acp.agent.initialize(initializePayload),
@@ -2204,7 +2227,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         const authenticatePayload = {
           methodId: authMethodId,
         } satisfies EffectAcpSchema.AuthenticateRequest;
-        yield* runLoggedRequest(
+        yield* startupRequest(
           "authenticate",
           authenticatePayload,
           acp.agent.authenticate(authenticatePayload),
@@ -2239,7 +2262,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
             ...additionalDirectories,
             mcpServers: sessionMcpServers(initializeResult),
           } satisfies EffectAcpSchema.ResumeSessionRequest;
-          sessionSetupResult = yield* runLoggedRequest(
+          sessionSetupResult = yield* startupRequest(
             "session/resume",
             resumePayload,
             acp.agent.resumeSession(resumePayload),
@@ -2256,7 +2279,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           mcpServers: sessionMcpServers(initializeResult),
           ...additionalDirectories,
         } satisfies EffectAcpSchema.NewSessionRequest;
-        const created = yield* runLoggedRequest(
+        const created = yield* startupRequest(
           "session/new",
           createPayload,
           acp.agent.createSession(createPayload),
@@ -2274,7 +2297,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       const authenticatePayload = {
         methodId: options.authMethodId ?? "",
       } satisfies EffectAcpSchema.AuthenticateRequest;
-      yield* runLoggedRequest(
+      yield* startupRequest(
         "authenticate",
         authenticatePayload,
         acp.agent.authenticate(authenticatePayload),

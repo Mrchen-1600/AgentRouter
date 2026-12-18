@@ -1,6 +1,11 @@
 import {
   CommandId,
   GraphError,
+  GraphReportInput,
+  KnowledgeEntryId,
+  KnowledgeHistoryId,
+  graphReportInstructions,
+  type RunId,
   GraphRecord,
   MessageId,
   ThreadId,
@@ -20,6 +25,7 @@ import {
 import { rolePromptDigest } from "@agentrouter/shared/rolePromptDigest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
@@ -46,6 +52,9 @@ import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import * as Threads from "./ThreadManagementService.ts";
 import { taskDeliveryDigest as hash } from "./taskDeliveryStorage.ts";
 import { makeGraphGit } from "./taskGraphGit.ts";
+import { KnowledgeService } from "../knowledge/KnowledgeService.ts";
+import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
+import type { McpThreadCaller } from "../mcp/McpInvocationContext.ts";
 
 const fail = (message: string) => new GraphError({ message });
 const storageError = () => new GraphError({ reason: "storage", message: "无法读写任务图记录。" });
@@ -53,6 +62,10 @@ const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(GraphRecord));
 const encode = Schema.encodeEffect(Schema.fromJsonString(GraphRecord));
 const encodeChange = Schema.encodeEffect(Schema.fromJsonString(GraphChange));
 const encodeAttempt = Schema.encodeEffect(Schema.fromJsonString(GraphAttempt));
+const decodeAttempt = Schema.decodeEffect(Schema.fromJsonString(GraphAttempt));
+const reportJson = Schema.fromJsonString(GraphReportInput);
+const decodeReport = Schema.decodeEffect(reportJson);
+const encodeReport = Schema.encodeEffect(reportJson);
 const decodeProject = Schema.decodeEffect(GraphRecord.fields.projectId);
 const keyed = (g: GraphAddress, n: GraphAttempt) =>
   hash(JSON.stringify([g.projectId, g.threadId, n.id, n.attempt]));
@@ -60,9 +73,22 @@ const ref = (g: GraphAddress) => `task-graph:${hash(JSON.stringify([g.projectId,
 const setNode = (g: GraphRecord, next: GraphAttempt): GraphRecord => ({
   ...g,
   attempts: g.attempts.map((n) => (n.id === next.id ? next : n)),
+  activity: [
+    ...(g.activity ?? []).slice(-95),
+    {
+      revision: g.revision + 1,
+      node: next.id,
+      attempt: next.attempt,
+      state: next.state,
+      detail: next.stage ?? "",
+    },
+  ],
 });
 const isReady = (g: GraphRecord, n: GraphNode) =>
-  n.after.every((id) => g.attempts.some((a) => a.id === id && a.state === "completed"));
+  g.completionRule === "explicit" &&
+  n.after.every((id) =>
+    g.attempts.some((a) => a.id === id && a.state === "completed" && a.handoff),
+  );
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient,
     threads = yield* Threads.ThreadManagementService,
@@ -74,6 +100,8 @@ const make = Effect.gen(function* () {
     git = yield* makeGraphGit;
   const changes = yield* PubSub.unbounded<ThreadId>();
   const adapters = yield* ProviderAdapterRegistryV2;
+  const knowledge = yield* KnowledgeService;
+  const sessions = yield* ProviderSessionManagerV2;
   const folders = yield* ManagedProjectFolders;
   const orchestrator = yield* OrchestratorV2,
     scope = yield* Effect.scope;
@@ -84,8 +112,28 @@ const make = Effect.gen(function* () {
     }>`SELECT body FROM task_graphs WHERE thread_id=${a.threadId} AND project_id=${a.projectId}`;
     return row ? yield* decode(row.body) : null;
   }, Effect.mapError(storageError));
+  const owner = Effect.fn("TaskGraph.owner")(function* (child: ThreadId) {
+    const [row] = yield* sql<{
+      thread_id: string;
+      project_id: string;
+      prior_json: string | null;
+    }>`SELECT c.thread_id,g.project_id,c.prior_json FROM task_graph_children c JOIN task_graphs g ON g.thread_id=c.thread_id WHERE c.child_id=${child}`;
+    if (!row) return null;
+    return {
+      address: {
+        threadId: ThreadId.make(row.thread_id),
+        projectId: yield* decodeProject(row.project_id),
+      },
+      prior: row.prior_json ? yield* decodeAttempt(row.prior_json) : null,
+    };
+  }, Effect.mapError(storageError));
   const put = Effect.fn("TaskGraph.put")(function* (g: GraphRecord, previous?: GraphAttempt) {
-    const next = { ...g, revision: g.revision + 1 };
+    const now = DateTime.formatIso(yield* DateTime.now);
+    const next = {
+      ...g,
+      revision: g.revision + 1,
+      ...(g.activity ? { activity: g.activity.map((a) => (a.at ? a : { ...a, at: now })) } : {}),
+    };
     const body = yield* encode(next).pipe(Effect.mapError(storageError));
     yield* sql
       .withTransaction(
@@ -162,6 +210,11 @@ const make = Effect.gen(function* () {
       yield* Effect.isSuccess(adapters.get(model.instanceId)),
     );
     if (constraints.length) return yield* fail(`${node.title}：${constraints.join(" ")}`);
+    const adapter = yield* adapters.get(model.instanceId).pipe(Effect.mapError(storageError));
+    if (
+      !(yield* adapter.getCapabilities().pipe(Effect.mapError(storageError))).tools.supportsMcpTools
+    )
+      return yield* fail(`${node.title}：此 Provider 不支持节点交接所需的 MCP 工具。`);
     const mode = yield* resolveRoleMode(role, ceiling, frozen?.mode ?? node.mode, {
       modelSelection: model,
       supportedRuntimeModes: provider.supportedRuntimeModes,
@@ -213,7 +266,7 @@ const make = Effect.gen(function* () {
         !accepted.runs.some((run) => run.userMessageId === msg)
       )
         return yield* fail("已有派发回执与该节点不一致。");
-      return { ...n, state: "running", dispatched: true } satisfies GraphAttempt;
+      return { ...n, state: "starting", dispatched: true } satisfies GraphAttempt;
     }
     yield* resolve(g, node, g.plan, parent.runtimeMode, n);
     const parents = node.after.map((id) => g.attempts.find((a) => a.id === id)!);
@@ -230,10 +283,11 @@ const make = Effect.gen(function* () {
       return yield* fail("节点输入版本已改变，不能继续旧尝试。");
     const text = [
       n.rolePrompt,
+      graphReportInstructions,
       ...(n.renderedRolePrompt ? [] : [`总目标：${g.plan.goal}`, `当前节点：${node.task}`]),
       ...parents.map(
         (p) =>
-          `前置 ${p.id}（${p.child}，版本 ${p.sha ?? "无"}）：\n${(p.result ?? "").slice(0, 2000)}`,
+          `前置 ${p.id} / 第 ${p.attempt} 次（${p.child}，代码版本 ${p.sha ?? "无"}）：${p.submission?.summary ?? ""}\nknowledge_read: ${JSON.stringify(p.handoff)}`,
       ),
     ].join("\n\n");
     yield* launches
@@ -246,6 +300,7 @@ const make = Effect.gen(function* () {
         runtimeMode: n.mode,
         interactionMode: parent.interactionMode,
         graphLineage: {
+          graphNode: true,
           parentThreadId: g.threadId,
           rootThreadId: parent.lineage.rootThreadId,
           relationshipToParent: "subagent",
@@ -266,7 +321,7 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError((e) => fail(e.message)));
     return {
       ...n,
-      state: "running",
+      state: "starting",
       dispatched: true,
       ...(inputSha ? { inputSha } : {}),
     } satisfies GraphAttempt;
@@ -298,6 +353,54 @@ const make = Effect.gen(function* () {
     const { files: _files, ...rest } = n;
     return { ...rest, sha, state: "completed" } satisfies GraphAttempt;
   });
+  const publish = Effect.fn("TaskGraph.publish")(function* (g: GraphRecord, n: GraphAttempt) {
+    if (!n.submission || !n.child) return yield* fail("缺少节点提交。");
+    const child = n.child,
+      submission = n.submission;
+    const [row] = yield* sql<{
+      body: string;
+    }>`SELECT body FROM task_graph_reports WHERE child_id=${child} AND report_key=${submission.key} AND run_id=${submission.runId}`.pipe(
+      Effect.mapError(storageError),
+    );
+    if (!row) return yield* fail("提交记录不可用。");
+    const data = yield* decodeReport(row.body).pipe(Effect.mapError(storageError));
+    const entryId = KnowledgeEntryId.make(`graph_${keyed(g, n)}`);
+    const content = [
+      data.body,
+      ...(data.evidence?.length ? ["依据：", ...data.evidence.map((v) => `- ${v}`)] : []),
+    ].join("\n\n");
+    const handoff = yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const [saved] = yield* sql<{
+            id: string;
+          }>`SELECT id FROM knowledge_history WHERE entry_id=${entryId} AND source_thread_id=${child} AND action='create' AND next_content=${content} LIMIT 1`;
+          const revision = saved
+            ? KnowledgeHistoryId.make(saved.id)
+            : (yield* knowledge.upsert(
+                {
+                  entryId,
+                  scope: "thread",
+                  projectId: g.projectId,
+                  threadId: g.threadId,
+                  sourceThreadId: child,
+                  title: `${g.plan.nodes.find((v) => v.id === n.id)?.title ?? n.id} · 第 ${n.attempt} 次成果`,
+                  summary: submission.summary,
+                  content,
+                },
+                { kind: "agent", label: n.roleLabel },
+              )).history[0]?.id;
+          if (
+            !revision ||
+            (yield* knowledge.read({ entryId, historyId: revision }, child)).content !== content
+          )
+            return yield* fail("成果版本不可读。");
+          return { entryId, historyId: revision };
+        }),
+      )
+      .pipe(Effect.mapError((e) => fail(e.message)));
+    return { ...n, handoff, result: submission.summary };
+  });
   const advance = Effect.fn("TaskGraph.advance")(function* (
     initial: GraphRecord,
   ): Effect.fn.Return<GraphRecord, GraphError> {
@@ -309,7 +412,17 @@ const make = Effect.gen(function* () {
         n = { ...n, state: "starting", child: ThreadId.make(`graph-${keyed(g, n)}`) };
         g = yield* put(setNode(g, n));
       }
-      if (n.state === "starting") {
+      if (n.state === "starting" && !n.dispatched) {
+        if (!g.completionRule) {
+          g = yield* put(
+            setNode(g, {
+              ...n,
+              state: "interrupted",
+              result: "旧任务图未记录显式交接，请复制为新草稿。",
+            }),
+          );
+          continue;
+        }
         n = yield* launchNode(g, node, n).pipe(
           Effect.catch((e) =>
             Effect.succeed<GraphAttempt>({
@@ -322,35 +435,86 @@ const make = Effect.gen(function* () {
         g = (yield* load(g)) ?? g;
         g = yield* put(setNode(g, n));
       }
-      if (!n.child || (n.state !== "running" && n.state !== "waiting" && n.state !== "cancelling"))
+      if (
+        !n.child ||
+        !["starting", "running", "waiting", "needs_report", "cancelling"].includes(n.state)
+      )
         continue;
       if (n.state === "cancelling") {
         if (!(yield* threads.getThreadShell(n.child).pipe(Effect.mapError(storageError)))) {
           g = yield* put(setNode(g, { ...n, state: "cancelled" }));
           continue;
         }
-        yield* threads
-          .dispatch({
-            type: "thread.stop",
-            threadId: n.child,
-            commandId: CommandId.make(`graph:stop:${keyed(g, n)}`),
-          })
-          .pipe(Effect.mapError((e) => fail(e.message)));
       }
       const projection = yield* threads
         .getThreadRecords(n.child, ["runs"])
         .pipe(Effect.mapError(storageError));
-      let run = projection.runs.find(
-        (r) => r.userMessageId === MessageId.make(`graph-${keyed(g, n)}`),
-      );
+      let run =
+        projection.runs.find((r) => r.id === (n.submission?.runId ?? n.runId)) ??
+        projection.runs.find((r) => r.userMessageId === MessageId.make(`graph-${keyed(g, n)}`));
       for (const candidate of projection.runs)
         if (
           run &&
           candidate.ordinal > run.ordinal &&
-          (candidate.restartContinuationOfRunId === run.id ||
+          ((!n.submission && (!n.stopRequest || candidate.id === n.runId)) ||
+            candidate.restartContinuationOfRunId === run.id ||
             candidate.usageLimitContinuationOfRunId === run.id)
         )
           run = candidate;
+      if (n.state === "cancelling" && run && !Threads.isTerminalRunStatus(run.status)) {
+        const active = projection.runs.findLast(
+          (candidate) =>
+            !Threads.isTerminalRunStatus(candidate.status) && candidate.status !== "queued",
+        );
+        if (active) run = active;
+        const targetRunId = run.id;
+        for (const queued of projection.runs.filter(
+          (candidate) => candidate.status === "queued" && candidate.id !== targetRunId,
+        ))
+          yield* threads
+            .dispatch({
+              type: "queued-run.cancel",
+              commandId: CommandId.make(`graph:stop-queued:${keyed(g, n)}:${queued.id}`),
+              threadId: n.child,
+              runId: queued.id,
+            })
+            .pipe(Effect.mapError((e) => fail(e.message)));
+        const commandId = CommandId.make(`graph:stop:${keyed(g, n)}:${n.stopRequest ?? 0}`);
+        const stopped = yield* (
+          run.status === "queued"
+            ? threads
+                .dispatch({
+                  type: "queued-run.cancel",
+                  commandId,
+                  threadId: n.child,
+                  runId: run.id,
+                })
+                .pipe(Effect.asVoid)
+            : threads
+                .interruptThread({
+                  projectId: g.projectId,
+                  threadId: n.child,
+                  commandId,
+                  runId: run.id,
+                  reason: "操作人取消了任务图节点。",
+                })
+                .pipe(Effect.asVoid)
+        ).pipe(Effect.result);
+        const { turnItems } = yield* threads
+          .getThreadRecords(n.child, ["turnItems"], {
+            turnItemRunId: run.id,
+            turnItemTypes: ["run_interrupt_request"],
+          })
+          .pipe(Effect.mapError(storageError));
+        const stage =
+          stopped._tag === "Failure" ||
+          turnItems.some((item) => item.type === "run_interrupt_request" && item.unresponsiveAt)
+            ? "停止未确认，请重试或打开节点强制停止"
+            : "已请求停止，等待运行终态";
+        if (n.stage !== stage || n.runId !== run.id)
+          g = yield* put(setNode(g, { ...n, stage, runId: run.id }));
+        continue;
+      }
       if (
         !run ||
         !["completed", "failed", "cancelled", "rolled_back", "interrupted"].includes(run.status)
@@ -361,15 +525,47 @@ const make = Effect.gen(function* () {
               ? undefined
               : yield* threads.getThreadShell(n.child).pipe(Effect.mapError(storageError));
           const request = shell?.activeRunId === run.id ? shell.pendingRuntimeRequest : null;
+          const sameQuestion = n.question?.runId === run.id;
           const state =
             run.status === "waiting" ||
+            sameQuestion ||
             (request && request.blocking !== false && request.kind !== "dynamic_tool_call")
               ? "waiting"
-              : "running";
-          if (n.state !== state) g = yield* put(setNode(g, { ...n, state }));
+              : run.status === "starting" || run.status === "queued" || run.status === "preparing"
+                ? "starting"
+                : "running";
+          const stage = sameQuestion
+            ? "等你回答"
+            : state === "waiting"
+              ? "等待原请求处理"
+              : run.status === "preparing"
+                ? "准备工作区"
+                : run.status === "starting"
+                  ? "正在启动，尚无模型输出"
+                  : run.status === "queued"
+                    ? "已排队"
+                    : "模型运行中";
+          if (n.state !== state || n.runId !== run.id || n.stage !== stage) {
+            const { question, ...rest } = n;
+            g = yield* put(
+              setNode(g, {
+                ...rest,
+                ...(sameQuestion && question ? { question } : {}),
+                state,
+                stage,
+                runId: run.id,
+              }),
+            );
+          }
         }
         continue;
       }
+      if (
+        n.runId === run.id &&
+        (n.state === "needs_report" || (n.state === "waiting" && n.question?.runId === run.id)) &&
+        n.stage === "本轮已结束"
+      )
+        continue;
       if (n.state !== "cancelling" && (yield* orchestrator.restartContinuationPending(run))) {
         const id = run.id,
           address = { threadId: g.threadId, projectId: g.projectId };
@@ -383,30 +579,52 @@ const make = Effect.gen(function* () {
         }
         continue;
       }
-      const { messages } = yield* threads
-        .getThreadRecords(n.child, ["messages"], {
+      const { messages, turnItems } = yield* threads
+        .getThreadRecords(n.child, ["messages", "turnItems"], {
           messageRoles: ["assistant"],
           messageRunIds: [run.id],
+          turnItemTypes: ["error", "run_interrupt_result"],
+          turnItemRunId: run.id,
         })
         .pipe(Effect.mapError(storageError));
+      const failure = turnItems.findLast((item) => item.type === "error");
       const result =
-        messages
-          .filter((m) => !m.streaming)
-          .at(-1)
-          ?.text.slice(0, 8000) ?? "";
-      n = {
-        ...n,
-        result,
-        state:
-          n.state === "cancelling"
+        run.status === "failed" && failure
+          ? failure.failure.message.slice(0, 8000)
+          : (messages
+              .filter((m) => !m.streaming)
+              .at(-1)
+              ?.text.slice(0, 8000) ?? "");
+      const stopped = n.state === "cancelling",
+        submitted = n.submission?.runId === run.id;
+      const { question, ...rest } = n;
+      const state =
+        run.status === "completed"
+          ? submitted && !stopped
+            ? "completed"
+            : stopped
+              ? "cancelled"
+              : question?.runId === run.id
+                ? "waiting"
+                : "needs_report"
+          : run.status === "cancelled" || (stopped && run.status === "interrupted")
             ? "cancelled"
-            : run.status === "completed"
-              ? "completed"
-              : run.status === "cancelled"
-                ? "cancelled"
-                : run.status === "failed"
-                  ? "failed"
-                  : "interrupted",
+            : run.status === "failed"
+              ? "failed"
+              : "interrupted";
+      n = {
+        ...rest,
+        ...(question?.runId === run.id && state === "waiting" ? { question } : {}),
+        state,
+        runId: run.id,
+        result,
+        stage: stopped
+          ? run.status === "completed"
+            ? "回合先结束，已取消后续调度"
+            : state === "cancelled"
+              ? "已停止"
+              : "停止期间运行失败"
+          : "本轮已结束",
       };
       if (n.state === "completed" && node.workspace !== "shared") {
         n = yield* capture(g, n).pipe(
@@ -419,6 +637,16 @@ const make = Effect.gen(function* () {
           ),
         );
       }
+      if (n.state === "completed")
+        n = yield* publish(g, n).pipe(
+          Effect.catch((e) =>
+            Effect.succeed({
+              ...n,
+              state: "handoff_failed" as const,
+              result: e.message.slice(0, 8000),
+            }),
+          ),
+        );
       g = yield* put(setNode(g, n));
     }
     if (
@@ -430,7 +658,9 @@ const make = Effect.gen(function* () {
       return yield* advanceAgain(g);
     const phase = g.attempts.every((n) => n.state === "completed")
       ? "completed"
-      : g.attempts.some((n) => ["running", "waiting", "starting", "cancelling"].includes(n.state))
+      : g.attempts.some((n) =>
+            ["running", "waiting", "needs_report", "starting", "cancelling"].includes(n.state),
+          )
         ? "active"
         : "blocked";
     if (g.phase !== phase) g = yield* put({ ...g, phase });
@@ -460,6 +690,106 @@ const make = Effect.gen(function* () {
   }
   const locked = <A, E, R>(a: GraphAddress, e: Effect.Effect<A, E, R>) =>
     withWorkspaceLease(ref(a), e);
+  const acceptReport = Effect.fn("TaskGraph.acceptReport")(function* (
+    child: ThreadId,
+    runId: RunId,
+    input: GraphReportInput,
+  ) {
+    const location = yield* owner(child);
+    if (!location || location.prior) return yield* fail("此线程不是当前任务图节点。");
+    return yield* locked(
+      location.address,
+      Effect.gen(function* () {
+        const g = yield* load(location.address),
+          n = g?.attempts.find((v) => v.child === child);
+        if (!g || !n || !g.completionRule) return yield* fail("此尝试不能提交成果。");
+        const body = yield* encodeReport(input).pipe(Effect.mapError(storageError));
+        const [existing] = yield* sql<{
+          body: string;
+          run_id: string;
+        }>`SELECT body,run_id FROM task_graph_reports WHERE child_id=${child} AND report_key=${input.key}`.pipe(
+          Effect.mapError(storageError),
+        );
+        if (existing) {
+          if (existing.body !== body || existing.run_id !== runId)
+            return yield* fail("报告键已用于其他内容。");
+          return { key: input.key, status: "received" as const };
+        }
+        const records = yield* threads
+          .getThreadRecords(child, ["runs"])
+          .pipe(Effect.mapError(storageError));
+        const latest = records.runs.findLast((v) => v.status !== "queued");
+        if (
+          !latest ||
+          latest.id !== runId ||
+          Threads.isTerminalRunStatus(latest.status) ||
+          !["running", "waiting", "needs_report", "starting"].includes(n.state) ||
+          n.submission ||
+          n.question?.runId === runId
+        )
+          return yield* fail("只能在本节点的当前活动回合报告一次结果或问题。");
+        if (input.action === "submit" && !input.summary?.trim())
+          return yield* fail("提交成果需要摘要。");
+        if (input.action === "ask" && input.body.length > 8000)
+          return yield* fail("问题不能超过 8000 个字符。");
+        const updated: GraphAttempt =
+          input.action === "ask"
+            ? {
+                ...n,
+                state: "waiting",
+                stage: "等你回答",
+                runId,
+                question: { key: input.key, text: input.body, runId },
+              }
+            : {
+                ...n,
+                state: "running",
+                stage: "已收件，等待本轮结束",
+                runId,
+                submission: { key: input.key, summary: input.summary!, runId },
+              };
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* sql`INSERT INTO task_graph_reports(child_id,report_key,run_id,body) VALUES(${child},${input.key},${runId},${body})`;
+              yield* put(setNode(g, updated));
+            }),
+          )
+          .pipe(Effect.mapError(storageError));
+        return { key: input.key, status: "received" as const };
+      }),
+    );
+  });
+  const reportAsAgent = Effect.fn("TaskGraph.reportAsAgent")(function* (
+    caller: McpThreadCaller,
+    input: GraphReportInput,
+  ) {
+    const shell = yield* threads
+      .getThreadShell(caller.threadId)
+      .pipe(Effect.mapError(storageError));
+    if (!shell?.activeRunId || shell.providerInstanceId !== caller.providerInstanceId)
+      return yield* fail("调用者没有活动运行。");
+    const records = yield* threads
+      .getThreadRecords(caller.threadId, ["runs", "providerThreads"], {
+        runIds: [shell.activeRunId],
+      })
+      .pipe(Effect.mapError(storageError));
+    const run = records.runs[0],
+      session = records.providerThreads.find(
+        (v) => v.id === run?.providerThreadId,
+      )?.providerSessionId;
+    if (
+      !run ||
+      !session ||
+      !(yield* sessions.ownsMcpCredential({
+        providerSessionId: session,
+        threadId: caller.threadId,
+        credentialId: caller.providerSessionId,
+      }))
+    )
+      return yield* fail("当前凭据不属于该节点运行。");
+    return yield* acceptReport(caller.threadId, run.id, input);
+  });
   const change = Effect.fn("TaskGraph.change")(function* (input: GraphChange) {
     return yield* locked(
       input,
@@ -469,15 +799,18 @@ const make = Effect.gen(function* () {
           action = input.action;
         const lastChange = hash(yield* encodeChange(input).pipe(Effect.mapError(storageError)));
         if (old?.lastChange === lastChange) return old;
-        if (input.revision !== (old?.revision ?? 0))
+        if (action.type !== "answer" && input.revision !== (old?.revision ?? 0))
           return yield* fail("任务图已更新，请刷新后再操作。");
         if ("plan" in action) {
+          if (yield* owner(input.threadId))
+            return yield* fail("此线程属于已有任务图，请在父线程查看或复制为新草稿。");
           if (old && old.phase !== "draft") return yield* fail("运行中的图不能修改。");
           const g: GraphRecord = {
             projectId: input.projectId,
             threadId: input.threadId,
             revision: input.revision,
             phase: "draft",
+            completionRule: "explicit",
             generation: 1,
             plan: action.plan,
             attempts: [],
@@ -535,21 +868,69 @@ const make = Effect.gen(function* () {
           );
         }
         if (!old || old.phase === "draft") return yield* fail("任务图尚未启动。");
+        if (!old.completionRule && (action.type !== "cancel" || old.phase === "completed"))
+          return yield* fail("历史运行没有显式交接，请复制为新草稿。");
         const n = old.attempts.find((a) => a.id === action.node);
         if (!n) return yield* fail("节点不存在。");
         let updated: GraphAttempt;
-        if (
-          action.type === "cancel" &&
-          ["pending", "running", "waiting", "starting", "conflict", "awaiting_artifact"].includes(
-            n.state,
+        if (action.type === "answer") {
+          if (
+            !n.child ||
+            n.attempt !== action.attempt ||
+            n.runId !== action.runId ||
+            (n.state !== "needs_report" && !(n.state === "waiting" && n.question))
           )
-        )
+            return yield* fail("此问题已处理或需要响应原生请求。");
+          const { runs } = yield* threads
+            .getThreadRecords(n.child, ["runs"])
+            .pipe(Effect.mapError(storageError));
+          if (runs.at(-1)?.id !== action.runId) return yield* fail("节点已有新的回复。");
+          const sent = yield* threads
+            .sendToThread({
+              projectId: old.projectId,
+              threadId: n.child,
+              commandId: CommandId.make(`graph:answer:${keyed(old, n)}:${action.runId}`),
+              messageId: MessageId.make(`graph-answer:${keyed(old, n)}:${action.runId}`),
+              mode: "queue",
+              createdBy: "user",
+              creationSource: "server",
+              attachments: [],
+              text: action.text,
+            })
+            .pipe(Effect.mapError((e) => fail(e.message)));
+          const { question: _question, ...rest } = n;
+          updated = { ...rest, state: "running", stage: "已发送回复", runId: sent.run.id };
+        } else if (
+          action.type === "cancel" &&
+          [
+            "pending",
+            "running",
+            "waiting",
+            "needs_report",
+            "handoff_failed",
+            "cancelling",
+            "starting",
+            "conflict",
+            "awaiting_artifact",
+          ].includes(n.state)
+        ) {
+          if (n.child && n.submission && n.state !== "cancelling") {
+            const { runs } = yield* threads
+              .getThreadRecords(n.child, ["runs"], { runIds: [n.submission.runId] })
+              .pipe(Effect.mapError(storageError));
+            if (runs[0]?.status === "completed" && n.state === "running")
+              return yield* advance(old);
+          }
           updated = {
             ...n,
-            state: ["pending", "conflict", "awaiting_artifact"].includes(n.state)
+            stopRequest: (n.stopRequest ?? 0) + 1,
+            stage: "操作人已请求取消",
+            state: ["pending", "conflict", "awaiting_artifact", "handoff_failed"].includes(n.state)
               ? "cancelled"
               : "cancelling",
           };
+        } else if (action.type === "retry" && n.state === "handoff_failed")
+          updated = { ...(yield* publish(old, n)), state: "completed" };
         else if (
           action.type === "retry" &&
           ["failed", "interrupted", "cancelled", "conflict"].includes(n.state)
@@ -567,9 +948,15 @@ const make = Effect.gen(function* () {
                   attempt: n.attempt + 1,
                   state: "pending",
                 };
-        } else if (action.type === "capture" && n.state === "awaiting_artifact")
-          updated = yield* capture(old, n, action.include);
-        else return yield* fail("当前节点状态不允许该操作。");
+        } else if (action.type === "capture" && n.state === "awaiting_artifact") {
+          if (!n.submission) return yield* fail("旧任务图未记录显式成果，请复制为新草稿。");
+          const captured = yield* capture(old, n, action.include);
+          updated = yield* publish(old, captured).pipe(
+            Effect.catch((e) =>
+              Effect.succeed({ ...captured, state: "handoff_failed" as const, result: e.message }),
+            ),
+          );
+        } else return yield* fail("当前节点状态不允许该操作。");
         return yield* advance(
           yield* put(
             {
@@ -613,11 +1000,23 @@ const make = Effect.gen(function* () {
     Stream.unwrap(
       Effect.gen(function* () {
         const sub = yield* PubSub.subscribe(changes);
+        const location = yield* owner(a.threadId);
+        const address = location?.address.projectId === a.projectId ? location.address : a;
+        const read = load(address).pipe(
+          Effect.flatMap((g) =>
+            Effect.gen(function* () {
+              if (!g || address === a) return g;
+              const viewedAttempt =
+                g.attempts.find((n) => n.child === a.threadId) ?? (yield* owner(a.threadId))?.prior;
+              return viewedAttempt ? { ...g, viewedAttempt } : null;
+            }),
+          ),
+        );
         return Stream.concat(
-          Stream.fromEffect(load(a)),
+          Stream.fromEffect(read),
           Stream.fromSubscription(sub).pipe(
-            Stream.filter((id) => id === a.threadId),
-            Stream.mapEffect(() => load(a)),
+            Stream.filter((id) => id === address.threadId),
+            Stream.mapEffect(() => read),
           ),
         );
       }),
@@ -645,6 +1044,18 @@ const make = Effect.gen(function* () {
         });
       yield* events.stream({ afterSequence, eventType: "run.updated" }).pipe(
         Stream.merge(events.stream({ afterSequence, eventType: "runtime-request.updated" })),
+        Stream.merge(
+          events
+            .stream({ afterSequence, eventType: "turn-item.updated" })
+            .pipe(
+              Stream.filter(
+                ({ event }) =>
+                  event.type === "turn-item.updated" &&
+                  event.payload.type === "run_interrupt_request" &&
+                  !!event.payload.unresponsiveAt,
+              ),
+            ),
+        ),
         Stream.runForEach(({ event }) =>
           Effect.gen(function* () {
             if (
@@ -683,7 +1094,7 @@ const make = Effect.gen(function* () {
       return yield* fail("父线程已切换工作区。");
     return yield* git.diff(g.parentCheckout, g.base, sha);
   });
-  return { change, apply, watch, start, diff, load };
+  return { change, apply, watch, start, diff, load, acceptReport, reportAsAgent };
 });
 export class TaskGraphService extends Context.Service<
   TaskGraphService,

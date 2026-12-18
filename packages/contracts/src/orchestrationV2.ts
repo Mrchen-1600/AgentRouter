@@ -153,6 +153,7 @@ export const OrchestrationV2ProviderRef = Schema.Struct({
 export type OrchestrationV2ProviderRef = typeof OrchestrationV2ProviderRef.Type;
 
 export const OrchestrationV2AppThreadLineage = Schema.Struct({
+  graphNode: Schema.optionalKey(Schema.Literal(true)),
   parentThreadId: Schema.NullOr(ThreadId),
   relationshipToParent: Schema.NullOr(Schema.Literals(["fork", "subagent"])),
   rootThreadId: ThreadId,

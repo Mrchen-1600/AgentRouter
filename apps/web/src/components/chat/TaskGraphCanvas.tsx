@@ -40,6 +40,8 @@ export function graphStateTone(state: GraphAttempt["state"] | undefined) {
     case "running":
       return tones.running;
     case "waiting":
+    case "needs_report":
+    case "handoff_failed":
     case "awaiting_artifact":
       return tones.waiting;
     case "failed":

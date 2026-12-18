@@ -840,6 +840,7 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(layerTaskDeliveryService),
   Layer.provide(
     TaskGraphs.layer.pipe(
+      Layer.provide(layerKnowledgeService),
       Layer.provide(RuntimeLayer.layerEventSink),
       Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
       Layer.provide(GitVcsDriver.layer),

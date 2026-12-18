@@ -246,6 +246,7 @@ export class KnowledgeService extends Context.Service<
     ) => Effect.Effect<KnowledgeListResult, KnowledgeOperationError>;
     readonly read: (
       input: KnowledgeReadInput,
+      callerThreadId?: ThreadId,
     ) => Effect.Effect<KnowledgeEntryDetail, KnowledgeOperationError>;
     readonly upsert: (
       input: KnowledgeUpsertInput,
@@ -476,16 +477,42 @@ const make = Effect.gen(function* () {
   });
 
   const read: KnowledgeService["Service"]["read"] = Effect.fn("KnowledgeService.read")(
-    function* (input) {
+    function* (input, callerThreadId) {
       const row = yield* loadEntryRow(input.entryId, "read");
       const summary = rowToEntrySummary(row);
-      const fullContent = yield* readEntryContent(summary);
+      if (
+        callerThreadId &&
+        ((summary.scope === "thread" &&
+          summary.threadId !== (yield* resolveTaskRootThreadId(callerThreadId))) ||
+          (summary.scope === "project" &&
+            summary.projectId !== (yield* resolveCallerContext(callerThreadId)).projectId))
+      )
+        return yield* new KnowledgeOperationError({ operation: "read", reason: "forbidden" });
+      const revision = input.historyId
+        ? (yield* sql<KnowledgeHistoryRow>`SELECT * FROM knowledge_history WHERE entry_id=${input.entryId} AND id=${input.historyId}`.pipe(
+            Effect.mapError(mapSqlError("read")),
+          ))[0]
+        : undefined;
+      if (input.historyId && !revision)
+        return yield* new KnowledgeOperationError({
+          operation: "read",
+          reason: "not_found",
+          detail: "提交时的黑板版本不可用。",
+        });
+      const fullContent = revision?.next_content ?? (yield* readEntryContent(summary));
       const content =
         input.maxChars !== undefined && input.maxChars > 0 && fullContent.length > input.maxChars
           ? `${fullContent.slice(0, input.maxChars)}\n\n...(truncated, total ${fullContent.length} chars)`
           : fullContent;
-      const history = yield* loadEntryHistory(summary.id);
-      return { ...summary, content, history };
+      const history = revision
+        ? [rowToHistoryEntry(revision)]
+        : yield* loadEntryHistory(summary.id);
+      return {
+        ...summary,
+        ...(revision ? { title: revision.next_title, summary: revision.next_summary } : {}),
+        content,
+        history,
+      };
     },
   );
 
@@ -744,6 +771,17 @@ const make = Effect.gen(function* () {
               SELECT * FROM knowledge_entries WHERE id = ${input.entryId} LIMIT 1
             `.pipe(Effect.mapError(mapSqlError("upsert"))))[0]
           : undefined;
+      if (
+        existing &&
+        (existing.scope !== input.scope ||
+          existing.thread_id !== target.threadId ||
+          existing.project_id !== target.projectId)
+      )
+        return yield* new KnowledgeOperationError({
+          operation: "upsert",
+          reason: "forbidden",
+          detail: "知识条目不属于本次写入范围。",
+        });
       const result = yield* writeEntryInternal({
         entryId: input.entryId,
         scope: input.scope,

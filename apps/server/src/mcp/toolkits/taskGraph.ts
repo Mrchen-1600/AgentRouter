@@ -1,17 +1,34 @@
 import {
+  GraphError,
+  GraphReportInput,
   NonNegativeInt,
   OrchestratorMcpFailure,
   TrimmedNonEmptyString,
 } from "@agentrouter/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import { McpSchema, Tool, Toolkit } from "effect/ai";
 import { TaskGraphService } from "../../orchestration-v2/TaskGraphService.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
-import { McpInvocationContext, requireThreadScope } from "../McpInvocationContext.ts";
+import {
+  graphNodeOnly,
+  McpInvocationContext,
+  requireThreadScope,
+} from "../McpInvocationContext.ts";
 import * as Access from "../McpToolAccess.ts";
 
 export const TaskGraphToolkit = Toolkit.make(
+  Tool.make("task_graph_report", {
+    description:
+      "Report from your own active task-graph node only. Use ask for an operator question; use submit for a finished handoff (summary, full markdown body and evidence). Supply a stable key. A receipt means recorded; end this turn. Ordinary conversation must not call this tool.",
+    parameters: GraphReportInput,
+    success: Schema.Struct({ key: Schema.String, status: Schema.Literal("received") }),
+    failure: Schema.Union([GraphError, OrchestratorMcpFailure]),
+    failureMode: "return",
+    dependencies: [McpInvocationContext, ThreadManagementService, TaskGraphService],
+  })
+    .annotate(Tool.Idempotent, true)
+    .annotate(McpSchema.EnabledWhen, graphNodeOnly),
   Tool.make("task_graph", {
     description:
       "Read the configured task graph in this parent thread. Cancel or retry one node using its id and the observed revision. Completion wakes the parent; do not poll.",
@@ -39,6 +56,17 @@ export const TaskGraphToolkit = Toolkit.make(
   }).annotate(Tool.Destructive, true),
 );
 export const layer = Access.toLayer(TaskGraphToolkit, {
+  task_graph_report: Access.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const scope = yield* requireThreadScope(yield* McpInvocationContext, "task_graph_report");
+      if (!scope.capabilities.has("orchestration"))
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Node reporting is unavailable.",
+        });
+      return yield* (yield* TaskGraphService).reportAsAgent(scope.thread, input);
+    }),
+  ),
   task_graph: Access.actsAsCaller(({ action, node, revision }) =>
     Effect.gen(function* () {
       const scope = yield* requireThreadScope(yield* McpInvocationContext, "task_graph");

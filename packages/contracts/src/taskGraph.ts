@@ -1,6 +1,14 @@
 import * as Schema from "effect/Schema";
 import { AgentRoleId, AgentRoleValues, ROLE_PROMPT_GRAPH_MAX } from "./agentRoles.ts";
-import { NonNegativeInt, ProjectId, ThreadId } from "./baseSchemas.ts";
+import {
+  CommandId,
+  NonNegativeInt,
+  ProjectId,
+  RunId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
+import { KnowledgeEntryId, KnowledgeHistoryId } from "./knowledge.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
 
@@ -29,6 +37,20 @@ export const GraphPlan = Schema.Struct({
 export type GraphPlan = typeof GraphPlan.Type;
 export const GraphAddress = Schema.Struct({ projectId: ProjectId, threadId: ThreadId });
 export type GraphAddress = typeof GraphAddress.Type;
+export const graphReportInstructions =
+  "这是任务图节点。需要操作人补充信息时调用 task_graph_report（action=ask，body=问题）；任务确实完成后调用 task_graph_report（action=submit，summary=结论，body=完整成果，evidence=所用依据）。每次报告提供本次稳定的 key。工具收件后结束本轮。普通文字回复不会完成节点。用 knowledge_read 按前置成果给出的 entryId、historyId 读取提交版本。";
+export const GraphReportInput = Schema.Struct({
+  action: Schema.Literals(["ask", "submit"]),
+  key: TrimmedNonEmptyString.check(Schema.isMaxLength(160)),
+  body: TrimmedNonEmptyString.check(Schema.isMaxLength(32000)),
+  summary: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(1200))),
+  evidence: Schema.optionalKey(
+    Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(1024))).check(
+      Schema.isMaxLength(32),
+    ),
+  ),
+});
+export type GraphReportInput = typeof GraphReportInput.Type;
 export const GraphAttempt = Schema.Struct({
   id: Id,
   attempt: NonNegativeInt,
@@ -37,6 +59,8 @@ export const GraphAttempt = Schema.Struct({
     "starting",
     "running",
     "waiting",
+    "needs_report",
+    "handoff_failed",
     "cancelling",
     "cancelled",
     "completed",
@@ -52,6 +76,14 @@ export const GraphAttempt = Schema.Struct({
   mode: RuntimeMode,
   child: Schema.optionalKey(ThreadId),
   dispatched: Schema.optionalKey(Schema.Boolean),
+  runId: Schema.optionalKey(RunId),
+  stage: Schema.optionalKey(Line),
+  stopRequest: Schema.optionalKey(NonNegativeInt),
+  question: Schema.optionalKey(Schema.Struct({ key: Line, text: Text, runId: RunId })),
+  submission: Schema.optionalKey(Schema.Struct({ key: Line, summary: Text, runId: RunId })),
+  handoff: Schema.optionalKey(
+    Schema.Struct({ entryId: KnowledgeEntryId, historyId: KnowledgeHistoryId }),
+  ),
   result: Schema.optionalKey(Text),
   sha: Schema.optionalKey(Schema.String),
   inputSha: Schema.optionalKey(Schema.String),
@@ -66,6 +98,20 @@ export const GraphRecord = Schema.Struct({
   attempts: Schema.Array(GraphAttempt),
   base: Schema.optionalKey(Schema.String),
   generation: NonNegativeInt,
+  completionRule: Schema.optionalKey(Schema.Literal("explicit")),
+  activity: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        revision: NonNegativeInt,
+        node: Id,
+        attempt: NonNegativeInt,
+        state: GraphAttempt.fields.state,
+        detail: Line,
+        at: Schema.optionalKey(Schema.String),
+      }),
+    ).check(Schema.isMaxLength(96)),
+  ),
+  viewedAttempt: Schema.optionalKey(GraphAttempt),
   applied: Schema.optionalKey(Schema.String),
   notified: Schema.optionalKey(Schema.String),
   lastChange: Schema.optionalKey(Schema.String),
@@ -84,6 +130,14 @@ export const GraphChange = Schema.Struct({
       promptDigest: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
     }),
     Schema.Struct({ type: Schema.Literals(["cancel", "retry"]), node: Id }),
+    Schema.Struct({
+      type: Schema.Literal("answer"),
+      node: Id,
+      attempt: NonNegativeInt,
+      runId: RunId,
+      commandId: CommandId,
+      text: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)),
+    }),
     Schema.Struct({
       type: Schema.Literal("capture"),
       node: Id,

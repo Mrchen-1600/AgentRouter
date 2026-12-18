@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  CommandId,
+  graphReportInstructions,
+  WS_METHODS,
   RuntimeMode,
   ThreadId,
   roleVariableFields,
@@ -26,7 +29,14 @@ import {
   roleTemplateConfigChanged,
   newGraphNode,
 } from "@agentrouter/client-runtime/state/task-graphs";
-import { squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
+import {
+  createEnvironmentRpcQueryAtomFamily,
+  squashAtomCommandFailure,
+} from "@agentrouter/client-runtime/state/runtime";
+import * as Option from "effect/Option";
+import { useEnvironmentThread } from "../../state/threads";
+import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
+import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { Sheet } from "../../components/ui/Sheet";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -36,6 +46,144 @@ import { uuidv4 } from "../../lib/uuid";
 import { MobileRoleTemplateEditor } from "./RoleTemplateEditor";
 
 const graphs = createTaskGraphAtoms(connectionAtomRuntime);
+const readResult = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+  tag: WS_METHODS.knowledgeRead,
+  label: "graph:submitted-result",
+  staleTimeMs: 30000,
+  idleTtlMs: 30000,
+});
+function MobileNodeDetail({
+  record: r,
+  n,
+  environmentId,
+  history = false,
+}: {
+  record: GraphRecord;
+  n: GraphRecord["attempts"][number];
+  environmentId: EnvironmentId;
+  history?: boolean;
+}) {
+  const [text, setText] = useState(""),
+    [err, setErr] = useState(""),
+    [busy, setBusy] = useState(false);
+  const state = useEnvironmentThread(
+    history ? environmentId : null,
+    history ? (n.child ?? null) : null,
+  );
+  const can = useAtomValue(graphs.change.permissionAtom(environmentId)),
+    change = useAtomCommand(graphs.change, { reportFailure: false });
+  const result = useEnvironmentQuery(
+      n.handoff ? readResult({ environmentId, input: n.handoff }) : null,
+    ),
+    styles = useMarkdownPreviewStyles();
+  const projection = Option.getOrUndefined(state.data);
+  return (
+    <View className="gap-2">
+      <Text className="text-foreground">{n.stage}</Text>
+      {n.question && (
+        <Text selectable className="text-foreground">
+          {n.question.text}
+        </Text>
+      )}
+      {result.data && (
+        <SelectableMarkdownText markdown={result.data.content} textStyle={styles.nativeTextStyle} />
+      )}
+      {result.error && <Text accessibilityRole="alert">{result.error}</Text>}
+      {history &&
+        projection?.visibleTurnItems.slice(-16).map(({ item }) =>
+          item.type === "assistant_message" ? (
+            <SelectableMarkdownText
+              key={item.id}
+              markdown={item.text}
+              textStyle={styles.nativeTextStyle}
+            />
+          ) : (
+            <Text key={item.id} selectable className="text-foreground">
+              {item.title ?? item.type}
+              {item.type === "command_execution" ? `\n${item.input}\n${item.output ?? ""}` : ""}
+            </Text>
+          ),
+        )}
+      {n.runId &&
+        (n.state === "needs_report" || (n.state === "waiting" && n.question)) &&
+        r.attempts.some((v) => v.child === n.child) && (
+          <>
+            <TextInput
+              accessibilityLabel="回复此节点"
+              placeholder="补充给这个节点…"
+              className="rounded-lg border border-border p-2 text-foreground"
+              multiline
+              maxLength={8000}
+              value={text}
+              onChangeText={setText}
+            />
+            <Action
+              label="回复此节点"
+              disabled={!can || busy || !text.trim()}
+              click={async () => {
+                if (!n.runId) return;
+                setBusy(true);
+                const res = await change({
+                  environmentId,
+                  input: {
+                    threadId: r.threadId,
+                    projectId: r.projectId,
+                    revision: r.revision,
+                    action: {
+                      type: "answer",
+                      commandId: CommandId.make(uuidv4()),
+                      node: n.id,
+                      runId: n.runId,
+                      attempt: n.attempt,
+                      text: text.trim(),
+                    },
+                  },
+                }).finally(() => setBusy(false));
+                if (res._tag === "Success") setText("");
+                else setErr(String(squashAtomCommandFailure(res)));
+              }}
+            />
+          </>
+        )}
+      {!!err && <Text accessibilityRole="alert">{err}</Text>}
+    </View>
+  );
+}
+export function MobileGraphProgress(p: GraphAddress & { environmentId: EnvironmentId }) {
+  const g = useEnvironmentQuery(
+    graphs.watch({
+      environmentId: p.environmentId,
+      input: { threadId: p.threadId, projectId: p.projectId },
+    }),
+  ).data;
+  const [selected, setSelected] = useState("");
+  if (!g || g.phase === "draft") return null;
+  return (
+    <ScrollView style={{ maxHeight: 220, flexGrow: 0 }}>
+      <View className="gap-2 p-3">
+        <Text className="font-agentrouter-medium text-foreground">{g.plan.goal}</Text>
+        {!g.completionRule && <Text>历史运行，未记录显式成果。</Text>}
+        {(g.viewedAttempt ? [g.viewedAttempt] : g.attempts).map((n) => (
+          <View key={n.id}>
+            <Action
+              label={`${g.plan.nodes.find((v) => v.id === n.id)?.title} · ${graphStateLabel[n.state]}`}
+              click={() => setSelected(selected === n.id ? "" : n.id)}
+            />
+            <Text className="text-foreground">{n.question?.text ?? n.result ?? n.stage}</Text>
+            {selected === n.id && (
+              <MobileNodeDetail
+                environmentId={p.environmentId}
+                record={g}
+                n={n}
+                history={!g.viewedAttempt}
+              />
+            )}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
 interface Props extends GraphAddress {
   environmentId: EnvironmentId;
   model: GraphPlan["model"];
@@ -105,7 +253,7 @@ function GraphSheet(p: Props) {
     }),
   );
   return q.isSuccess ? (
-    <Editor {...p} record={q.data} />
+    <Editor {...p} threadId={q.data?.threadId ?? p.threadId} record={q.data} />
   ) : (
     <Text className="text-foreground">{q.error ?? "正在读取…"}</Text>
   );
@@ -121,7 +269,7 @@ function Editor(p: Props & { record: GraphRecord | null }) {
   const [plan, setPlan] = useState<GraphPlan>(
     () => r?.plan ?? { goal: "", mode: p.mode, model: p.model, nodes: [newGraphNode(uuidv4())] },
   );
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(r?.viewedAttempt?.id ?? "");
   const [showRole, setShowRole] = useState(true);
   const [rev, setRev] = useState(r?.revision ?? 0),
     [error, setError] = useState(""),
@@ -433,6 +581,8 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                       <View className="gap-2 rounded-lg bg-subtle-strong p-3">
                         <Text selectable className="text-sm text-foreground">
                           {templatesEnabled ? preview?.text : role?.prompt}
+                          {"\n\n"}
+                          {graphReportInstructions}
                         </Text>
                         {preview?.issue && (
                           <Text className="text-xs text-muted-foreground">{preview.issue}</Text>
@@ -562,7 +712,10 @@ function Editor(p: Props & { record: GraphRecord | null }) {
               />
               {current &&
                 [current].map((node) => {
-                  const n = r.attempts.find((a) => a.id === node.id);
+                  const n =
+                    r.viewedAttempt?.id === node.id
+                      ? r.viewedAttempt
+                      : r.attempts.find((a) => a.id === node.id);
                   if (!n) return null;
                   return (
                     <View key={n.id} className="gap-2">
@@ -577,6 +730,7 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                       {n.child && n.dispatched && (
                         <Action label="打开节点线程" click={() => p.onOpenThread(n.child!)} />
                       )}
+                      <MobileNodeDetail environmentId={p.environmentId} record={r} n={n} history />
                       {n.result && (
                         <Text selectable className="text-foreground">
                           {n.result}
@@ -610,7 +764,11 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                         </Text>
                       )}
                       {(["cancel", "retry", "capture"] as const)
-                        .filter((k) => graphNodeActions(n)[k])
+                        .filter(
+                          (k) =>
+                            graphNodeActions(n)[k] &&
+                            r.attempts.some((v) => v.id === n.id && v.attempt === n.attempt),
+                        )
                         .map((k) => (
                           <Action
                             key={k}

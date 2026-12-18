@@ -1,7 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  createTaskGraphAtoms,
   graphDependencies,
   graphLaunchIssue,
   graphNodeActions,
@@ -15,6 +14,8 @@ import {
 } from "@agentrouter/client-runtime/state/task-graphs";
 import { squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
 import {
+  CommandId,
+  graphReportInstructions,
   RuntimeMode,
   ThreadId,
   isProviderAvailable,
@@ -45,8 +46,9 @@ import {
   Settings2Icon,
   WorkflowIcon,
 } from "lucide-react";
-import { connectionAtomRuntime } from "../../connection/runtime";
+import { graphs } from "../../state/taskGraph";
 import { serverEnvironment } from "../../state/server";
+import { knowledgeReadQuery } from "../../state/knowledge";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useEnvironmentQuery } from "../../state/query";
 import { cn, randomUUID } from "../../lib/utils";
@@ -70,13 +72,13 @@ import {
   DialogTrigger,
 } from "../ui/dialog";
 
-const graphs = createTaskGraphAtoms(connectionAtomRuntime);
 const WORKSPACES = {
   shared: "共享父工作区",
   worktree: "独立 Git 工作区",
   integrated: "集成前置代码",
 } satisfies Record<GraphNode["workspace"], string>;
 const PHASES = { draft: "草稿", active: "运行中", blocked: "待处理", completed: "已完成" } as const;
+const ChatMarkdown = lazy(() => import("../ChatMarkdown"));
 
 const modeLabel = (mode: RuntimeMode) => getRuntimeModeConfig(mode, "zh-CN").label;
 const modelKey = (model: GraphPlan["model"]) => JSON.stringify([model.instanceId, model.model]);
@@ -123,6 +125,7 @@ function modelName(model: GraphPlan["model"], providers: readonly ServerProvider
 }
 
 interface Props extends GraphAddress {
+  renderChild?: ((threadId: ThreadId) => ReactNode) | undefined;
   environmentId: EnvironmentId;
   model: GraphPlan["model"];
   mode: RuntimeMode;
@@ -134,6 +137,151 @@ type TemplateProps = {
   templatesEnabled: boolean;
   projectSettings?: ProjectSettingsOverrides | undefined;
 };
+
+function GraphAnswer({
+  g,
+  n,
+  environmentId,
+}: {
+  g: GraphRecord;
+  n: GraphRecord["attempts"][number];
+  environmentId: EnvironmentId;
+}) {
+  const [text, setText] = useState(""),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const send = useAtomCommand(graphs.change, { reportFailure: false }),
+    can = useAtomValue(graphs.change.permissionAtom(environmentId));
+  if (!n.runId || (n.state !== "needs_report" && !(n.state === "waiting" && n.question)))
+    return null;
+  const runId = n.runId;
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!text.trim() || busy || !can) return;
+        setBusy(true);
+        const res = await send({
+          environmentId,
+          input: {
+            projectId: g.projectId,
+            threadId: g.threadId,
+            revision: g.revision,
+            action: {
+              type: "answer",
+              attempt: n.attempt,
+              node: n.id,
+              runId,
+              text: text.trim(),
+              commandId: CommandId.make(randomUUID()),
+            },
+          },
+        }).finally(() => setBusy(false));
+        if (res._tag === "Failure") setError(String(squashAtomCommandFailure(res)));
+        else setText("");
+      }}
+    >
+      <Textarea
+        aria-label="回复此节点"
+        placeholder="补充给这个节点…"
+        value={text}
+        maxLength={8000}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <Button type="submit" size="sm" disabled={!text.trim() || busy || !can}>
+        回复此节点
+      </Button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
+
+function PublishedResult({
+  n,
+  environmentId,
+}: {
+  n: GraphRecord["attempts"][number];
+  environmentId: EnvironmentId;
+}) {
+  const q = useEnvironmentQuery(
+    n.handoff ? knowledgeReadQuery({ environmentId, input: n.handoff }) : null,
+  );
+  if (!n.handoff) return null;
+  return q.data ? (
+    <Suspense fallback={<p role="status">正在显示成果…</p>}>
+      <ChatMarkdown text={q.data.content} cwd={undefined} parseRawHtml={false} />
+    </Suspense>
+  ) : (
+    <p role="status">{q.error ?? "正在读取提交版本…"}</p>
+  );
+}
+
+export function TaskGraphProgress({
+  record: g,
+  environmentId,
+  renderChild,
+}: {
+  record: GraphRecord;
+  environmentId: EnvironmentId;
+  renderChild: (id: ThreadId) => ReactNode;
+}) {
+  const [selected, setSelected] = useState("");
+  const attempts = g.viewedAttempt ? [g.viewedAttempt] : g.attempts;
+  return (
+    <section
+      aria-label="任务图进度"
+      className="mx-auto max-h-[48vh] w-full max-w-4xl shrink-0 space-y-2 overflow-y-auto px-4 py-3 text-sm"
+    >
+      <p className="font-medium">
+        {g.plan.goal} · {PHASES[g.phase]}
+      </p>
+      {!g.completionRule && <p>历史运行，未记录显式成果。需要重新执行时请复制为新草稿。</p>}
+      {attempts.map((n) => {
+        const open = selected === n.id;
+        const node = g.plan.nodes.find((v) => v.id === n.id)!;
+        return (
+          <div key={n.id} className="rounded-lg border border-border p-2">
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setSelected(open ? "" : n.id)}
+              className="flex w-full items-center justify-between gap-2 text-start"
+            >
+              <strong>{node.title}</strong>
+              <span>{graphStateLabel[n.state]}</span>
+            </button>
+            <p className="text-xs text-muted-foreground">
+              {n.state === "pending" ? `等待 ${graphDependencies(g, node).join("、")}` : n.stage}
+            </p>
+            {(n.question?.text ||
+              (["needs_report", "handoff_failed", "failed", "interrupted"].includes(n.state) &&
+                n.result) ||
+              n.submission?.summary) && (
+              <p className="whitespace-pre-wrap">
+                {n.question?.text ?? n.result ?? n.submission?.summary}
+              </p>
+            )}
+            {!g.viewedAttempt && (
+              <GraphAnswer
+                key={`${n.attempt}:${n.runId}`}
+                g={g}
+                n={n}
+                environmentId={environmentId}
+              />
+            )}
+            {open && (
+              <>
+                <PublishedResult n={n} environmentId={environmentId} />
+                {!g.viewedAttempt && n.child && renderChild(n.child)}
+              </>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
 
 export function TaskGraphButton(p: Props) {
   const [open, setOpen] = useState(false);
@@ -225,7 +373,7 @@ function GraphBody(p: Props & TemplateProps) {
       </DialogPanel>
     );
   }
-  return <GraphForm {...p} record={watch.data} />;
+  return <GraphForm {...p} threadId={watch.data?.threadId ?? p.threadId} record={watch.data} />;
 }
 
 function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
@@ -239,7 +387,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
         nodes: [newGraphNode(randomUUID())],
       },
   );
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(record?.viewedAttempt?.id ?? "");
   const canvasSection = useRef<HTMLElement>(null);
   const inspector = useRef<HTMLDivElement>(null);
   const [editRevision, setEditRevision] = useState(record?.revision ?? 0);
@@ -262,7 +410,11 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
   const draft = !record || record.phase === "draft";
   const shown = draft ? plan : record.plan;
   const current = shown.nodes.find((node) => node.id === selected) ?? shown.nodes[0];
-  const attempt = !draft && record.attempts.find((node) => node.id === current?.id);
+  const attempt =
+    !draft &&
+    (record.viewedAttempt?.id === current?.id && record.viewedAttempt
+      ? record.viewedAttempt
+      : record.attempts.find((node) => node.id === current?.id));
   const busy = action !== null;
   const review =
     draft && p.templatesEnabled
@@ -536,8 +688,14 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 node={current}
                 attempt={attempt}
                 busy={busy}
-                operate={operate}
-                write={write}
+                operate={
+                  operate &&
+                  record.attempts.some((v) => v.id === attempt.id && v.attempt === attempt.attempt)
+                }
+                write={
+                  write &&
+                  record.attempts.some((v) => v.id === attempt.id && v.attempt === attempt.attempt)
+                }
                 send={send}
                 applyResult={applyResult}
               />
@@ -1002,6 +1160,7 @@ function NodeEditor({
             >
               {preview?.text ?? role.prompt}
             </pre>
+            <p className="px-3 pb-3 text-xs text-muted-foreground">{graphReportInstructions}</p>
             {node.after.length > 0 && (
               <p className="px-3 pb-3 text-xs text-muted-foreground">
                 前置节点完成后会追加结果及来源。
@@ -1034,6 +1193,7 @@ function RunNode(
   const { record, node, attempt } = p;
   const [included, setIncluded] = useState<readonly string[]>([]);
   const [showDiff, setShowDiff] = useState(false);
+  const [showActivity, setShowActivity] = useState(false);
   const diff = useEnvironmentQuery(
     showDiff
       ? graphs.diff({
@@ -1089,8 +1249,22 @@ function RunNode(
       )}
       {attempt.state === "waiting" && child && (
         <p className={cn("rounded-lg px-3 py-2 text-xs", tone.surface, tone.color)}>
-          打开节点线程，查看需要回答或批准的请求。
+          {attempt.question?.text ?? "打开节点线程，查看需要回答或批准的请求。"}
         </p>
+      )}
+      {attempt.stage && <p role="status">{attempt.stage}</p>}
+      {record.viewedAttempt?.child !== attempt.child ||
+      record.attempts.some((v) => v.child === attempt.child) ? (
+        <GraphAnswer g={record} n={attempt} environmentId={p.environmentId} />
+      ) : null}
+      {attempt.handoff && <PublishedResult n={attempt} environmentId={p.environmentId} />}
+      {p.renderChild && child && (
+        <>
+          <Button size="sm" variant="outline" onClick={() => setShowActivity(!showActivity)}>
+            {showActivity ? "收起执行详情" : "展开执行详情"}
+          </Button>
+          {showActivity && p.renderChild(child)}
+        </>
       )}
       {attempt.result && (
         <details className="rounded-lg bg-muted/50 p-3 text-sm">
@@ -1150,7 +1324,7 @@ function RunNode(
             disabled={!p.operate || p.busy}
             onClick={() => void p.send({ type: "cancel", node: node.id })}
           >
-            取消节点
+            {attempt.state === "cancelling" ? "再次请求停止" : "取消节点"}
           </Button>
         )}
         {actions.retry && (

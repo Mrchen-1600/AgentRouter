@@ -27,6 +27,10 @@ import {
   resolveModelDisplay,
 } from "./projection";
 import type { GitTreeSource, ProcessEvent, ProcessLane } from "./process-types";
+import { useTaskGraphRecord } from "../../state/taskGraph";
+import { graphStateLabel } from "@agentrouter/client-runtime/state/task-graphs";
+import { useAtomValue } from "@effect/atom-react";
+import { serverEnvironment } from "../../state/server";
 import { TraceDetailDrawer } from "./TraceDetailDrawer";
 import {
   resolveStatusDotClass,
@@ -91,6 +95,12 @@ export default function AgentRouterGitTree({
   const { t } = useDomainI18n(workspaceMessages);
   const rows = useThreadVisibleTurnItems(threadRef);
   const shell = useThreadShell(threadRef);
+  const config = useAtomValue(serverEnvironment.configValueAtom(threadRef.environmentId));
+  const graph = useTaskGraphRecord(
+    shell && config?.environment.capabilities.taskGraphs
+      ? { ...threadRef, projectId: shell.projectId }
+      : null,
+  );
   const connection = useThreadStatus(threadRef);
   const detail = useQuietThreadProjection(threadRef);
   const providersByEnvironment = useEnvironmentProviders();
@@ -188,6 +198,28 @@ export default function AgentRouterGitTree({
       className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground"
       aria-label={t("gittree.ariaLabel")}
     >
+      {!!graph?.activity?.length && !graph.viewedAttempt && (
+        <details
+          className="max-h-64 shrink-0 overflow-y-auto border-b border-border px-4 py-2 text-xs"
+          open
+        >
+          <summary className="cursor-pointer font-medium">
+            任务图活动 · {graph.activity.length}
+          </summary>
+          <ol>
+            {graph.activity
+              .slice(-12)
+              .reverse()
+              .map((a) => (
+                <li key={a.revision} className="mt-1">
+                  {graph.plan.nodes.find((n) => n.id === a.node)?.title} ·{" "}
+                  {graphStateLabel[a.state]}
+                  {a.detail ? ` · ${a.detail}` : ""}
+                </li>
+              ))}
+          </ol>
+        </details>
+      )}
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 px-4 py-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">

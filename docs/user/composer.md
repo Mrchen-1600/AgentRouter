@@ -18,7 +18,11 @@ Open **任务图** in the composer. Give each agent a task and a role: use **开
 
 On web and desktop, select a card in **执行关系** to configure that agent. Arrows run from a prerequisite to the node that waits for it. Choose prerequisites in the node settings; a node with none can start independently. **执行设置** shows the model and runtime mode, including what the node inherits. For a joint review, give the reviewer both developers as prerequisites and select **集成前置代码** as its workspace. Results from prerequisite nodes are added when they finish.
 
-Save a draft to return to it without running a model. Starting freezes the plan. Reopen **任务图** in the parent thread to check results, cancel one node, or retry an interrupted one. Other branches continue. The server keeps the plan across disconnections and restarts. If a provider cannot resume, the node needs an explicit retry.
+Save a draft without running a model. Starting freezes the plan and shows node progress in the parent conversation. Expand a node there to inspect its work. Opening **任务图** from a node thread returns to its graph and selects that node.
+
+A reply that asks a question or ends without submitting a result leaves the node open. Reply on its card or in its thread to continue the same attempt. Use the approval controls for a permission request. Dependent nodes start only after every prerequisite explicitly submits its result, the submitted version is readable on the shared task blackboard, and any required code changes are fixed. Editing the blackboard later does not change that version.
+
+Cancel stops only the selected node. A running node shows the stop request until its outcome is known; unrelated branches can continue. Retry after a confirmed stop creates a new attempt. After reconnecting, reopen the graph to see the server's state. Older runs that predate explicit handoffs keep their history; copy one as a draft to run it with the new completion rule.
 
 Independent worktrees start from a committed version. If a developer leaves uncommitted files, select which ones to include when fixing its result version; unselected files stay in the child's worktree. The reviewer sees the fixed results together. Check the version diff before approving application to a clean parent checkout. If the parent branch or commit has changed, make a new plan based on its current version.
 

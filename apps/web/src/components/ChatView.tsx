@@ -123,7 +123,8 @@ import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { assistantCitationFromLocation } from "../lib/assistantCitationNavigation";
 import { ThreadTaskDeliveries } from "./chat/TaskDelivery";
-import { TaskGraphButton } from "./chat/TaskGraph";
+import { TaskGraphButton, TaskGraphProgress } from "./chat/TaskGraph";
+import { useTaskGraphRecord } from "../state/taskGraph";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { useStore } from "zustand";
 import { shallow } from "zustand/vanilla/shallow";
@@ -347,7 +348,7 @@ import {
   shouldRefocusComposerOnWindowFocus,
 } from "./ChatView.logic";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import { useComposerHandleContext } from "../composerHandleContext";
+import { ComposerHandleContext, useComposerHandleContext } from "../composerHandleContext";
 import { clampFileAttachmentUploadBytes } from "@agentrouter/client-runtime/state/attachments";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { assetEnvironment } from "../state/assets";
@@ -3242,10 +3243,37 @@ export default function ChatView(props: ChatViewProps) {
     openToolDiff: onOpenToolDiffStable,
     runShellCommand: runSideChatShellCommandStable,
   };
+  const graph = useTaskGraphRecord(
+    !embedded && isServerThread && serverConfig?.environment.capabilities.taskGraphs && activeThread
+      ? {
+          threadId: activeThread.id,
+          projectId: activeThread.projectId,
+          environmentId: activeThread.environmentId,
+        }
+      : null,
+  );
 
   if (!activeThread) {
     return embedded ? null : <NoActiveThreadState />;
   }
+  const renderGraphChild = (id: ThreadId) => (
+    <div
+      key={id}
+      data-side-chat-pane=""
+      className="relative flex h-[40vh] min-h-56 overflow-hidden rounded-lg border border-border"
+    >
+      <BackgroundThreadContext value>
+        <ComposerHandleContext value={null}>
+          <ChatView
+            routeKind="server"
+            environmentId={activeThread.environmentId}
+            threadId={id}
+            embedded={sideChatParentPanel}
+          />
+        </ComposerHandleContext>
+      </BackgroundThreadContext>
+    </div>
+  );
 
   const rightPanelContent = activeThreadRef ? (
     <RightPanelSurfaceContent
@@ -3471,6 +3499,14 @@ export default function ChatView(props: ChatViewProps) {
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
+                {graph && graph.phase !== "draft" && (
+                  <TaskGraphProgress
+                    key={activeThread.id}
+                    record={graph}
+                    environmentId={activeThread.environmentId}
+                    renderChild={renderGraphChild}
+                  />
+                )}
                 {activeThreadRef && isServerThread ? (
                   <ThreadTaskDeliveries thread={activeThreadRef} />
                 ) : null}
@@ -3568,7 +3604,9 @@ export default function ChatView(props: ChatViewProps) {
                   onIsAtEndChange={onIsAtEndChangeStable}
                   onViewportAttach={attachTimelineViewport}
                   onFooterGrow={onTimelineFooterGrowStable}
-                  hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
+                  hideEmptyPlaceholder={
+                    isDraftHeroState || threadDetailLoading || (!!graph && graph.phase !== "draft")
+                  }
                   emptyPlaceholderInset={composerReservedHeight}
                   topFadeEnabled={!hasTimelineTopBanner}
                   {...(threadHistoryControls === undefined
@@ -3775,6 +3813,7 @@ export default function ChatView(props: ChatViewProps) {
                                 taskGraphAction={
                                   !embedded ? (
                                     <TaskGraphButton
+                                      renderChild={renderGraphChild}
                                       key={activeThreadKey}
                                       environmentId={activeThread.environmentId}
                                       projectId={activeThread.projectId}

@@ -23,7 +23,7 @@ import {
   snoozeWakeLabel,
 } from "@agentrouter/client-runtime/state/thread-settled";
 import type { WorktreeSetupCardProps } from "./worktree-setup-card";
-import { MobileTaskGraph } from "./TaskGraph";
+import { MobileTaskGraph, MobileGraphProgress } from "./TaskGraph";
 import type { ComposerTextPaste } from "../../native/AgentRouterComposerEditor.types";
 import { type EnvironmentConnectionPhase } from "@agentrouter/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@agentrouter/client-runtime/state/shell";
@@ -1490,6 +1490,14 @@ function ThreadDetailBody(
             )}
           >
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
+              {props.serverConfig?.environment.capabilities.taskGraphs && !props.draftMode && (
+                <MobileGraphProgress
+                  key={selectedThreadKey}
+                  threadId={props.selectedThread.id}
+                  projectId={props.selectedThread.projectId}
+                  environmentId={props.environmentId}
+                />
+              )}
               <ThreadFeed
                 toolCallVisibility={toolCallVisibility}
                 environmentId={props.environmentId}
