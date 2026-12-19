@@ -236,6 +236,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.taskDeliverySubmit]: "taskDelivery",
   [WS_METHODS.taskGraphWatch]: "taskGraph",
   [WS_METHODS.taskGraphDiff]: "taskGraph",
+  [WS_METHODS.taskGraphReadResultFile]: "taskGraph",
   [WS_METHODS.taskGraphChange]: "taskGraph",
   [WS_METHODS.taskGraphApply]: "taskGraph",
   [WS_METHODS.taskDeliveryDecide]: "taskDelivery",

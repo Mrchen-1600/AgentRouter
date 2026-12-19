@@ -3,6 +3,7 @@ import { AgentRoleId, AgentRoleValues, ROLE_PROMPT_GRAPH_MAX } from "./agentRole
 import {
   CommandId,
   NonNegativeInt,
+  PositiveInt,
   ProjectId,
   RunId,
   ThreadId,
@@ -162,6 +163,19 @@ export const GraphDiff = Schema.Struct({
   sha: Schema.String,
   text: Schema.String,
   truncated: Schema.Boolean,
+});
+export const GraphResultFileInput = Schema.Struct({
+  ...GraphAddress.fields,
+  node: Id,
+  attempt: PositiveInt,
+  historyId: KnowledgeHistoryId,
+  path: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4096)),
+});
+export type GraphResultFileInput = typeof GraphResultFileInput.Type;
+export const GraphResultFile = Schema.Struct({
+  path: Schema.String,
+  sha: Schema.String,
+  text: Schema.String,
 });
 export class GraphError extends Schema.TaggedError<GraphError>()("GraphError", {
   message: Schema.String,

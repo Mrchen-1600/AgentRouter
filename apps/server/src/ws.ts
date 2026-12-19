@@ -2380,6 +2380,7 @@ export const layerWsRpc = (
         [WS_METHODS.taskDeliveryList]: (input) => taskDelivery.list(input),
         [WS_METHODS.taskGraphWatch]: (input) => taskGraphs.watch(input),
         [WS_METHODS.taskGraphDiff]: (input) => taskGraphs.diff(input),
+        [WS_METHODS.taskGraphReadResultFile]: (input) => taskGraphs.readResultFile(input),
         [WS_METHODS.taskGraphChange]: (input) => taskGraphs.change(input),
         [WS_METHODS.taskGraphApply]: (input) => taskGraphs.apply(input),
         [WS_METHODS.taskDeliverySubscribe]: (input) => taskDelivery.subscribe(input),

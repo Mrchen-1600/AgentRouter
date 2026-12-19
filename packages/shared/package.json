@@ -511,6 +511,10 @@
       "types": "./src/markdownLinks.ts",
       "import": "./src/markdownLinks.ts"
     },
+    "./graphResultReferences": {
+      "types": "./src/graphResultReferences.ts",
+      "import": "./src/graphResultReferences.ts"
+    },
     "./fileLinks": {
       "types": "./src/fileLinks.ts",
       "import": "./src/fileLinks.ts"

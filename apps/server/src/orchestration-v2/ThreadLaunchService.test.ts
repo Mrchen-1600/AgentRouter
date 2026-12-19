@@ -45,6 +45,7 @@ import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
@@ -362,11 +363,34 @@ it.effect(
         folderForThread: () => Effect.succeedNone,
       }),
     });
+    const fixedSha = "a".repeat(40);
+    const fixedBlob = "b".repeat(40);
+    const fixedSource = "const version = 'historical';\n";
     const layer = Graphs.layer.pipe(
       Layer.provideMerge(GraphKnowledge.layer.pipe(Layer.provide(GraphProjection.layer))),
       Layer.provide(NodeCrypto.layer),
       Layer.provideMerge(harness.layer),
-      Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
+      Layer.provide(
+        Layer.mock(GitVcsDriver.GitVcsDriver)({
+          execute: ({ args }) =>
+            Effect.sync(() => {
+              if (args.includes("ls-tree")) {
+                assert.include(args, fixedSha);
+              } else {
+                assert.include(args, fixedBlob);
+              }
+              return {
+                exitCode: ChildProcessSpawner.ExitCode(0),
+                stdout: args.includes("ls-tree")
+                  ? `100644 blob ${fixedBlob} ${fixedSource.length}\tsrc/report.ts\0`
+                  : fixedSource,
+                stderr: "",
+                stdoutTruncated: false,
+                stderrTruncated: false,
+              };
+            }),
+        }),
+      ),
       Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "agentrouter-graph-test-" })),
       Layer.provide(NodeServices.layer),
     );
@@ -571,7 +595,7 @@ it.effect(
           key: "final",
           summary: "核实的结论",
           body: `${"上游材料。".repeat(450)}复核由负责人执行。`,
-          evidence: ["虚构资料 B"],
+          evidence: ["虚构资料 B", "src/report.ts:1,2"],
         };
         yield* graphs.acceptReport(child, run.id, input);
         yield* graphs.acceptReport(child, run.id, input);
@@ -838,6 +862,43 @@ it.effect(
       assert.include(
         (yield* board.read(done.attempts[0]!.handoff!, addr.threadId)).content,
         "复核由负责人执行",
+      );
+      const source = {
+        ...addr,
+        node: joined.attempts[0]!.id,
+        attempt: joined.attempts[0]!.attempt,
+        historyId: done.attempts[0]!.handoff!.historyId,
+        path: "src/report.ts",
+      };
+      assert.include(
+        (yield* Effect.flip(graphs.readResultFile(source))).message,
+        "该节点未固定代码版本",
+      );
+      assert.include(
+        (yield* Effect.flip(graphs.readResultFile({ ...source, attempt: source.attempt + 1 })))
+          .message,
+        "节点尝试或已提交的报告版本不可用",
+      );
+      const historical = { ...done.attempts[0]!, sha: fixedSha };
+      const next = {
+        ...done,
+        parentCheckout: project.workspaceRoot,
+        attempts: [
+          { ...historical, attempt: historical.attempt + 1, sha: "c".repeat(40) },
+          ...done.attempts.slice(1),
+        ],
+      };
+      yield* db`UPDATE task_graph_children SET prior_json=${JSON.stringify(historical)} WHERE child_id=${child}`;
+      yield* db`UPDATE task_graphs SET body=${JSON.stringify(next)} WHERE thread_id=${addr.threadId}`;
+      assert.deepEqual(yield* graphs.readResultFile(source), {
+        path: source.path,
+        sha: fixedSha,
+        text: fixedSource,
+      });
+      assert.include(
+        (yield* Effect.flip(graphs.readResultFile({ ...source, path: "src/unrelated.ts" })))
+          .message,
+        "不在此报告的引用",
       );
     }).pipe(Effect.provide(layer));
   },

@@ -78,7 +78,7 @@ function SavedNodeFiles({
         })
       : null,
   );
-  if (!n) return null;
+  if (!g || !n) return null;
   return (
     <div className="space-y-2 px-2 text-xs">
       {n.submission && (
@@ -108,7 +108,9 @@ function SavedNodeFiles({
           </Button>
         )}
       </div>
-      {show === "report" && <PublishedGraphResult n={n} environmentId={threadRef.environmentId} />}
+      {show === "report" && (
+        <PublishedGraphResult address={g} n={n} environmentId={threadRef.environmentId} />
+      )}
       {show === "diff" && canDiff && (
         <pre className="overflow-auto whitespace-pre-wrap">
           {diff.error ??
@@ -259,6 +261,7 @@ export function SemanticFileExplorer({
   const rows = useThreadVisibleTurnItems(threadRef);
   const shell = useThreadShell(threadRef);
   const detail = useQuietThreadProjection(threadRef);
+  const lineage = shell?.lineage ?? detail?.projection.thread.lineage;
   const providersByEnvironment = useEnvironmentProviders();
   const providers = providersByEnvironment.get(environmentId) ?? EMPTY_PROVIDERS;
 
@@ -663,7 +666,7 @@ export function SemanticFileExplorer({
       ) : null}
 
       <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-2.5">
-        {missingRoot && shell?.lineage.graphNode && projectId ? (
+        {missingRoot && lineage?.graphNode && projectId ? (
           <SavedNodeFiles threadRef={threadRef} projectId={projectId} />
         ) : !ready && error ? null : !ready && directoryEntries.length === 0 ? (
           <div className="px-2 py-4 text-xs text-muted-foreground">正在加载工作区文件...</div>

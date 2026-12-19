@@ -46,6 +46,12 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("requires filesystem permission to read task graph version contents", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.taskGraphReadResultFile)).toBe(
+      AuthFilesystemReadScope,
+    );
+  });
+
   it("keeps triage, which seeds an agent that reads logs and the database, behind operate scope", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.serverPrepareTriage)).toBe(
       AuthOrchestrationOperateScope,

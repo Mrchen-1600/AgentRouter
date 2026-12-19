@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  AuthFilesystemReadScope,
   CommandId,
   graphReportInstructions,
   WS_METHODS,
@@ -34,9 +35,18 @@ import {
   createEnvironmentRpcQueryAtomFamily,
   squashAtomCommandFailure,
 } from "@agentrouter/client-runtime/state/runtime";
+import { parseComposerContextHref } from "@agentrouter/shared/composerContextReferences";
+import {
+  GRAPH_RESULT_FILE_REFERENCE_KIND,
+  graphResultFileLine,
+  renderGraphResultReferences,
+  type GraphResultFileTarget,
+} from "@agentrouter/shared/graphResultReferences";
 import * as Option from "effect/Option";
 import { useEnvironmentThread } from "../../state/threads";
+import { useEnvironmentScope } from "../../state/session";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
+import { SourceFileSurface } from "../files/SourceFileSurface";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { Sheet } from "../../components/ui/Sheet";
@@ -56,18 +66,82 @@ const readResult = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
 
 function MobilePublishedGraphResult({
   n,
+  address,
   environmentId,
 }: {
   n: GraphRecord["attempts"][number];
+  address: GraphAddress;
   environmentId: EnvironmentId;
 }) {
   const result = useEnvironmentQuery(
     n.handoff ? readResult({ environmentId, input: n.handoff }) : null,
   );
   const styles = useMarkdownPreviewStyles();
+  const [target, setTarget] = useState<GraphResultFileTarget | null>(null);
+  const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
+  const file = useEnvironmentQuery(
+    target && n.handoff && n.sha && canReadFiles
+      ? graphs.readResultFile({
+          environmentId,
+          input: {
+            projectId: address.projectId,
+            threadId: address.threadId,
+            node: n.id,
+            attempt: n.attempt,
+            historyId: n.handoff.historyId,
+            path: target.path,
+          },
+        })
+      : null,
+  );
   if (!n.handoff) return null;
-  return result.data ? (
-    <SelectableMarkdownText markdown={result.data.content} textStyle={styles.nativeTextStyle} />
+  const report = result.data
+    ? renderGraphResultReferences(result.data.content, !!n.sha && canReadFiles)
+    : null;
+  const line = file.data && target ? graphResultFileLine(file.data.text, target.line) : null;
+  return report ? (
+    <>
+      <SelectableMarkdownText
+        markdown={report.markdown}
+        textStyle={styles.nativeTextStyle}
+        onLinkPress={(href) => {
+          const link = parseComposerContextHref(href);
+          const reference =
+            link?.kind === GRAPH_RESULT_FILE_REFERENCE_KIND
+              ? report.targets.get(link.contextId)
+              : null;
+          if (reference) setTarget(reference);
+        }}
+      />
+      {report.hasReferences && !n.sha && (
+        <Text className="text-xs text-muted-foreground">该节点未固定代码版本。</Text>
+      )}
+      {target && (
+        <Sheet title="任务图固定版本" onClose={() => setTarget(null)}>
+          {file.error ? (
+            <Text accessibilityRole="alert" className="p-4 text-foreground">
+              {file.error}
+            </Text>
+          ) : file.data ? (
+            <View className="flex-1">
+              <Text selectable className="px-4 py-2 text-muted-foreground">
+                {file.data.path} · {file.data.sha.slice(0, 12)} ·{" "}
+                {line === null ? `固定版本中没有第 ${target.line} 行。` : `第 ${line} 行`}
+              </Text>
+              <SourceFileSurface
+                key={`${file.data.sha}:${file.data.path}:${target.line}`}
+                path={file.data.path}
+                contents={file.data.text}
+                initialLine={line}
+                embedded
+              />
+            </View>
+          ) : (
+            <Text className="p-4 text-muted-foreground">正在读取固定版本…</Text>
+          )}
+        </Sheet>
+      )}
+    </>
   ) : result.error ? (
     <Text accessibilityRole="alert" className="text-foreground">
       {result.error}
@@ -110,7 +184,7 @@ function MobileNodeDetail({
         </Text>
       )}
       {showResult && n.handoff && (
-        <MobilePublishedGraphResult n={n} environmentId={environmentId} />
+        <MobilePublishedGraphResult address={r} n={n} environmentId={environmentId} />
       )}
       {history &&
         projection?.visibleTurnItems.slice(-16).map(({ item }) =>
@@ -284,7 +358,11 @@ function MobileGraphProgress({
                 {results.map(({ node, attempt }) => (
                   <View key={node.id} className="gap-1">
                     <Text className="text-muted-foreground">{node.title}</Text>
-                    <MobilePublishedGraphResult n={attempt} environmentId={environmentId} />
+                    <MobilePublishedGraphResult
+                      address={g}
+                      n={attempt}
+                      environmentId={environmentId}
+                    />
                   </View>
                 ))}
               </View>

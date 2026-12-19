@@ -75,6 +75,32 @@ it.live(
       );
       assert.include(conflict.message, "shared");
       assert.equal(yield* fs.readFileString(`${cwd}/shared`), "initial\n");
+      yield* fs.writeFileString(`${cwd}/ui`, "current checkout\n");
+      yield* cmd(cwd, "worktree", "remove", "--force", a.cwd);
+      assert.equal(yield* api.readResultFile(cwd, a1, "ui"), "first");
+      assert.equal(yield* api.readResultFile(cwd, snapshot, "new-view"), "include");
+      assert.include(
+        (yield* Effect.flip(api.readResultFile(cwd, snapshot, "private-notes"))).message,
+        "不在此固定版本",
+      );
+      yield* fs.symlink("ui", `${cwd}/shortcut`);
+      yield* fs.writeFileString(`${cwd}/large`, "a".repeat(1024 * 1024 + 1));
+      yield* fs.writeFileString(`${cwd}/binary`, "\0");
+      yield* cmd(cwd, "add", "shortcut", "large", "binary");
+      yield* cmd(cwd, "commit", "-m", "non-previewable files");
+      const head = yield* api.head(cwd);
+      assert.include((yield* Effect.flip(api.readResultFile(cwd, head, "large"))).message, "1 MiB");
+      assert.include(
+        (yield* Effect.flip(api.readResultFile(cwd, head, "binary"))).message,
+        "UTF-8",
+      );
+      assert.include(
+        (yield* Effect.flip(api.readResultFile(cwd, "0".repeat(40), "ui"))).message,
+        "固定代码版本不可用",
+      );
+      for (const path of ["shortcut", "../ui", "/tmp/ui"]) {
+        assert.isTrue(yield* Effect.isFailure(api.readResultFile(cwd, head, path)));
+      }
     }).pipe(
       Effect.provide(
         Git.layer.pipe(

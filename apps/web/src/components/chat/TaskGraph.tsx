@@ -221,12 +221,12 @@ export function TaskGraphProgress({
       aria-label="任务图进度"
       data-task-graph-results={hasResults && expanded ? "" : undefined}
       className={cn(
-        "mx-auto min-h-0 max-h-[48vh] w-full max-w-4xl shrink-0 space-y-2 overflow-y-auto px-4 py-3 text-sm",
+        "mx-auto flex min-h-0 max-h-[48vh] w-full max-w-4xl shrink-0 flex-col gap-2 px-4 py-3 text-sm",
         "data-task-graph-results:has-[~[data-timeline-empty]]:max-h-none data-task-graph-results:has-[~[data-timeline-empty]]:flex-1",
       )}
     >
       {hasResults && (
-        <div className="sticky top-0 z-10 rounded-md border border-border bg-background">
+        <div className="shrink-0 rounded-md border border-border bg-background">
           <CollapsibleSectionHeader
             expanded={expanded}
             aria-controls={bodyId}
@@ -239,7 +239,7 @@ export function TaskGraphProgress({
           </CollapsibleSectionHeader>
         </div>
       )}
-      <div id={bodyId} hidden={!expanded} className="space-y-2">
+      <div id={bodyId} hidden={!expanded} className="min-h-0 space-y-2 overflow-y-auto">
         {expanded && (
           <>
             <p role="status" className="font-medium">
@@ -255,7 +255,7 @@ export function TaskGraphProgress({
                 {results.map(({ node, attempt }) => (
                   <div key={node.id} className="space-y-1">
                     <h3 className="text-muted-foreground">{node.title}</h3>
-                    <PublishedGraphResult n={attempt} environmentId={environmentId} />
+                    <PublishedGraphResult address={g} n={attempt} environmentId={environmentId} />
                   </div>
                 ))}
               </section>
@@ -300,7 +300,7 @@ export function TaskGraphProgress({
                   {open && (
                     <>
                       {!results.some(({ attempt }) => attempt === n) && (
-                        <PublishedGraphResult n={n} environmentId={environmentId} />
+                        <PublishedGraphResult address={g} n={n} environmentId={environmentId} />
                       )}
                       {!g.viewedAttempt && n.child && renderChild(n.child)}
                     </>
@@ -1294,7 +1294,9 @@ function RunNode(
       record.attempts.some((v) => v.child === attempt.child) ? (
         <GraphAnswer g={record} n={attempt} environmentId={p.environmentId} />
       ) : null}
-      {attempt.handoff && <PublishedGraphResult n={attempt} environmentId={p.environmentId} />}
+      {attempt.handoff && (
+        <PublishedGraphResult address={record} n={attempt} environmentId={p.environmentId} />
+      )}
       {p.renderChild && child && (
         <>
           <Button size="sm" variant="outline" onClick={() => setShowActivity(!showActivity)}>

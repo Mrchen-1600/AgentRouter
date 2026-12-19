@@ -17,12 +17,17 @@ import {
   GraphAttempt,
   GraphChange,
   type GraphDiffInput,
+  type GraphResultFileInput,
   type GraphNode,
   type GraphPlan,
   type ModelSelection,
   type RuntimeMode,
 } from "@agentrouter/contracts";
 import { rolePromptDigest } from "@agentrouter/shared/rolePromptDigest";
+import {
+  graphResultReferences,
+  isGraphResultFilePath,
+} from "@agentrouter/shared/graphResultReferences";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -1110,7 +1115,43 @@ const make = Effect.gen(function* () {
       return yield* fail("父线程已切换工作区。");
     return yield* git.diff(g.parentCheckout, g.base, sha);
   });
-  return { change, apply, watch, start, diff, load, acceptReport, reportAsAgent };
+  const readResultFile = Effect.fn("TaskGraph.readResultFile")(function* (
+    input: GraphResultFileInput,
+  ) {
+    if (!isGraphResultFilePath(input.path)) return yield* fail("文件引用必须是仓库相对路径。");
+    const graph = yield* load(input);
+    if (!graph) return yield* fail("任务图不可用。");
+    const [row] = yield* sql<{
+      child_id: string;
+      prior_json: string | null;
+    }>`SELECT child_id,prior_json FROM task_graph_children WHERE thread_id=${input.threadId} AND node_id=${input.node} AND attempt=${input.attempt}`.pipe(
+      Effect.mapError(storageError),
+    );
+    const attempt = row?.prior_json
+      ? yield* decodeAttempt(row.prior_json).pipe(Effect.mapError(storageError))
+      : graph.attempts.find((node) => node.id === input.node && node.attempt === input.attempt);
+    if (
+      !attempt?.child ||
+      attempt.child !== row?.child_id ||
+      attempt.handoff?.historyId !== input.historyId
+    )
+      return yield* fail("节点尝试或已提交的报告版本不可用。");
+    if (!attempt.sha || !graph.parentCheckout) return yield* fail("该节点未固定代码版本。");
+    const context = yield* rootContext(graph);
+    if (!context.parent || context.root !== graph.parentCheckout)
+      return yield* fail("固定版本所在的原工作区不可用。");
+    const report = yield* knowledge
+      .read(attempt.handoff, graph.threadId)
+      .pipe(Effect.mapError(() => fail("已提交的报告版本不可用。")));
+    if (!graphResultReferences(report.content).some((reference) => reference.path === input.path))
+      return yield* fail("该文件不在此报告的引用中。");
+    return {
+      path: input.path,
+      sha: attempt.sha,
+      text: yield* git.readResultFile(graph.parentCheckout, attempt.sha, input.path),
+    };
+  });
+  return { change, apply, watch, start, diff, readResultFile, load, acceptReport, reportAsAgent };
 });
 export class TaskGraphService extends Context.Service<
   TaskGraphService,

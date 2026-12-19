@@ -1,4 +1,5 @@
 import { GraphError } from "@agentrouter/contracts";
+import { isGraphResultFilePath } from "@agentrouter/shared/graphResultReferences";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -7,6 +8,8 @@ import * as Git from "../vcs/GitVcsDriver.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 
 const fail = (message: string) => new GraphError({ message });
+const RESULT_FILE_MAX_BYTES = 1024 * 1024;
+const OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 export const makeGraphGit = Effect.gen(function* () {
   const git = yield* Git.GitVcsDriver;
   const fs = yield* FileSystem.FileSystem;
@@ -183,6 +186,44 @@ export const makeGraphGit = Effect.gen(function* () {
       .pipe(Effect.mapError(() => fail("无法读取版本差异。")));
     return { base, sha, text: output.stdout, truncated: output.stdoutTruncated };
   });
+  const readResultFile = Effect.fn("TaskGraphGit.readResultFile")(function* (
+    cwd: string,
+    sha: string,
+    relativePath: string,
+  ) {
+    if (!OBJECT_ID.test(sha)) return yield* fail("固定代码版本不可用。");
+    if (!isGraphResultFilePath(relativePath)) return yield* fail("文件引用必须是仓库相对路径。");
+    const read = (args: readonly string[], maxOutputBytes: number) =>
+      git
+        .execute({
+          cwd,
+          operation: "taskGraph.readResultFile",
+          args: ["--no-replace-objects", ...args],
+          maxOutputBytes,
+        })
+        .pipe(Effect.mapError(() => fail("固定代码版本不可用。")));
+    const entry = yield* read(
+      ["--literal-pathspecs", "ls-tree", "-l", "-z", "--full-tree", sha, "--", relativePath],
+      32 * 1024,
+    );
+    if (!entry.stdout && !entry.stdoutTruncated) return yield* fail("该文件不在此固定版本中。");
+    const headerEnd = entry.stdout.indexOf("\t");
+    const [, blob, size] =
+      /^100(?:644|755) blob ([a-f0-9]+) +(\d+)$/.exec(entry.stdout.slice(0, headerEnd)) ?? [];
+    if (
+      entry.stdoutTruncated ||
+      !blob ||
+      size === undefined ||
+      !OBJECT_ID.test(blob) ||
+      entry.stdout.slice(headerEnd + 1) !== `${relativePath}\0`
+    )
+      return yield* fail("此引用不是固定版本中的普通文件。");
+    if (Number(size) > RESULT_FILE_MAX_BYTES) return yield* fail("该文件超过 1 MiB，无法预览。");
+    const output = yield* read(["cat-file", "blob", blob], RESULT_FILE_MAX_BYTES);
+    if (output.stdoutTruncated) return yield* fail("该文件超过 1 MiB，无法预览。");
+    if (/[\u0000\uFFFD]/.test(output.stdout)) return yield* fail("该文件无法按 UTF-8 文本预览。");
+    return output.stdout;
+  });
   const apply = Effect.fn("TaskGraphGit.apply")(function* (
     cwd: string,
     base: string,
@@ -211,5 +252,16 @@ export const makeGraphGit = Effect.gen(function* () {
       Effect.mapError(() => fail("项目仓库不包含父工作区基线；不能创建独立 worktree。")),
       Effect.asVoid,
     );
-  return { head, branch, verifyCheckout, prepare, capture, apply, diff, files, requireBase };
+  return {
+    head,
+    branch,
+    verifyCheckout,
+    prepare,
+    capture,
+    apply,
+    diff,
+    readResultFile,
+    files,
+    requireBase,
+  };
 });

@@ -386,7 +386,9 @@ it("shows a waiting agent and its blocked dependent on the same graph without na
   };
   const reportQuery = knowledgeReadQuery({ environmentId, input: report });
   calls.result.mockImplementation((atom) =>
-    atom === reportQuery ? { content: "## 登录审查结论\n检查全部通过。" } : undefined,
+    atom === reportQuery
+      ? { content: "## 登录审查结论\n检查全部通过。\n\n- src/auth.ts:12,34" }
+      : undefined,
   );
   await screen.rerender(
     <TaskGraphProgress
@@ -404,5 +406,10 @@ it("shows a waiting agent and its blocked dependent on the same graph without na
     />,
   );
   await expect.element(screen.getByRole("heading", { name: "登录审查结论" })).toBeVisible();
+  await expect.element(screen.getByText("src/auth.ts:12,34")).toBeVisible();
+  await expect.element(screen.getByText("该节点未固定代码版本。")).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "查看 src/auth.ts 第 12 行" }))
+    .not.toBeInTheDocument();
   await expect.element(screen.getByText(`执行详情：${child}`)).not.toBeInTheDocument();
 });

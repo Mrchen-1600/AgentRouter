@@ -34,6 +34,12 @@ export function createTaskGraphAtoms<R, E>(runtime: Atom.AtomRuntime<R | Environ
       staleTimeMs: 0,
       idleTtlMs: 1000,
     }),
+    readResultFile: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "task-graph:read-result-file",
+      tag: WS_METHODS.taskGraphReadResultFile,
+      staleTimeMs: 30_000,
+      idleTtlMs: 30_000,
+    }),
     change: createEnvironmentRpcCommand(runtime, {
       label: "task-graph:change",
       tag: WS_METHODS.taskGraphChange,

@@ -22,6 +22,8 @@ Save a draft without running a model. Starting freezes the plan and shows node p
 
 When the graph finishes, **任务图成果** in the parent conversation shows the reports submitted by the final nodes. It opens by default in an empty conversation and folds away when you continue chatting. Select its header to expand or collapse it.
 
+Select a line number in a file reference to inspect the code from the node's fixed version. A report without a fixed code version keeps its references as text.
+
 A reply that asks a question or ends without submitting a result leaves the node open. Reply on its card or in its thread to continue the same attempt. Use the approval controls for a permission request. Dependent nodes start only after every prerequisite explicitly submits its result, the submitted version is readable on the shared task blackboard, and any required code changes are fixed. Editing the blackboard later does not change that version.
 
 Cancel stops only the selected node. A running node shows the stop request until its outcome is known; unrelated branches can continue. Retry after a confirmed stop creates a new attempt. After reconnecting, reopen the graph to see the server's state. Older runs that predate explicit handoffs keep their history; copy one as a draft to run it with the new completion rule.
