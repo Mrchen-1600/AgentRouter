@@ -117,7 +117,15 @@ import { resolveProjectSettings } from "@agentrouter/shared/projectSettings";
 import { resolveThreadReferenceCopyTarget } from "@agentrouter/client-runtime/thread-reference";
 import { resolveTerminalSessionLabel } from "@agentrouter/shared/terminalLabels";
 import { useAtomValue } from "@effect/atom-react";
-import { type SetStateAction, use, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type SetStateAction,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -3496,14 +3504,20 @@ export default function ChatView(props: ChatViewProps) {
             />
             <div
               {...conversationArea}
-              className="relative flex min-h-0 flex-1 flex-col bg-background"
+              className={cn(
+                "relative flex min-h-0 flex-1 flex-col bg-background",
+                "has-[>[data-task-graph-results]]:has-[>[data-timeline-empty]]:pb-(--composer-inset)",
+                "[&:has(>[data-task-graph-results])>[data-timeline-empty]]:hidden",
+              )}
+              style={{ "--composer-inset": `${composerTimelineInset}px` } as CSSProperties}
             >
               <WorkspaceMutationIdContext value={workspaceMutationId}>
                 {graph && graph.phase !== "draft" && (
                   <TaskGraphProgress
-                    key={activeThread.id}
+                    key={displayedTimelineKey}
                     record={graph}
                     environmentId={activeThread.environmentId}
+                    defaultExpanded={timelineEmpty && timelineFooter === null && !isWorking}
                     renderChild={renderGraphChild}
                   />
                 )}

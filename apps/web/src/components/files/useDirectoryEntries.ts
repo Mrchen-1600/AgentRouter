@@ -1,16 +1,24 @@
-import type { EnvironmentId, ProjectEntry } from "@agentrouter/contracts";
+import {
+  ProjectListEntriesError,
+  type EnvironmentId,
+  type ProjectEntry,
+} from "@agentrouter/contracts";
 import { useAtomMount, useAtomSubscribe } from "@effect/atom-react";
 import { executeAtomQuery } from "@agentrouter/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
+import * as Schema from "effect/Schema";
 import { useEffect, useRef, useState } from "react";
 
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 
+const isListError = Schema.is(ProjectListEntriesError);
 export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
   const [directories, setDirectories] = useState(new Map<string, readonly ProjectEntry[]>());
-  const [errors, setErrors] = useState(new Map<string, string>());
+  const [errors, setErrors] = useState(
+    new Map<string, { message: string; missingRoot: boolean }>(),
+  );
   const [pending, setPending] = useState(1);
   const [loadingDirectories, setLoadingDirectories] = useState<ReadonlySet<string>>(
     () => new Set([""]),
@@ -62,11 +70,19 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
         } else {
           loaded.current.delete(directoryPath);
           const cause = Cause.squash(result.cause);
+          const missingRoot =
+            directoryPath === "" &&
+            isListError(cause) &&
+            cause.failure === "workspace_root_not_found";
+          if (missingRoot) {
+            loaded.current.clear();
+            setDirectories(new Map());
+          }
           setErrors((previous) =>
-            new Map(previous).set(
-              directoryPath,
-              cause instanceof Error ? cause.message : "Unable to load folder.",
-            ),
+            new Map(previous).set(directoryPath, {
+              missingRoot,
+              message: cause instanceof Error ? cause.message : "Unable to load folder.",
+            }),
           );
         }
       })
@@ -152,6 +168,9 @@ export function useDirectoryEntries(environmentId: EnvironmentId, cwd: string) {
     isPending: pending > 0,
     loadingDirectories,
     ready: directories.has(""),
-    error: [...errors].find(([path]) => reachableDirectories.has(path))?.[1] ?? null,
+    missingRoot: errors.get("")?.missingRoot === true,
+    error:
+      (errors.get("") ?? [...errors].find(([path]) => reachableDirectories.has(path))?.[1])
+        ?.message ?? null,
   };
 }

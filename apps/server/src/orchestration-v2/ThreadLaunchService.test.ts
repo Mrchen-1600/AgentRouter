@@ -580,6 +580,7 @@ it.effect(
             graphs.acceptReport(child, run.id, { ...input, body: "其他结果" }),
           ),
         );
+        return { runId: run.id, input };
       });
       assert.include(
         (yield* threads.getThreadProjection(a.child!)).messages[0]!.text,
@@ -796,7 +797,7 @@ it.effect(
         (g) => g.attempts[0]?.question?.key === "format" && g.attempts[0]?.stage === "本轮已结束",
       );
       assert.equal(question.attempts[0]?.state, "waiting");
-      yield* threads.sendToThread({
+      const answer = yield* threads.sendToThread({
         projectId,
         threadId: child,
         commandId: CommandId.make("answer-in-child"),
@@ -807,18 +808,37 @@ it.effect(
         attachments: [],
         text: "采用表格。",
       });
+      const answeredAt = yield* DateTime.now;
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make(`started:${answer.run.id}`),
+            type: "run.updated",
+            threadId: child,
+            runId: answer.run.id,
+            occurredAt: answeredAt,
+            payload: { ...answer.run, status: "running", startedAt: answeredAt },
+          },
+        ],
+      });
       const continuing = yield* until(
-        (g) =>
-          !!g.attempts[0]?.runId &&
-          g.attempts[0].runId !== review.runs[0]!.id &&
-          !g.attempts[0].question,
+        (g) => g.attempts[0]?.runId === answer.run.id && !g.attempts[0].question,
       );
       assert.isUndefined(continuing.attempts[0]?.question);
       assert.equal(continuing.attempts[0]?.attempt, joined.attempts[0]?.attempt);
-      yield* submit(child);
+      const parentBefore = yield* threads.getThreadProjection(addr.threadId);
+      const report = yield* submit(child);
       yield* mark(child);
-      yield* until((g) => g.phase === "completed" && g.notified === `${g.generation}:completed`);
-      assert.lengthOf((yield* threads.getThreadProjection(addr.threadId)).runs, 3);
+      const done = yield* until((g) => g.phase === "completed");
+      // The idempotent submission waits for the graph worker to release the lease.
+      yield* graphs.acceptReport(child, report.runId, report.input);
+      const parentAfter = yield* threads.getThreadProjection(addr.threadId);
+      assert.lengthOf(parentAfter.runs, parentBefore.runs.length);
+      assert.lengthOf(parentAfter.messages, parentBefore.messages.length);
+      assert.include(
+        (yield* board.read(done.attempts[0]!.handoff!, addr.threadId)).content,
+        "复核由负责人执行",
+      );
     }).pipe(Effect.provide(layer));
   },
 );

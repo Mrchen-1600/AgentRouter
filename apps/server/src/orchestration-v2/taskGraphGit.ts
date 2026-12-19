@@ -44,14 +44,26 @@ export const makeGraphGit = Effect.gen(function* () {
     cwd: string,
   ) {
     const canonical = (dir: string) =>
-      fs.realPath(dir).pipe(Effect.mapError(() => fail("工作区路径不可用。")));
+      fs
+        .realPath(dir)
+        .pipe(
+          Effect.mapError((e) =>
+            fail(
+              e.reason._tag === "NotFound"
+                ? `工作区目录不存在：${dir}`
+                : `无法访问工作区目录：${dir}`,
+            ),
+          ),
+        );
     const paths = yield* git
       .listWorktreePaths(root)
       .pipe(Effect.mapError(() => fail("无法核对项目 worktree。")));
     const actual = yield* canonical(cwd);
     if (
       actual === (yield* canonical(root)) ||
-      !(yield* Effect.forEach(paths, canonical)).includes(actual)
+      !(yield* Effect.forEach(paths, (dir) =>
+        fs.realPath(dir).pipe(Effect.orElseSucceed(() => null)),
+      )).includes(actual)
     )
       return yield* fail("节点目录不属于该项目的独立 worktree。");
   });

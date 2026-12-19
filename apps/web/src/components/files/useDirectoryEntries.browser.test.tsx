@@ -3,7 +3,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { EnvironmentId, type ProjectEntry } from "@agentrouter/contracts";
+import { EnvironmentId, ProjectListEntriesError, type ProjectEntry } from "@agentrouter/contracts";
 import { useEffect } from "react";
 import { act, render } from "../../../test/render";
 import { expect, it, vi } from "vite-plus/test";
@@ -196,6 +196,40 @@ function ReconnectProbe() {
     <output>{directory.error ?? directory.entries.map((entry) => entry.path).join(",")}</output>
   );
 }
+
+it("discards entries from a removed checkout and reads them again after restoration", async () => {
+  setup();
+  const listing = { entries: [{ path: "README.md", kind: "file" }], truncated: false };
+  listEntries.mockResolvedValue(listing);
+  function Root() {
+    const d = useDirectoryEntries(EnvironmentId.make("env-files"), "/repo");
+    return (
+      <>
+        <button onClick={d.refresh}>刷新</button>
+        <output>
+          {d.missingRoot ? "目录不存在" : d.ready ? "就绪" : "读取中"}:
+          {d.entries.map((e) => e.path).join(",")}
+        </output>
+      </>
+    );
+  }
+  // The probe drives a single directory; it does not navigate.
+  await using screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <Root />
+    </RegistryContext.Provider>,
+    { router: false },
+  );
+  await expect.element(screen.getByText("就绪:README.md")).toBeVisible();
+  listEntries.mockRejectedValue(
+    new ProjectListEntriesError({ cwd: "/repo", failure: "workspace_root_not_found" }),
+  );
+  await screen.getByRole("button", { name: "刷新" }).click();
+  await expect.element(screen.getByText("目录不存在:", { exact: true })).toBeVisible();
+  listEntries.mockResolvedValue(listing);
+  await screen.getByRole("button", { name: "刷新" }).click();
+  await expect.element(screen.getByText("就绪:README.md")).toBeVisible();
+});
 
 it("reads a folder that failed while unreachable again once a new session is up", async () => {
   setup();

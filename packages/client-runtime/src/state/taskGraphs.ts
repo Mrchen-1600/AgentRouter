@@ -163,9 +163,11 @@ export const graphStateLabel = {
   completed: "已完成",
   failed: "失败",
   interrupted: "已中断",
-  awaiting_artifact: "待固定代码",
+  awaiting_artifact: "待核对工作区",
   conflict: "待解决冲突",
 } as const;
+export const graphAttemptLabel = (n: GraphAttempt) =>
+  n.state === "awaiting_artifact" && n.files?.length ? "待选择文件" : graphStateLabel[n.state];
 export const graphNodeActions = (node: GraphAttempt) => ({
   cancel: [
     "pending",
@@ -185,4 +187,14 @@ export function graphDependencies(graph: GraphRecord, node: GraphNode) {
   return node.after
     .filter((id) => graph.attempts.find((a) => a.id === id)?.state !== "completed")
     .map((id) => graph.plan.nodes.find((n) => n.id === id)?.title ?? id);
+}
+
+export function graphFinalResults(graph: GraphRecord) {
+  if (graph.phase !== "completed" || graph.viewedAttempt) return [];
+  const prerequisites = new Set(graph.plan.nodes.flatMap((node) => node.after));
+  return graph.plan.nodes.flatMap((node) => {
+    if (prerequisites.has(node.id)) return [];
+    const attempt = graph.attempts.find((a) => a.id === node.id && a.handoff);
+    return attempt ? [{ node, attempt }] : [];
+  });
 }

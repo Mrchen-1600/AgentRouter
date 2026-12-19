@@ -1,13 +1,14 @@
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   graphDependencies,
+  graphFinalResults,
   graphLaunchIssue,
   graphNodeActions,
   graphPromptReview,
   graphRolePreview,
   graphRoleOptions,
-  graphStateLabel,
+  graphAttemptLabel,
   newGraphNode,
   roleTemplateUpdate,
   roleTemplateConfigChanged,
@@ -48,11 +49,12 @@ import {
 } from "lucide-react";
 import { graphs } from "../../state/taskGraph";
 import { serverEnvironment } from "../../state/server";
-import { knowledgeReadQuery } from "../../state/knowledge";
+import { PublishedGraphResult } from "../knowledge/PublishedGraphResult";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useEnvironmentQuery } from "../../state/query";
 import { cn, randomUUID } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -78,7 +80,6 @@ const WORKSPACES = {
   integrated: "集成前置代码",
 } satisfies Record<GraphNode["workspace"], string>;
 const PHASES = { draft: "草稿", active: "运行中", blocked: "待处理", completed: "已完成" } as const;
-const ChatMarkdown = lazy(() => import("../ChatMarkdown"));
 
 const modeLabel = (mode: RuntimeMode) => getRuntimeModeConfig(mode, "zh-CN").label;
 const modelKey = (model: GraphPlan["model"]) => JSON.stringify([model.instanceId, model.model]);
@@ -197,88 +198,119 @@ function GraphAnswer({
   );
 }
 
-function PublishedResult({
-  n,
-  environmentId,
-}: {
-  n: GraphRecord["attempts"][number];
-  environmentId: EnvironmentId;
-}) {
-  const q = useEnvironmentQuery(
-    n.handoff ? knowledgeReadQuery({ environmentId, input: n.handoff }) : null,
-  );
-  if (!n.handoff) return null;
-  return q.data ? (
-    <Suspense fallback={<p role="status">正在显示成果…</p>}>
-      <ChatMarkdown text={q.data.content} cwd={undefined} parseRawHtml={false} />
-    </Suspense>
-  ) : (
-    <p role="status">{q.error ?? "正在读取提交版本…"}</p>
-  );
-}
-
 export function TaskGraphProgress({
   record: g,
   environmentId,
   renderChild,
+  defaultExpanded = true,
 }: {
   record: GraphRecord;
   environmentId: EnvironmentId;
   renderChild: (id: ThreadId) => ReactNode;
+  defaultExpanded?: boolean;
 }) {
   const [selected, setSelected] = useState("");
+  const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null);
+  const bodyId = useId();
   const attempts = g.viewedAttempt ? [g.viewedAttempt] : g.attempts;
+  const results = graphFinalResults(g);
+  const hasResults = results.length > 0;
+  const expanded = !hasResults || (expandedOverride ?? defaultExpanded);
   return (
     <section
       aria-label="任务图进度"
-      className="mx-auto max-h-[48vh] w-full max-w-4xl shrink-0 space-y-2 overflow-y-auto px-4 py-3 text-sm"
+      data-task-graph-results={hasResults && expanded ? "" : undefined}
+      className={cn(
+        "mx-auto min-h-0 max-h-[48vh] w-full max-w-4xl shrink-0 space-y-2 overflow-y-auto px-4 py-3 text-sm",
+        "data-task-graph-results:has-[~[data-timeline-empty]]:max-h-none data-task-graph-results:has-[~[data-timeline-empty]]:flex-1",
+      )}
     >
-      <p className="font-medium">
-        {g.plan.goal} · {PHASES[g.phase]}
-      </p>
-      {!g.completionRule && <p>历史运行，未记录显式成果。需要重新执行时请复制为新草稿。</p>}
-      {attempts.map((n) => {
-        const open = selected === n.id;
-        const node = g.plan.nodes.find((v) => v.id === n.id)!;
-        return (
-          <div key={n.id} className="rounded-lg border border-border p-2">
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={() => setSelected(open ? "" : n.id)}
-              className="flex w-full items-center justify-between gap-2 text-start"
-            >
-              <strong>{node.title}</strong>
-              <span>{graphStateLabel[n.state]}</span>
-            </button>
-            <p className="text-xs text-muted-foreground">
-              {n.state === "pending" ? `等待 ${graphDependencies(g, node).join("、")}` : n.stage}
+      {hasResults && (
+        <div className="sticky top-0 z-10 rounded-md border border-border bg-background">
+          <CollapsibleSectionHeader
+            expanded={expanded}
+            aria-controls={bodyId}
+            aria-label={expanded ? "收起任务图成果" : "展开任务图成果"}
+            tone="emphasized"
+            accessory={<span className="shrink-0">{expanded ? "收起" : "展开"}</span>}
+            onClick={() => setExpandedOverride(!expanded)}
+          >
+            任务图成果 · 已完成
+          </CollapsibleSectionHeader>
+        </div>
+      )}
+      <div id={bodyId} hidden={!expanded} className="space-y-2">
+        {expanded && (
+          <>
+            <p role="status" className="font-medium">
+              {g.plan.goal} · {PHASES[g.phase]}
             </p>
-            {(n.question?.text ||
-              (["needs_report", "handoff_failed", "failed", "interrupted"].includes(n.state) &&
-                n.result) ||
-              n.submission?.summary) && (
-              <p className="whitespace-pre-wrap">
-                {n.question?.text ?? n.result ?? n.submission?.summary}
-              </p>
+            {!g.completionRule && <p>历史运行，未记录显式成果。需要重新执行时请复制为新草稿。</p>}
+            {results.length > 0 && (
+              <section
+                aria-label="任务图成果"
+                className="space-y-3 rounded-lg border border-border p-3"
+              >
+                <h2 className="font-semibold">任务图成果</h2>
+                {results.map(({ node, attempt }) => (
+                  <div key={node.id} className="space-y-1">
+                    <h3 className="text-muted-foreground">{node.title}</h3>
+                    <PublishedGraphResult n={attempt} environmentId={environmentId} />
+                  </div>
+                ))}
+              </section>
             )}
-            {!g.viewedAttempt && (
-              <GraphAnswer
-                key={`${n.attempt}:${n.runId}`}
-                g={g}
-                n={n}
-                environmentId={environmentId}
-              />
-            )}
-            {open && (
-              <>
-                <PublishedResult n={n} environmentId={environmentId} />
-                {!g.viewedAttempt && n.child && renderChild(n.child)}
-              </>
-            )}
-          </div>
-        );
-      })}
+            {attempts.map((n) => {
+              const open = selected === n.id;
+              const node = g.plan.nodes.find((v) => v.id === n.id)!;
+              return (
+                <div key={n.id} className="rounded-lg border border-border p-2">
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setSelected(open ? "" : n.id)}
+                    className="flex w-full items-center justify-between gap-2 text-start"
+                  >
+                    <strong>{node.title}</strong>
+                    <span>{graphAttemptLabel(n)}</span>
+                  </button>
+                  <p className="text-xs text-muted-foreground">
+                    {n.state === "pending"
+                      ? `等待 ${graphDependencies(g, node).join("、")}`
+                      : n.stage}
+                  </p>
+                  {(n.question?.text ||
+                    (["needs_report", "handoff_failed", "failed", "interrupted"].includes(
+                      n.state,
+                    ) &&
+                      n.result) ||
+                    n.submission?.summary) && (
+                    <p className="whitespace-pre-wrap">
+                      {n.question?.text ?? n.result ?? n.submission?.summary}
+                    </p>
+                  )}
+                  {!g.viewedAttempt && (
+                    <GraphAnswer
+                      key={`${n.attempt}:${n.runId}`}
+                      g={g}
+                      n={n}
+                      environmentId={environmentId}
+                    />
+                  )}
+                  {open && (
+                    <>
+                      {!results.some(({ attempt }) => attempt === n) && (
+                        <PublishedGraphResult n={n} environmentId={environmentId} />
+                      )}
+                      {!g.viewedAttempt && n.child && renderChild(n.child)}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </>
+        )}
+      </div>
     </section>
   );
 }
@@ -1225,7 +1257,7 @@ function RunNode(
             )}
           >
             <StatusIcon className="size-3" aria-hidden="true" />
-            {graphStateLabel[attempt.state]}
+            {graphAttemptLabel(attempt)}
           </span>
         </div>
         <dl className="mt-4 grid gap-x-4 gap-y-3 rounded-lg border border-border/75 bg-muted/25 p-3 text-xs sm:grid-cols-2">
@@ -1253,11 +1285,16 @@ function RunNode(
         </p>
       )}
       {attempt.stage && <p role="status">{attempt.stage}</p>}
+      {actions.capture && !files.length && (
+        <p role="status">
+          尚未取得文件清单。请先恢复或检查原节点工作区，再重新检查；本次报告已收件，下游尚未放行。
+        </p>
+      )}
       {record.viewedAttempt?.child !== attempt.child ||
       record.attempts.some((v) => v.child === attempt.child) ? (
         <GraphAnswer g={record} n={attempt} environmentId={p.environmentId} />
       ) : null}
-      {attempt.handoff && <PublishedResult n={attempt} environmentId={p.environmentId} />}
+      {attempt.handoff && <PublishedGraphResult n={attempt} environmentId={p.environmentId} />}
       {p.renderChild && child && (
         <>
           <Button size="sm" variant="outline" onClick={() => setShowActivity(!showActivity)}>
@@ -1345,11 +1382,13 @@ function RunNode(
               void p.send({
                 type: "capture",
                 node: node.id,
-                include: included.filter((file) => files.includes(file)),
+                ...(files.length
+                  ? { include: included.filter((file) => files.includes(file)) }
+                  : {}),
               })
             }
           >
-            确认取舍并固定版本
+            {files.length ? "确认取舍并固定版本" : "重新检查工作区"}
           </Button>
         )}
         {sha && (

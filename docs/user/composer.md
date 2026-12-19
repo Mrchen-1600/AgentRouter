@@ -20,11 +20,15 @@ On web and desktop, select a card in **执行关系** to configure that agent. A
 
 Save a draft without running a model. Starting freezes the plan and shows node progress in the parent conversation. Expand a node there to inspect its work. Opening **任务图** from a node thread returns to its graph and selects that node.
 
+When the graph finishes, **任务图成果** in the parent conversation shows the reports submitted by the final nodes. It opens by default in an empty conversation and folds away when you continue chatting. Select its header to expand or collapse it.
+
 A reply that asks a question or ends without submitting a result leaves the node open. Reply on its card or in its thread to continue the same attempt. Use the approval controls for a permission request. Dependent nodes start only after every prerequisite explicitly submits its result, the submitted version is readable on the shared task blackboard, and any required code changes are fixed. Editing the blackboard later does not change that version.
 
 Cancel stops only the selected node. A running node shows the stop request until its outcome is known; unrelated branches can continue. Retry after a confirmed stop creates a new attempt. After reconnecting, reopen the graph to see the server's state. Older runs that predate explicit handoffs keep their history; copy one as a draft to run it with the new completion rule.
 
 Independent worktrees start from a committed version. If a developer leaves uncommitted files, select which ones to include when fixing its result version; unselected files stay in the child's worktree. The reviewer sees the fixed results together. Check the version diff before approving application to a clean parent checkout. If the parent branch or commit has changed, make a new plan based on its current version.
+
+If a node cannot inspect its worktree, restore access to the original directory and choose **重新检查工作区**. Any remaining changes are listed for selection before the node hands off. If a completed node's directory is gone, **Files** can still show its submitted report and, when available, the fixed version diff.
 
 ## Formatting
 

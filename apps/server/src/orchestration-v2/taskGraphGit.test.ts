@@ -30,6 +30,12 @@ it.live(
       const base = yield* api.head(cwd);
       const a = yield* api.prepare(cwd, "a", base, []),
         b = yield* api.prepare(cwd, "b", base, []);
+      yield* cmd(cwd, "worktree", "lock", b.cwd);
+      yield* fs.rename(b.cwd, `${b.cwd}.held`);
+      yield* api.verifyCheckout(cwd, a.cwd);
+      assert.include((yield* Effect.flip(api.verifyCheckout(cwd, b.cwd))).message, b.cwd);
+      yield* fs.rename(`${b.cwd}.held`, b.cwd);
+      yield* cmd(cwd, "worktree", "unlock", b.cwd);
       const change = Effect.fn("test.editGraphWorktree")(function* (
         dir: string,
         name: string,

@@ -1,5 +1,7 @@
 import {
   EnvironmentId,
+  KnowledgeEntryId,
+  KnowledgeHistoryId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -14,22 +16,30 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { TaskGraphButton, TaskGraphProgress } from "./TaskGraph";
+import { knowledgeReadQuery } from "../../state/knowledge";
 import "~/index.css";
 
 const calls = vi.hoisted(() => ({
   change: vi.fn<(v: { input: GraphChange }) => Promise<unknown>>(),
   settings: vi.fn<(v: { input: { patch: ServerSettingsPatch } }) => Promise<unknown>>(),
   record: vi.fn<() => GraphRecord | null>(),
+  result: vi.fn<(atom: unknown) => { content: string } | undefined>(),
   settingsTag: Symbol("settings"),
 }));
 vi.mock(import("../../state/use-atom-command"), () => ({
   useAtomCommand: ((command: { tag?: symbol }) =>
     command.tag === calls.settingsTag ? calls.settings : calls.change) as never,
 }));
-vi.mock(import("../../state/query"), () => ({
-  useEnvironmentQuery: (() => ({ isSuccess: true, data: calls.record(), error: null })) as never,
+vi.mock(import("../../state/query"), async (original) => ({
+  ...(await original()),
+  useEnvironmentQuery: ((atom: unknown) => ({
+    isSuccess: true,
+    data: calls.result(atom) ?? calls.record(),
+    error: null,
+  })) as never,
 }));
-vi.mock(import("../../state/server"), async () => {
+vi.mock(import("../../state/server"), async (original) => {
+  const actual = await original();
   const { Atom } = await import("effect/reactivity");
   const config = Atom.make({
     environment: { capabilities: { taskGraphs: true, agentRoleTemplates: true } },
@@ -37,6 +47,7 @@ vi.mock(import("../../state/server"), async () => {
   });
   const allowed = Atom.make(true);
   return {
+    ...actual,
     serverEnvironment: {
       configValueAtom: () => config,
       updateSettings: { tag: calls.settingsTag, permissionAtom: () => allowed },
@@ -61,6 +72,7 @@ vi.mock(import("@agentrouter/client-runtime/state/task-graphs"), async (original
 });
 function setup() {
   calls.record.mockReset().mockReturnValue(null);
+  calls.result.mockReset();
   calls.change.mockReset().mockResolvedValue({ _tag: "Success", value: { revision: 1 } });
   calls.settings.mockReset().mockImplementation(async ({ input }) => ({
     _tag: "Success",
@@ -337,4 +349,60 @@ it("shows a waiting agent and its blocked dependent on the same graph without na
   });
   await screen.getByRole("button", { name: /实现登录.*待处理/ }).click();
   await expect.element(screen.getByText(`执行详情：${child}`)).toBeVisible();
+
+  calls.record.mockReturnValue({
+    ...record,
+    attempts: [
+      { ...pending, state: "awaiting_artifact", result: "工作区路径不可用。" },
+      record.attempts[1]!,
+    ],
+  });
+  await screen.rerender(
+    <TaskGraphButton
+      environmentId={EnvironmentId.make("dev")}
+      projectId={projectId}
+      threadId={threadId}
+      model={defaultModel}
+      mode="full-access"
+      roles={[]}
+      providers={providers}
+      onOpenThread={openThread}
+    />,
+  );
+  await screen.getByRole("button", { name: "任务图", exact: true }).click();
+  await expect
+    .element(popup.getByRole("button", { name: "确认取舍并固定版本" }))
+    .not.toBeInTheDocument();
+  await popup.getByRole("button", { name: "重新检查工作区" }).click();
+  expect(calls.change.mock.calls.at(-1)?.[0].input.action).toEqual({
+    type: "capture",
+    node: "backend",
+  });
+
+  const environmentId = EnvironmentId.make("dev");
+  const report = {
+    entryId: KnowledgeEntryId.make("review-report"),
+    historyId: KnowledgeHistoryId.make("submitted-version"),
+  };
+  const reportQuery = knowledgeReadQuery({ environmentId, input: report });
+  calls.result.mockImplementation((atom) =>
+    atom === reportQuery ? { content: "## 登录审查结论\n检查全部通过。" } : undefined,
+  );
+  await screen.rerender(
+    <TaskGraphProgress
+      record={{
+        ...record,
+        phase: "completed",
+        completionRule: "explicit",
+        attempts: [
+          { ...pending, state: "completed" },
+          { ...record.attempts[1]!, state: "completed", handoff: report },
+        ],
+      }}
+      environmentId={environmentId}
+      renderChild={(id) => <p>执行详情：{id}</p>}
+    />,
+  );
+  await expect.element(screen.getByRole("heading", { name: "登录审查结论" })).toBeVisible();
+  await expect.element(screen.getByText(`执行详情：${child}`)).not.toBeInTheDocument();
 });

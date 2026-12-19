@@ -1,6 +1,7 @@
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
+import { MobileGraphConversation } from "./TaskGraph";
 import { useWorkspaceSettledContentWidth } from "../layout/workspace-content-width";
 import { ThreadMarkdownVideo, ThreadMediaVisibleContext } from "./ThreadMarkdownVideo";
 import { useMarkdownImageSource } from "../../native/useMarkdownImageSource";
@@ -55,6 +56,7 @@ import {
   type EnvironmentId,
   type MessageId,
   type OrchestrationV2ProjectedTurnItem,
+  type ProjectId,
   type RunId,
   type ScheduledTaskId,
   type ScopedThreadRef,
@@ -344,6 +346,7 @@ export interface ThreadFeedHandle {
 }
 
 export interface ThreadFeedProps {
+  readonly taskGraphProjectId?: ProjectId | undefined;
   readonly toolCallVisibility?: ToolCallVisibility;
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly setupWorkingStartedAt?: string | null;
@@ -3827,6 +3830,18 @@ export const ThreadFeed = memo(function ThreadFeed({
     </DisclosureRow>
   );
 
+  const emptyFeed =
+    presentedFeed.length === 0 &&
+    !props.worktreeSetup &&
+    !props.setupWorkingStartedAt &&
+    props.activeWorkStartedAt === null &&
+    !props.runlessWorkActive &&
+    !props.pendingHandoff &&
+    props.dispatchingMessageId === null &&
+    !props.historyControls?.hasMoreHistory &&
+    !props.historyControls?.error &&
+    deliveryVersionId === null &&
+    props.contentPresentation.kind === "ready";
   if (props.contentPresentation.kind === "unavailable" && props.queuedMessages.length === 0) {
     return (
       <ThreadFeedPlaceholder
@@ -3839,7 +3854,7 @@ export const ThreadFeed = memo(function ThreadFeed({
     );
   }
 
-  return (
+  const timeline = (
     <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
       {/* While the pane tracks a sliding sidebar, rows keep its settled width and re-wrap once. */}
       <View
@@ -4016,6 +4031,23 @@ export const ThreadFeed = memo(function ThreadFeed({
         ) : null}
       </View>
     </PresentationSource>
+  );
+  return (
+    <MobileGraphConversation
+      address={
+        props.taskGraphProjectId
+          ? {
+              environmentId: props.environmentId,
+              projectId: props.taskGraphProjectId,
+              threadId: props.threadId,
+            }
+          : null
+      }
+      emptyFeed={emptyFeed}
+      bottomInset={bottomContentInset}
+    >
+      {timeline}
+    </MobileGraphConversation>
   );
 });
 

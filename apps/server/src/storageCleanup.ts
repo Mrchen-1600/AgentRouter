@@ -59,6 +59,7 @@ const decodeCleanupThread = Schema.decodeUnknownEffect(
 const decodeCleanupSession = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2ProviderSessionJson),
 );
+const encodeThreadIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 // pnpm 11 writes this file as JSON, older versions as YAML.
 const decodePnpmModulesManifest = Schema.decodeUnknownEffect(
   Schema.Struct({
@@ -1095,6 +1096,16 @@ const make = Effect.gen(function* () {
           const latest = (yield* projections.getThreadWorktreePaths({
             includeArchived: true,
           })).filter((entry) => path.resolve(entry.worktreePath) === worktreePath);
+          if (latest.length) {
+            const ids = encodeThreadIds(latest.map((entry) => entry.threadId));
+            const graph = yield* sql`WITH owners(id) AS (SELECT value FROM json_each(${ids}))
+              SELECT 1 AS used FROM task_graphs g JOIN orchestration_v2_projection_threads t ON t.thread_id=g.thread_id
+              WHERE t.deleted_at IS NULL AND t.archived_at IS NULL AND g.phase IN ('active','blocked') AND g.thread_id IN (
+                SELECT id FROM owners UNION ALL SELECT c.thread_id FROM task_graph_children c
+                JOIN owners ON owners.id=c.child_id WHERE c.prior_json IS NULL)
+              LIMIT 1`.pipe(NodeSqliteClient.readOnly);
+            if (graph.length) return "worktree is in use by an unfinished task graph";
+          }
           if (hasTerminal(worktreePath)) return waitForStop("open terminal");
           if (deleted) {
             if (

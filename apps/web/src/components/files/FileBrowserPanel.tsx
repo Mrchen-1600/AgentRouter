@@ -577,7 +577,7 @@ function LegacyFileBrowserPanel({
           {t("files.moreMatchesAvailable")}
         </div>
       ) : null}
-      {(!ready || pathSearch.isPending) && (
+      {((!ready && !error) || pathSearch.isPending) && (
         <div
           role="status"
           className={

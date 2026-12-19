@@ -54,6 +54,75 @@ import {
   type MergedFileSemanticView,
 } from "./fileAttribution";
 import { useDirectoryEntries } from "./useDirectoryEntries";
+import { graphs, useTaskGraphRecord } from "../../state/taskGraph";
+import { PublishedGraphResult } from "../knowledge/PublishedGraphResult";
+
+function SavedNodeFiles({
+  threadRef,
+  projectId,
+}: {
+  threadRef: ScopedThreadRef;
+  projectId: ProjectId;
+}) {
+  const g = useTaskGraphRecord({ ...threadRef, projectId });
+  const n = g?.viewedAttempt;
+  const [show, setShow] = useState<"report" | "diff" | null>(null);
+  const canDiff =
+    !!n?.sha &&
+    g?.attempts.some((a) => a.id === n.id && a.attempt === n.attempt && a.sha === n.sha);
+  const diff = useEnvironmentQuery(
+    show === "diff" && canDiff && g && n
+      ? graphs.diff({
+          environmentId: threadRef.environmentId,
+          input: { projectId, threadId: g.threadId, node: n.id },
+        })
+      : null,
+  );
+  if (!n) return null;
+  return (
+    <div className="space-y-2 px-2 text-xs">
+      {n.submission && (
+        <p>
+          {n.handoff ? "已交接成果" : "已收件摘要"}：{n.submission.summary}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {n.handoff && (
+          <Button
+            variant="outline"
+            size="xs"
+            aria-expanded={show === "report"}
+            onClick={() => setShow(show === "report" ? null : "report")}
+          >
+            查看已交接报告
+          </Button>
+        )}
+        {canDiff && (
+          <Button
+            variant="outline"
+            size="xs"
+            aria-expanded={show === "diff"}
+            onClick={() => setShow(show === "diff" ? null : "diff")}
+          >
+            查看固定版本差异
+          </Button>
+        )}
+      </div>
+      {show === "report" && <PublishedGraphResult n={n} environmentId={threadRef.environmentId} />}
+      {show === "diff" && canDiff && (
+        <pre className="overflow-auto whitespace-pre-wrap">
+          {diff.error ??
+            (diff.data
+              ? diff.data.sha !== n.sha
+                ? "版本已更新，请重新打开当前节点。"
+                : diff.data.text || "固定版本相对任务基线没有文件改动。"
+              : "正在读取…")}
+          {diff.data?.truncated ? "（差异已截断）" : ""}
+        </pre>
+      )}
+    </div>
+  );
+}
 
 const EMPTY_PROVIDERS: readonly ServerProvider[] = [];
 
@@ -177,6 +246,7 @@ export function SemanticFileExplorer({
     refresh,
     ready,
     error,
+    missingRoot,
     isPending,
   } = useDirectoryEntries(environmentId, cwd);
 
@@ -588,12 +658,14 @@ export function SemanticFileExplorer({
           onClick={handleRefresh}
           className="p-3 text-left text-xs text-destructive"
         >
-          {error}
+          {missingRoot ? `工作区目录不存在：${cwd}。恢复原目录后点击刷新。` : error}
         </button>
       ) : null}
 
       <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-2.5">
-        {!ready && directoryEntries.length === 0 ? (
+        {missingRoot && shell?.lineage.graphNode && projectId ? (
+          <SavedNodeFiles threadRef={threadRef} projectId={projectId} />
+        ) : !ready && error ? null : !ready && directoryEntries.length === 0 ? (
           <div className="px-2 py-4 text-xs text-muted-foreground">正在加载工作区文件...</div>
         ) : viewMode === "tree" ? (
           <>

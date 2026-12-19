@@ -326,33 +326,50 @@ const make = Effect.gen(function* () {
       ...(inputSha ? { inputSha } : {}),
     } satisfies GraphAttempt;
   });
-  const capture = Effect.fn("TaskGraph.capture")(function* (
-    g: GraphRecord,
-    n: GraphAttempt,
-    include?: readonly string[],
-  ) {
-    if (!n.child || !n.inputSha) return yield* fail("没有可固定的工作区。");
-    const shell = yield* threads.getThreadShell(n.child).pipe(Effect.mapError(storageError));
-    if (!shell?.worktreePath || shell.projectId !== g.projectId)
-      return yield* fail("节点工作区不可用。");
-    if (!g.parentCheckout) return yield* fail("缺少父工作区。");
-    yield* git.verifyCheckout(g.parentCheckout, shell.worktreePath);
-    const integrated = g.plan.nodes.find((node) => node.id === n.id)?.workspace === "integrated";
-    const files = yield* git.files(shell.worktreePath);
-    if (integrated && (files.length || (yield* git.head(shell.worktreePath)) !== n.inputSha))
-      return yield* fail("审查工作区已改变，请恢复已审版本或重新集成。");
-    if (files.length && include === undefined)
-      return {
-        ...n,
-        state: "awaiting_artifact",
-        files: files.slice(0, 200),
-      } satisfies GraphAttempt;
-    if (files.length > 200 || (include && files.some((f) => !n.files?.includes(f))))
-      return yield* fail("文件列表已改变或超出 200 个。请在子线程中整理并提交后再固定。");
-    const sha = yield* git.capture(shell.worktreePath, n.inputSha, keyed(g, n), include);
-    const { files: _files, ...rest } = n;
-    return { ...rest, sha, state: "completed" } satisfies GraphAttempt;
-  });
+  const capture = Effect.fn("TaskGraph.capture")(
+    function* (g: GraphRecord, n: GraphAttempt, include?: readonly string[]) {
+      if (!n.child || !n.inputSha) return yield* fail("没有可固定的工作区。");
+      const shell = yield* threads.getThreadShell(n.child).pipe(Effect.mapError(storageError));
+      if (!shell?.worktreePath || shell.projectId !== g.projectId)
+        return yield* fail("节点工作区不可用。");
+      if (!g.parentCheckout) return yield* fail("缺少父工作区。");
+      yield* git.verifyCheckout(g.parentCheckout, shell.worktreePath);
+      const integrated = g.plan.nodes.find((node) => node.id === n.id)?.workspace === "integrated";
+      const files = yield* git.files(shell.worktreePath);
+      if (integrated && (files.length || (yield* git.head(shell.worktreePath)) !== n.inputSha))
+        return yield* fail("审查工作区已改变，请恢复已审版本或重新集成。");
+      if (files.length > 200)
+        return yield* fail("候选文件超过 200 个，请在节点工作区整理后重新检查。");
+      if (
+        files.length &&
+        (include === undefined ||
+          files.length !== n.files?.length ||
+          files.some((f) => !n.files?.includes(f)))
+      )
+        return {
+          ...n,
+          state: "awaiting_artifact",
+          stage: "请选择本次交接要纳入的文件",
+          result: n.submission?.summary ?? n.result ?? "",
+          files,
+        } satisfies GraphAttempt;
+      const sha = yield* git.capture(shell.worktreePath, n.inputSha, keyed(g, n), include);
+      const { files: _files, ...rest } = n;
+      return { ...rest, sha, stage: "已固定代码版本", state: "completed" } satisfies GraphAttempt;
+    },
+    (effect, _g, n, _include?: readonly string[]) =>
+      effect.pipe(
+        Effect.catch((e) => {
+          const { files: _files, ...rest } = n;
+          return Effect.succeed({
+            ...rest,
+            state: "awaiting_artifact",
+            stage: "未能核对工作区，尚无可确认的文件清单",
+            result: e.message.slice(0, 8000),
+          } satisfies GraphAttempt);
+        }),
+      ),
+  );
   const publish = Effect.fn("TaskGraph.publish")(function* (g: GraphRecord, n: GraphAttempt) {
     if (!n.submission || !n.child) return yield* fail("缺少节点提交。");
     const child = n.child,
@@ -627,15 +644,7 @@ const make = Effect.gen(function* () {
           : "本轮已结束",
       };
       if (n.state === "completed" && node.workspace !== "shared") {
-        n = yield* capture(g, n).pipe(
-          Effect.catch((e) =>
-            Effect.succeed<GraphAttempt>({
-              ...n,
-              state: "awaiting_artifact",
-              result: [result, e.message].join("\n").slice(-8000),
-            }),
-          ),
-        );
+        n = yield* capture(g, n);
       }
       if (n.state === "completed")
         n = yield* publish(g, n).pipe(
@@ -665,7 +674,7 @@ const make = Effect.gen(function* () {
         : "blocked";
     if (g.phase !== phase) g = yield* put({ ...g, phase });
     const token = `${g.generation}:${phase}`;
-    if (phase !== "active" && g.notified !== token) {
+    if (phase === "blocked" && g.notified !== token) {
       yield* root(g);
       const id = `${ref(g)}:notice:${token}`;
       yield* threads
@@ -678,7 +687,7 @@ const make = Effect.gen(function* () {
           createdBy: "system",
           creationSource: "server",
           attachments: [],
-          text: `任务图${phase === "completed" ? "已完成" : "需要处理"}：${g.plan.goal}\n${g.attempts.map((n) => `${n.id}：${n.state} ${n.child ?? ""} ${n.result?.slice(0, 800) ?? ""}`).join("\n")}`,
+          text: `任务图需要处理：${g.plan.goal}\n${g.attempts.map((n) => `${n.id}：${n.state} ${n.child ?? ""} ${n.result?.slice(0, 800) ?? ""}`).join("\n")}`,
         })
         .pipe(Effect.mapError((e) => fail(e.message)));
       g = yield* put({ ...g, notified: token });
@@ -951,9 +960,16 @@ const make = Effect.gen(function* () {
         } else if (action.type === "capture" && n.state === "awaiting_artifact") {
           if (!n.submission) return yield* fail("旧任务图未记录显式成果，请复制为新草稿。");
           const captured = yield* capture(old, n, action.include);
+          // Rechecking a blocked checkout does not start a new graph generation or wake its parent.
+          if (captured.state === "awaiting_artifact")
+            return yield* put({ ...setNode(old, captured), lastChange });
           updated = yield* publish(old, captured).pipe(
             Effect.catch((e) =>
-              Effect.succeed({ ...captured, state: "handoff_failed" as const, result: e.message }),
+              Effect.succeed({
+                ...captured,
+                state: "handoff_failed" as const,
+                result: e.message,
+              }),
             ),
           );
         } else return yield* fail("当前节点状态不允许该操作。");
@@ -1036,7 +1052,7 @@ const make = Effect.gen(function* () {
       const rows = yield* sql<{
         project_id: string;
         thread_id: string;
-      }>`SELECT project_id,thread_id FROM task_graphs WHERE phase='active' OR (phase IN ('blocked','completed') AND coalesce(json_extract(body,'$.notified'),'') != (json_extract(body,'$.generation') || ':' || phase))`;
+      }>`SELECT project_id,thread_id FROM task_graphs WHERE phase='active' OR (phase='blocked' AND coalesce(json_extract(body,'$.notified'),'') != (json_extract(body,'$.generation') || ':' || phase))`;
       for (const r of rows)
         yield* recover({
           projectId: yield* decodeProject(r.project_id),

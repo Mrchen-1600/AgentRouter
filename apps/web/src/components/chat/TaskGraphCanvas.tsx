@@ -1,4 +1,4 @@
-import { graphStateLabel } from "@agentrouter/client-runtime/state/task-graphs";
+import { graphAttemptLabel } from "@agentrouter/client-runtime/state/task-graphs";
 import type { GraphAttempt, GraphNode } from "@agentrouter/contracts";
 import { useId } from "react";
 import {
@@ -160,7 +160,7 @@ export function TaskGraphCanvas({
                         : GitBranchIcon;
                     const secondary = caption(node, attempt);
                     const summary = attempt
-                      ? graphStateLabel[attempt.state]
+                      ? graphAttemptLabel(attempt)
                       : dependencies.length
                         ? `等 ${dependencies.map(title).join("、")}`
                         : "可直接开始";

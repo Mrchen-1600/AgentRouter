@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -20,8 +20,9 @@ import {
 import {
   createTaskGraphAtoms,
   graphNodeActions,
-  graphStateLabel,
+  graphAttemptLabel,
   graphDependencies,
+  graphFinalResults,
   graphLaunchIssue,
   graphRoleOptions,
   graphPromptReview,
@@ -52,16 +53,42 @@ const readResult = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
   staleTimeMs: 30000,
   idleTtlMs: 30000,
 });
+
+function MobilePublishedGraphResult({
+  n,
+  environmentId,
+}: {
+  n: GraphRecord["attempts"][number];
+  environmentId: EnvironmentId;
+}) {
+  const result = useEnvironmentQuery(
+    n.handoff ? readResult({ environmentId, input: n.handoff }) : null,
+  );
+  const styles = useMarkdownPreviewStyles();
+  if (!n.handoff) return null;
+  return result.data ? (
+    <SelectableMarkdownText markdown={result.data.content} textStyle={styles.nativeTextStyle} />
+  ) : result.error ? (
+    <Text accessibilityRole="alert" className="text-foreground">
+      {result.error}
+    </Text>
+  ) : (
+    <Text className="text-muted-foreground">正在读取提交版本…</Text>
+  );
+}
+
 function MobileNodeDetail({
   record: r,
   n,
   environmentId,
   history = false,
+  showResult = true,
 }: {
   record: GraphRecord;
   n: GraphRecord["attempts"][number];
   environmentId: EnvironmentId;
   history?: boolean;
+  showResult?: boolean;
 }) {
   const [text, setText] = useState(""),
     [err, setErr] = useState(""),
@@ -72,10 +99,7 @@ function MobileNodeDetail({
   );
   const can = useAtomValue(graphs.change.permissionAtom(environmentId)),
     change = useAtomCommand(graphs.change, { reportFailure: false });
-  const result = useEnvironmentQuery(
-      n.handoff ? readResult({ environmentId, input: n.handoff }) : null,
-    ),
-    styles = useMarkdownPreviewStyles();
+  const styles = useMarkdownPreviewStyles();
   const projection = Option.getOrUndefined(state.data);
   return (
     <View className="gap-2">
@@ -85,10 +109,9 @@ function MobileNodeDetail({
           {n.question.text}
         </Text>
       )}
-      {result.data && (
-        <SelectableMarkdownText markdown={result.data.content} textStyle={styles.nativeTextStyle} />
+      {showResult && n.handoff && (
+        <MobilePublishedGraphResult n={n} environmentId={environmentId} />
       )}
-      {result.error && <Text accessibilityRole="alert">{result.error}</Text>}
       {history &&
         projection?.visibleTurnItems.slice(-16).map(({ item }) =>
           item.type === "assistant_message" ? (
@@ -149,39 +172,145 @@ function MobileNodeDetail({
     </View>
   );
 }
-export function MobileGraphProgress(p: GraphAddress & { environmentId: EnvironmentId }) {
-  const g = useEnvironmentQuery(
-    graphs.watch({
-      environmentId: p.environmentId,
-      input: { threadId: p.threadId, projectId: p.projectId },
-    }),
-  ).data;
-  const [selected, setSelected] = useState("");
-  if (!g || g.phase === "draft") return null;
+type EnvironmentGraphAddress = GraphAddress & { environmentId: EnvironmentId };
+
+function useMobileTaskGraph(address: EnvironmentGraphAddress | null) {
+  return useEnvironmentQuery(
+    address
+      ? graphs.watch({
+          environmentId: address.environmentId,
+          input: { threadId: address.threadId, projectId: address.projectId },
+        })
+      : null,
+  );
+}
+
+export function MobileGraphConversation({
+  address,
+  children,
+  emptyFeed,
+  bottomInset,
+}: {
+  address: EnvironmentGraphAddress | null;
+  children: ReactNode;
+  emptyFeed: boolean;
+  bottomInset: number;
+}) {
+  const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null);
+  const graph = useMobileTaskGraph(address).data;
+  const results = graph ? graphFinalResults(graph) : [];
+  const expanded = results.length === 0 || (expandedOverride ?? emptyFeed);
+  const fillsFeed = emptyFeed && results.length > 0 && expanded;
   return (
-    <ScrollView style={{ maxHeight: 220, flexGrow: 0 }}>
-      <View className="gap-2 p-3">
-        <Text className="font-agentrouter-medium text-foreground">{g.plan.goal}</Text>
-        {!g.completionRule && <Text>历史运行，未记录显式成果。</Text>}
-        {(g.viewedAttempt ? [g.viewedAttempt] : g.attempts).map((n) => (
-          <View key={n.id}>
-            <Action
-              label={`${g.plan.nodes.find((v) => v.id === n.id)?.title} · ${graphStateLabel[n.state]}`}
-              click={() => setSelected(selected === n.id ? "" : n.id)}
-            />
-            <Text className="text-foreground">{n.question?.text ?? n.result ?? n.stage}</Text>
-            {selected === n.id && (
-              <MobileNodeDetail
-                environmentId={p.environmentId}
-                record={g}
-                n={n}
-                history={!g.viewedAttempt}
-              />
+    <>
+      {address && graph && graph.phase !== "draft" && (
+        <MobileGraphProgress
+          key={address.threadId}
+          record={graph}
+          environmentId={address.environmentId}
+          results={results}
+          expanded={expanded}
+          expandedBottomInset={fillsFeed ? bottomInset : undefined}
+          onToggle={() => setExpandedOverride(!expanded)}
+        />
+      )}
+      {!fillsFeed && children}
+    </>
+  );
+}
+
+function MobileGraphProgress({
+  record: g,
+  environmentId,
+  results,
+  expanded,
+  expandedBottomInset,
+  onToggle,
+}: {
+  record: GraphRecord;
+  environmentId: EnvironmentId;
+  results: ReturnType<typeof graphFinalResults>;
+  expanded: boolean;
+  expandedBottomInset: number | undefined;
+  onToggle: () => void;
+}) {
+  const [selected, setSelected] = useState("");
+  return (
+    <View
+      style={
+        expandedBottomInset === undefined
+          ? { flexShrink: 0 }
+          : { flex: 1, marginBottom: expandedBottomInset }
+      }
+    >
+      {results.length > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? "收起任务图成果" : "展开任务图成果"}
+          accessibilityState={{ expanded }}
+          onPress={onToggle}
+          className="mx-3 mt-2 min-h-10 flex-row items-center justify-between gap-2 rounded-lg border border-border px-3"
+        >
+          <Text className="font-agentrouter-medium text-foreground">任务图成果 · 已完成</Text>
+          <SymbolView
+            name={expanded ? "chevron.down" : "chevron.right"}
+            size={14}
+            tintColorClassName="accent-chevron"
+          />
+        </Pressable>
+      )}
+      {expanded && (
+        <ScrollView
+          style={expandedBottomInset === undefined ? { maxHeight: 220, flexGrow: 0 } : { flex: 1 }}
+          automaticallyAdjustKeyboardInsets={expandedBottomInset !== undefined}
+        >
+          <View className="gap-2 p-3">
+            <Text
+              accessibilityLiveRegion="polite"
+              className="font-agentrouter-medium text-foreground"
+            >
+              {g.plan.goal}
+              {g.phase === "completed" ? " · 已完成" : ""}
+            </Text>
+            {!g.completionRule && <Text>历史运行，未记录显式成果。</Text>}
+            {results.length > 0 && (
+              <View className="gap-2 rounded-lg border border-border p-3">
+                <Text
+                  accessibilityRole="header"
+                  className="font-agentrouter-medium text-foreground"
+                >
+                  任务图成果
+                </Text>
+                {results.map(({ node, attempt }) => (
+                  <View key={node.id} className="gap-1">
+                    <Text className="text-muted-foreground">{node.title}</Text>
+                    <MobilePublishedGraphResult n={attempt} environmentId={environmentId} />
+                  </View>
+                ))}
+              </View>
             )}
+            {(g.viewedAttempt ? [g.viewedAttempt] : g.attempts).map((n) => (
+              <View key={n.id}>
+                <Action
+                  label={`${g.plan.nodes.find((v) => v.id === n.id)?.title} · ${graphAttemptLabel(n)}`}
+                  click={() => setSelected(selected === n.id ? "" : n.id)}
+                />
+                <Text className="text-foreground">{n.question?.text ?? n.result ?? n.stage}</Text>
+                {selected === n.id && (
+                  <MobileNodeDetail
+                    environmentId={environmentId}
+                    record={g}
+                    n={n}
+                    history={!g.viewedAttempt}
+                    showResult={!results.some(({ attempt }) => attempt === n)}
+                  />
+                )}
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
-    </ScrollView>
+        </ScrollView>
+      )}
+    </View>
   );
 }
 interface Props extends GraphAddress {
@@ -246,12 +375,7 @@ export function MobileTaskGraph(p: Props) {
   );
 }
 function GraphSheet(p: Props) {
-  const q = useEnvironmentQuery(
-    graphs.watch({
-      environmentId: p.environmentId,
-      input: { projectId: p.projectId, threadId: p.threadId },
-    }),
-  );
+  const q = useMobileTaskGraph(p);
   return q.isSuccess ? (
     <Editor {...p} threadId={q.data?.threadId ?? p.threadId} record={q.data} />
   ) : (
@@ -454,7 +578,7 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                         </Text>
                         <Text className="text-xs text-muted-foreground" numberOfLines={1}>
                           {run
-                            ? graphStateLabel[run.state]
+                            ? graphAttemptLabel(run)
                             : waits.length
                               ? `等 ${waits.join("、")}`
                               : "可直接开始"}
@@ -720,7 +844,7 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                   return (
                     <View key={n.id} className="gap-2">
                       <Text className="text-foreground">
-                        {node.title} · {graphStateLabel[n.state]} · {n.roleLabel} · {n.model.model}
+                        {node.title} · {graphAttemptLabel(n)} · {n.roleLabel} · {n.model.model}
                       </Text>
                       {n.state === "pending" && (
                         <Text className="text-foreground">
@@ -776,14 +900,24 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                               {
                                 cancel: "取消节点",
                                 retry: "继续或重试",
-                                capture: "确认取舍并固定版本",
+                                capture: n.files?.length ? "确认取舍并固定版本" : "重新检查工作区",
                               }[k]
                             }
                             disabled={!can || busy}
                             click={() =>
                               void send(
                                 k === "capture"
-                                  ? { type: k, node: n.id, include: included[n.id] ?? [] }
+                                  ? {
+                                      type: k,
+                                      node: n.id,
+                                      ...(n.files?.length
+                                        ? {
+                                            include: (included[n.id] ?? []).filter((f) =>
+                                              n.files?.includes(f),
+                                            ),
+                                          }
+                                        : {}),
+                                    }
                                   : { type: k, node: n.id },
                               )
                             }
