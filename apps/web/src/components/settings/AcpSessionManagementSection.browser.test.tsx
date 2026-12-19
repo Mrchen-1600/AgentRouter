@@ -281,16 +281,21 @@ it.each([true, false])(
       value: { sessions: [session], nextCursor: "page-2" },
     });
     await using screen = await renderSection({ canList, projects: [project, second] });
-    await screen.getByRole("combobox").click();
-    if (canList) await userEvent.keyboard("{ArrowDown}{Enter}");
-    else await screen.getByRole("option", { name: "Second", exact: true }).click();
-    await expect
-      .element(
-        screen.getByRole("combobox", {
-          name: canList ? "Project for ACP sessions" : "Project for ACP providers",
-        }),
-      )
-      .toHaveFocus();
+    const projectSelect = screen.getByRole("combobox", {
+      name: canList ? "Project for ACP sessions" : "Project for ACP providers",
+    });
+    const secondOption = screen.getByRole("option", { name: "Second", exact: true });
+    await projectSelect.click();
+    if (canList) {
+      await expect.element(screen.getByRole("option", { name: project.title })).toHaveFocus();
+      await userEvent.keyboard("{ArrowDown}");
+      await expect.element(secondOption).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+    } else {
+      await secondOption.click();
+    }
+    await expect.element(projectSelect).toHaveFocus();
+    await expect.element(projectSelect).toHaveTextContent("Second");
     if (canList) await screen.getByRole("button", { name: "List sessions" }).click();
     await screen.getByRole("button", { name: "List providers" }).click();
     await userEvent.fill(
@@ -303,13 +308,7 @@ it.each([true, false])(
     );
 
     await screen.setProjects([project, replacement, second]);
-    await expect
-      .element(
-        screen.getByRole("combobox", {
-          name: canList ? "Project for ACP sessions" : "Project for ACP providers",
-        }),
-      )
-      .toHaveTextContent("Second");
+    await expect.element(projectSelect).toHaveTextContent("Second");
     await expect
       .element(screen.getByRole("textbox", { name: "google base URL" }))
       .toHaveValue("https://draft.test");
@@ -343,13 +342,7 @@ it.each([true, false])(
       .toHaveValue("https://api.example.test/v1");
 
     await screen.setProjects([second, project]);
-    await expect
-      .element(
-        screen.getByRole("combobox", {
-          name: canList ? "Project for ACP sessions" : "Project for ACP providers",
-        }),
-      )
-      .toHaveTextContent("Antigravity");
+    await expect.element(projectSelect).toHaveTextContent("Antigravity");
     await expect
       .element(screen.getByRole("textbox", { name: "google base URL" }))
       .toHaveValue("https://api.example.test/v1");

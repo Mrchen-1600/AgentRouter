@@ -278,6 +278,9 @@ vi.mock("./uuid", () => ({}));
 vi.mock("../features/threads/thread-context-divider", () => ({}));
 vi.mock("../features/threads/thread-handoff-row", () => ({ ThreadModelSwitchDivider: () => null }));
 vi.mock("../features/threads/ThreadGuestShareBar", () => ({ useThreadGuestShare: () => null }));
+vi.mock("../features/threads/TaskGraph", () => ({
+  MobileGraphConversation: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock("../features/threads/TaskDelivery", () => ({
   DeliveryVersionSheet: () => null,
   MarkReplyDelivery: () => null,
