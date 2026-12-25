@@ -415,6 +415,8 @@ import {
   StorageCleanupReport,
   DatabaseReclaimError,
   DatabaseStorageStatus,
+  OutboundNotificationWebhookTestInput,
+  OutboundNotificationWebhookTestResult,
   ServerSettings,
   ServerSettingsError,
   ServerSettingsPatch,
@@ -594,6 +596,7 @@ export const WS_METHODS = {
   serverGetResourceTelemetryHistory: "server.getResourceTelemetryHistory",
   serverRetryResourceTelemetry: "server.retryResourceTelemetry",
   serverCheckOtlpEndpoint: "server.checkOtlpEndpoint",
+  serverTestNotificationWebhook: "server.testNotificationWebhook",
   serverPrepareTriage: "server.prepareTriage",
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
@@ -1056,6 +1059,12 @@ const WsServerRetryResourceTelemetryRpc = Rpc.make(WS_METHODS.serverRetryResourc
 const WsServerCheckOtlpEndpointRpc = Rpc.make(WS_METHODS.serverCheckOtlpEndpoint, {
   payload: OtlpEndpointCheckInput,
   success: OtlpEndpointCheckResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsServerTestNotificationWebhookRpc = Rpc.make(WS_METHODS.serverTestNotificationWebhook, {
+  payload: OutboundNotificationWebhookTestInput,
+  success: OutboundNotificationWebhookTestResult,
   error: EnvironmentAuthorizationError,
 });
 
@@ -2313,6 +2322,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetResourceTelemetryHistoryRpc,
   WsServerRetryResourceTelemetryRpc,
   WsServerCheckOtlpEndpointRpc,
+  WsServerTestNotificationWebhookRpc,
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,

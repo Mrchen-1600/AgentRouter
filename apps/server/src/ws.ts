@@ -256,6 +256,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
 import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.ts";
 import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
+import * as OutboundNotificationService from "./notifications/OutboundNotificationService.ts";
 import * as SourceControlRepositoryService from "./sourceControl/SourceControlRepositoryService.ts";
 import * as SourceControlSignIn from "./sourceControl/SourceControlSignIn.ts";
 import * as SourceControlBuiltInDrivers from "./sourceControl/builtInDrivers.ts";
@@ -1546,6 +1547,9 @@ export const layerWsRpc = (
       const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
       const sourceControlDiscovery = yield* SourceControlDiscovery.SourceControlDiscovery;
       const otlpEndpointCheck = yield* OtlpEndpointCheck.OtlpEndpointCheck;
+      const outboundNotifications = yield* Effect.serviceOption(
+        OutboundNotificationService.OutboundNotificationService,
+      );
       const sourceControlRepositories =
         yield* SourceControlRepositoryService.SourceControlRepositoryService;
       const sourceControlSignIn = yield* SourceControlSignIn.SourceControlSignIn;
@@ -2772,6 +2776,16 @@ export const layerWsRpc = (
         [WS_METHODS.serverRefreshUsageRates]: (_input) => usage.refreshRates,
         [WS_METHODS.serverRetryResourceTelemetry]: (_input) => resourceTelemetry.retry,
         [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),
+        [WS_METHODS.serverTestNotificationWebhook]: (input) =>
+          Option.match(outboundNotifications, {
+            onNone: () =>
+              Effect.succeed({
+                delivered: false,
+                statusCode: null,
+                error: "Outbound notification service is unavailable.",
+              }),
+            onSome: (service) => service.testWebhook(input),
+          }),
         [WS_METHODS.serverPrepareTriage]: (input) => triage.prepare(input),
         [WS_METHODS.serverSignalProcess]: (input) => processDiagnostics.signal(input),
         [WS_METHODS.serverReportClientActivity]: (input, metadata) =>
@@ -3566,6 +3580,9 @@ export const layer = Layer.unwrap(
     const knowledgeService = yield* KnowledgeService.KnowledgeService;
     const taskDelivery = yield* TaskDeliveryService;
     const taskGraphs = yield* TaskGraphService;
+    const outboundNotifications = yield* Effect.serviceOption(
+      OutboundNotificationService.OutboundNotificationService,
+    );
     const fileMetadataService = yield* FileMetadataService.FileMetadataService;
     const peerLinks = yield* PeerLinks.PeerLinks;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
@@ -3650,6 +3667,14 @@ export const layer = Layer.unwrap(
               // Share server-lifetime PR caches so WS mutations invalidate every client's HTTP diffs.
               Layer.provide(Layer.succeed(PullRequestService.PullRequestService, pullRequests)),
               Layer.provide(OtlpEndpointCheck.layer),
+              Layer.provide(
+                Option.isSome(outboundNotifications)
+                  ? Layer.succeed(
+                      OutboundNotificationService.OutboundNotificationService,
+                      outboundNotifications.value,
+                    )
+                  : Layer.empty,
+              ),
               Layer.provide(
                 Layer.succeed(
                   PullRequestReviewGuideService.PullRequestReviewGuideService,

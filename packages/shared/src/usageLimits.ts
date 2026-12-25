@@ -101,6 +101,95 @@ export function resolveNewThreadModelSelection(input: {
   };
 }
 
+export type ProviderHealthState = "ready" | "rate_limited" | "degraded" | "unavailable";
+
+export function providerHealthState(
+  provider: ServerProvider | undefined,
+  now: number,
+  model?: string,
+): ProviderHealthState {
+  if (
+    !provider ||
+    !provider.enabled ||
+    !provider.installed ||
+    provider.auth.status === "unauthenticated" ||
+    !isProviderAvailable(provider)
+  ) {
+    return "unavailable";
+  }
+  if (exhaustedUsageWindow(provider, now, model)) {
+    return "rate_limited";
+  }
+  if (provider.status === "error" || provider.status === "warning") {
+    return "degraded";
+  }
+  return "ready";
+}
+
+export interface HealthyFallbackCandidate {
+  readonly selection: ModelSelection;
+  readonly provider: ServerProvider;
+  readonly modelName: string;
+  readonly isConfiguredFallback: boolean;
+}
+
+export function resolveHealthyFallbackSelections(input: {
+  readonly currentSelection: ModelSelection | null;
+  readonly fallbackSelection: ModelSelection | null;
+  readonly providers: readonly ServerProvider[];
+  readonly now: number;
+  readonly settings?: ServerSettings;
+  readonly projectId?: ProjectId | null;
+}): ReadonlyArray<HealthyFallbackCandidate> {
+  const candidates: HealthyFallbackCandidate[] = [];
+  const seen = new Set<string>();
+  const isSameAsCurrent = (selection: ModelSelection) =>
+    input.currentSelection !== null &&
+    selection.instanceId === input.currentSelection.instanceId &&
+    selection.model === input.currentSelection.model;
+  const canUse = (provider: ServerProvider, model: string) =>
+    providerHealthState(provider, input.now, model) === "ready" &&
+    (!input.settings ||
+      resolveProjectProviderInstanceEnabled(
+        input.settings,
+        input.projectId ?? null,
+        provider.instanceId,
+      ));
+
+  const tryPush = (
+    provider: ServerProvider | undefined,
+    selection: ModelSelection,
+    isConfiguredFallback: boolean,
+  ) => {
+    if (!provider || isSameAsCurrent(selection)) return;
+    const key = `${selection.instanceId}:${selection.model}`;
+    if (seen.has(key) || !canUse(provider, selection.model)) return;
+    seen.add(key);
+    const modelName =
+      provider.models.find((entry) => entry.slug === selection.model)?.name ?? selection.model;
+    candidates.push({ selection, provider, modelName, isConfiguredFallback });
+  };
+
+  if (input.fallbackSelection) {
+    const provider = input.providers.find(
+      (entry) => entry.instanceId === input.fallbackSelection?.instanceId,
+    );
+    tryPush(provider, input.fallbackSelection, true);
+  }
+
+  for (const provider of input.providers) {
+    if (input.currentSelection && provider.instanceId === input.currentSelection.instanceId) {
+      continue;
+    }
+    const defaultModel =
+      provider.models.find((model) => model.isDefault)?.slug ?? provider.models[0]?.slug;
+    if (!defaultModel) continue;
+    tryPush(provider, { instanceId: provider.instanceId, model: defaultModel }, false);
+  }
+
+  return candidates;
+}
+
 export const CHATGPT_USAGE_URL = "https://chatgpt.com/#settings/Usage";
 export const CHATGPT_USAGE_LIMIT_CODE = "subscription_sharing_usage_limit_exceeded";
 /** A ChatGPT Business admin caps plan use in other apps; only the admin can raise it. */

@@ -68,7 +68,7 @@ export function useMarkTaskDelivery(
   const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
   const [open, setOpen] = useState(false);
   const enabled =
-    supported && permitted && source !== null && (source.kind === "reply" || canReadFiles);
+    supported && permitted && source !== null && (source.kind !== "file" || canReadFiles);
   return {
     enabled,
     open: () => setOpen(true),
@@ -113,7 +113,11 @@ function DeliverySubmitSheet({
   );
   const submit = useAtomCommand(taskDelivery.submit, { reportFailure: false });
   const [title, setTitle] = useState(
-    source.kind === "file" ? (source.path.split(/[/\\]/).at(-1) ?? source.path) : "Assistant reply",
+    source.kind === "file"
+      ? (source.path.split(/[/\\]/).at(-1) ?? source.path)
+      : source.kind === "task_graph"
+        ? `Task graph · ${source.nodeId}`
+        : "Assistant reply",
   );
   const [replacementFor, setReplacementFor] = useState<string | null>(null);
   const [productClaims, setProductClaims] = useState(false);
@@ -472,7 +476,12 @@ function DeliveryInspector({
     setBusy(false);
     if (result._tag === "Failure") setError(String(squashAtomCommandFailure(result)));
   };
-  const sourceLabel = version.source.kind === "file" ? version.source.path : "Assistant reply";
+  const sourceLabel =
+    version.source.kind === "file"
+      ? version.source.path
+      : version.source.kind === "task_graph"
+        ? `Task graph · ${version.source.nodeId} #${version.source.attempt}`
+        : "Assistant reply";
   return (
     <View className="gap-3">
       <Text className="font-agentrouter-semibold text-lg text-foreground">
@@ -530,7 +539,7 @@ function DeliveryInspector({
             <Text selectable className="text-foreground">
               {entry.quote}
             </Text>
-            {status === "located" ? (
+            {status === "located" && source.kind !== "task_graph" ? (
               <DeliveryButton
                 label="Open source"
                 onPress={() => {
@@ -542,7 +551,7 @@ function DeliveryInspector({
                       path: fileRoutePathSegments(source.path),
                       ...(entry.line === null ? {} : { line: String(entry.line) }),
                     });
-                  } else {
+                  } else if (source.kind === "reply") {
                     requestThreadMessageJump(
                       scopedThreadKey(thread.environmentId, thread.threadId),
                       source.messageId,

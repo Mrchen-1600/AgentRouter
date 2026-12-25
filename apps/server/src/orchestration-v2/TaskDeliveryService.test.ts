@@ -18,7 +18,10 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 import { ServerConfig } from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -472,5 +475,88 @@ it.effect("attributes saved replies only to the runs actually dispatched to a re
       webhook.map((run) => run.runId),
       [RunId.make("run-1")],
     );
+  }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect("submits completed task_graph node reports as versioned deliverables", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const sql = yield* SqlClient.SqlClient;
+    const service = yield* TaskDeliveryService;
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "task-graph-delivery-" });
+    yield* create(threadId, root);
+
+    const childId = ThreadId.make("graph-child-1");
+    const runId = RunId.make("graph-run-1");
+    const graphProjectId = ProjectId.make("project-graph");
+    const graphBody = encodeJson({
+      projectId: graphProjectId,
+      threadId,
+      revision: 1,
+      phase: "completed",
+      completionRule: "explicit",
+      generation: 1,
+      plan: {
+        goal: "Ship checkout feature",
+        model: { instanceId: "codex", model: "gpt-5.4" },
+        mode: "full-access",
+        nodes: [
+          {
+            id: "review",
+            title: "Code review",
+            task: "Review checkout diff",
+            role: "general",
+            after: [],
+            workspace: "shared",
+          },
+        ],
+      },
+      attempts: [
+        {
+          id: "review",
+          attempt: 1,
+          state: "completed",
+          rolePrompt: "Review carefully",
+          roleLabel: "Reviewer",
+          model: { instanceId: "codex", model: "gpt-5.4" },
+          mode: "full-access",
+          child: childId,
+          dispatched: true,
+          runId,
+          sha: "a".repeat(40),
+          submission: { key: "k1", summary: "All checks passed", runId },
+          result: "All checks passed",
+        },
+      ],
+    });
+    const reportBody = encodeJson({
+      action: "submit",
+      key: "k1",
+      summary: "All checks passed",
+      body: "Verified checkout flow end to end.",
+      evidence: ["src/checkout.ts:42"],
+    });
+    yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${threadId}, ${graphProjectId}, 1, 'completed', ${graphBody})`;
+    yield* sql`INSERT INTO task_graph_children(child_id, thread_id, node_id, attempt) VALUES(${childId}, ${threadId}, 'review', 1)`;
+    yield* sql`INSERT INTO task_graph_reports(child_id, report_key, run_id, body) VALUES(${childId}, 'k1', ${runId}, ${reportBody})`;
+
+    const submitted = yield* service.submit(
+      {
+        threadId,
+        title: "Code review",
+        source: { kind: "task_graph", nodeId: "review", attempt: 1 },
+        commandId: CommandId.make("submit-graph-delivery"),
+      },
+      { kind: "user" },
+    );
+    assert.equal(submitted.source.kind, "task_graph");
+    assert.equal(submitted.revision, 1);
+
+    const detail = yield* service.read({ threadId, versionId: submitted.id });
+    assert.include(detail.content, "# Code review");
+    assert.include(detail.content, "Ship checkout feature");
+    assert.include(detail.content, "Verified checkout flow end to end.");
+    assert.include(detail.content, "src/checkout.ts:42");
+    assert.isFalse(detail.version.stale);
   }).pipe(Effect.provide(testLayer)),
 );

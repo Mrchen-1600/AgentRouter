@@ -1,5 +1,8 @@
 import {
   CommandId,
+  GraphAttempt,
+  GraphRecord,
+  GraphReportInput,
   TaskDeliveryError,
   type RunId,
   type ProviderInstanceId,
@@ -14,11 +17,13 @@ import {
   type TaskDeliveryVersion,
   type ThreadId,
 } from "@agentrouter/contracts";
+import * as Schema from "effect/Schema";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -42,9 +47,16 @@ import {
 import { taskDeliveryDigest as digest, taskDeliveryStorage } from "./taskDeliveryStorage.ts";
 
 const fail = (message: string) => new TaskDeliveryError({ message });
+const decodeGraphRecord = Schema.decodeUnknownEffect(Schema.fromJsonString(GraphRecord));
+const decodeGraphAttempt = Schema.decodeUnknownEffect(Schema.fromJsonString(GraphAttempt));
+const decodeGraphReport = Schema.decodeUnknownEffect(Schema.fromJsonString(GraphReportInput));
 const agentSubmissionKey = (runId: RunId, input: unknown) => digest(JSON.stringify([runId, input]));
 const sourceKey = (source: TaskDeliverySource) =>
-  source.kind === "file" ? `file:${source.path}` : `reply:${source.messageId}`;
+  source.kind === "file"
+    ? `file:${source.path}`
+    : source.kind === "reply"
+      ? `reply:${source.messageId}`
+      : `task_graph:${source.nodeId}:${source.attempt}`;
 const errorMessage = (cause: OrchestratorV2Error) =>
   cause._tag === "OrchestratorCommandRejectedError" && typeof cause.cause === "string"
     ? cause.cause
@@ -134,6 +146,65 @@ const make = Effect.gen(function* () {
       runId = message.runId;
       if (bytes.length > 1024 * 1024)
         return yield* fail("The reply exceeds the 1 MiB delivery limit.");
+    } else if (source.kind === "task_graph") {
+      const [graphRow] = yield* sql<{ readonly body: string }>`
+        SELECT body FROM task_graphs WHERE thread_id = ${threadId}
+      `.pipe(Effect.mapError(() => fail("The task graph could not be loaded.")));
+      if (!graphRow) return yield* fail("This thread has no task graph.");
+      const graph = yield* decodeGraphRecord(graphRow.body).pipe(
+        Effect.mapError(() => fail("The task graph record could not be decoded.")),
+      );
+      const planNode = graph.plan.nodes.find((candidate) => candidate.id === source.nodeId);
+      if (!planNode) return yield* fail(`Task graph node "${source.nodeId}" was not found.`);
+      let attempt = graph.attempts.find(
+        (candidate) => candidate.id === source.nodeId && candidate.attempt === source.attempt,
+      );
+      if (!attempt) {
+        const [priorRow] = yield* sql<{ readonly prior_json: string | null }>`
+          SELECT prior_json FROM task_graph_children
+          WHERE thread_id = ${threadId} AND node_id = ${source.nodeId} AND attempt = ${source.attempt}
+        `.pipe(Effect.mapError(() => fail("The task graph attempt could not be loaded.")));
+        if (priorRow?.prior_json) {
+          attempt = yield* decodeGraphAttempt(priorRow.prior_json).pipe(
+            Effect.mapError(() => fail("The task graph attempt record could not be decoded.")),
+          );
+        }
+      }
+      if (!attempt || attempt.state !== "completed") {
+        return yield* fail("Only a completed task graph node attempt can be submitted.");
+      }
+      let reportText = attempt.result ?? attempt.submission?.summary ?? "";
+      if (attempt.child && attempt.submission) {
+        const [reportRow] = yield* sql<{ readonly body: string }>`
+          SELECT body FROM task_graph_reports
+          WHERE child_id = ${attempt.child} AND report_key = ${attempt.submission.key}
+        `.pipe(Effect.orElseSucceed(() => []));
+        if (reportRow?.body) {
+          const parsedOption = yield* decodeGraphReport(reportRow.body).pipe(Effect.option);
+          if (Option.isSome(parsedOption)) {
+            const parsed = parsedOption.value;
+            const sections: string[] = [
+              `# ${planNode.title}`,
+              `- Goal: ${graph.plan.goal}`,
+              `- Node: ${planNode.id} (attempt #${attempt.attempt}, role: ${attempt.roleLabel})`,
+              ...(attempt.sha ? [`- Revision: ${attempt.sha}`] : []),
+              ...(parsed.summary ? ["", "## Summary", parsed.summary] : []),
+              ...(parsed.body ? ["", "## Deliverable", parsed.body] : []),
+              ...(parsed.evidence?.length
+                ? ["", "## Evidence", ...parsed.evidence.map((entry) => `- ${entry}`)]
+                : []),
+            ];
+            reportText = sections.join("\n");
+          }
+        }
+      }
+      if (reportText.trim() === "") {
+        return yield* fail("The completed task graph node has no recorded deliverable content.");
+      }
+      bytes = new TextEncoder().encode(reportText);
+      runId = attempt.runId ?? null;
+      if (bytes.length > 1024 * 1024)
+        return yield* fail("The task graph deliverable exceeds the 1 MiB delivery limit.");
     } else {
       const cwd = yield* resolveRoot(threadId);
       if (cwd === undefined) return yield* fail("This thread has no workspace for file delivery.");
@@ -144,7 +215,7 @@ const make = Effect.gen(function* () {
     return {
       bytes,
       fingerprint: digest(bytes),
-      text: source.kind === "reply" ? new TextDecoder().decode(bytes) : textOf(bytes),
+      text: source.kind === "file" ? textOf(bytes) : new TextDecoder().decode(bytes),
       runId,
     } satisfies Capture;
   });

@@ -104,6 +104,7 @@ import type {
 } from "../orchestration-v2/ProjectionStore.ts";
 import { runOutcome } from "../orchestration-v2/RestartBackgroundNote.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ExecutionGuardrails from "../orchestration-v2/ExecutionGuardrails.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
@@ -1002,6 +1003,7 @@ const make = Effect.gen(function* () {
   const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const executionGuardrails = yield* Effect.serviceOption(ExecutionGuardrails.ExecutionGuardrails);
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
 
   const requireProject = (projectId: ProjectId) =>
@@ -2450,6 +2452,14 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      if (!isRetryOfAcceptedDelegation && Option.isSome(executionGuardrails)) {
+        yield* executionGuardrails.value
+          .assertCanDelegateSubagent({
+            parentThreadId: parent.thread.id,
+            projectId: parent.thread.projectId,
+          })
+          .pipe(Effect.mapError((error) => failure("invalid_request", error.message)));
+      }
       const projectSettings = (yield* serverSettings.getSettings.pipe(
         Effect.mapError(() => failure("orchestration_error", "Unable to load project roles.")),
       )).projectSettingsOverrides[parent.thread.projectId];

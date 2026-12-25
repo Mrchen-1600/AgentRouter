@@ -1614,6 +1614,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:check-otlp-endpoint",
       tag: WS_METHODS.serverCheckOtlpEndpoint,
     }),
+    testNotificationWebhook: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:test-notification-webhook",
+      tag: WS_METHODS.serverTestNotificationWebhook,
+    }),
     retryResourceTelemetry: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:retry-resource-telemetry",
       tag: WS_METHODS.serverRetryResourceTelemetry,

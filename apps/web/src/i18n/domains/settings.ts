@@ -1354,5 +1354,135 @@ export const settingsMessages = {
     en: "Notifications with sound",
     "zh-CN": "系统通知和提示音",
   },
+  "notifications.webhook.title": {
+    en: "Webhook alerts",
+    "zh-CN": "外部消息通知（Webhook）",
+  },
+  "notifications.webhook.description": {
+    en: "Receive alerts in Feishu, DingTalk, Slack, or your own webhook when you leave the app. Payloads never include code or message bodies.",
+    "zh-CN":
+      "当你离开页面或关闭浏览器时，通过 Webhook（如飞书、钉钉、Slack 或自建服务）发送提醒，推送内容不包含代码或对话正文。",
+  },
+  "notifications.webhook.urlLabel": {
+    en: "Webhook URL",
+    "zh-CN": "Webhook 接收地址",
+  },
+  "notifications.webhook.urlPlaceholder": {
+    en: "https://hooks.example.com/agentrouter",
+    "zh-CN": "https://hooks.example.com/agentrouter",
+  },
+  "notifications.webhook.secretLabel": {
+    en: "Signing secret (optional)",
+    "zh-CN": "签名密钥（可选）",
+  },
+  "notifications.webhook.secretPlaceholder": {
+    en: "Used for X-AgentRouter-Signature (HMAC-SHA256)",
+    "zh-CN": "用于生成 X-AgentRouter-Signature 验签头",
+  },
+  "notifications.webhook.secretSavedPlaceholder": {
+    en: "Saved securely · enter a new secret to replace",
+    "zh-CN": "已加密保存 · 输入新密钥可替换",
+  },
+  "notifications.webhook.secretClear": {
+    en: "Clear secret",
+    "zh-CN": "清除密钥",
+  },
+  "notifications.webhook.secretCleared": {
+    en: "Signing secret cleared.",
+    "zh-CN": "签名密钥已清除。",
+  },
+  "notifications.webhook.eventsLabel": {
+    en: "Notify on",
+    "zh-CN": "触发通知的场景",
+  },
+  "notifications.webhook.event.approval.requested": {
+    en: "Approval needed",
+    "zh-CN": "需要审批操作",
+  },
+  "notifications.webhook.event.input.requested": {
+    en: "Input needed",
+    "zh-CN": "需要补充信息",
+  },
+  "notifications.webhook.event.run.failed": {
+    en: "Run failed",
+    "zh-CN": "运行失败",
+  },
+  "notifications.webhook.event.run.usage_limit": {
+    en: "Usage limit reached",
+    "zh-CN": "触发模型限流",
+  },
+  "notifications.webhook.event.run.guardrail_stopped": {
+    en: "Run limit reached",
+    "zh-CN": "触发运行上限",
+  },
+  "notifications.webhook.event.run.completed": {
+    en: "Run completed",
+    "zh-CN": "运行完成",
+  },
+  "notifications.webhook.event.task_graph.blocked": {
+    en: "Task graph blocked",
+    "zh-CN": "任务图阻塞待处理",
+  },
+  "notifications.webhook.event.task_graph.completed": {
+    en: "Task graph completed",
+    "zh-CN": "任务图全部完成",
+  },
+  "notifications.webhook.event.delivery.pending_review": {
+    en: "Deliverable ready for review",
+    "zh-CN": "有交付物待验收",
+  },
+  "notifications.webhook.save": { en: "Save", "zh-CN": "保存配置" },
+  "notifications.webhook.saved": { en: "Webhook settings saved.", "zh-CN": "通知配置已保存。" },
+  "notifications.webhook.test": { en: "Send test alert", "zh-CN": "发送测试通知" },
+  "notifications.webhook.testing": { en: "Sending…", "zh-CN": "发送中…" },
+  "notifications.webhook.testOk": {
+    en: "Test alert delivered (HTTP {status}).",
+    "zh-CN": "测试通知已送达（HTTP {status}）。",
+  },
+  "notifications.webhook.testFailed": {
+    en: "Test alert failed: {error}",
+    "zh-CN": "测试通知失败：{error}",
+  },
+  "guardrails.sectionTitle": {
+    en: "Autonomous run limits",
+    "zh-CN": "自动运行限制",
+  },
+  "guardrails.maxTurns.title": {
+    en: "Max turns per autonomous task",
+    "zh-CN": "单个任务最多运行回合数",
+  },
+  "guardrails.maxTurns.description": {
+    en: "Caps how many turns a scheduled task or task graph node can run in one session to prevent loops. Leave empty for unlimited.",
+    "zh-CN":
+      "限制定时任务或任务图节点在同一会话内最多连续运行的回合数，防止陷入死循环。留空表示不限制。",
+  },
+  "guardrails.maxWallClock.title": {
+    en: "Run timeout (minutes)",
+    "zh-CN": "单次运行超时时间（分钟）",
+  },
+  "guardrails.maxWallClock.description": {
+    en: "Automatically stops a single run if it runs longer than this limit. Leave empty for unlimited.",
+    "zh-CN": "单次运行超过该时长后自动停止，避免长时间卡死。留空表示不限制。",
+  },
+  "guardrails.maxSubagentDepth.title": {
+    en: "Max subagent nesting depth",
+    "zh-CN": "子 Agent 最多嵌套层级",
+  },
+  "guardrails.maxSubagentDepth.description": {
+    en: "Limits how many levels deep subagents can delegate to further subagents.",
+    "zh-CN": "限制子 Agent 逐层继续委派的深度，防止无限嵌套调用。",
+  },
+  "guardrails.maxActiveSubagents.title": {
+    en: "Max concurrent subagents per thread",
+    "zh-CN": "同时运行的子 Agent 上限",
+  },
+  "guardrails.maxActiveSubagents.description": {
+    en: "Caps how many subagents can run in parallel under the same parent thread.",
+    "zh-CN": "限制同一个主会话下同时并行运行的子 Agent 数量。",
+  },
+  "guardrails.unlimitedPlaceholder": {
+    en: "No limit",
+    "zh-CN": "不限制",
+  },
   "advanced.toggle": { en: "Advanced", "zh-CN": "高级选项" },
 } as const satisfies MessageCatalog;

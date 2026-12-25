@@ -109,8 +109,9 @@ export const p2Settings7Messages = {
   "branchNaming.mixed": { en: "Mixed", "zh-CN": "混合值" },
   "branchNaming.prefixTitle": { en: "Branch prefix", "zh-CN": "分支前缀" },
   "branchNaming.prefixDescription": {
-    en: "For example, t3 or t3/ produces t3/add-search. Leave empty for no prefix.",
-    "zh-CN": "例如输入 t3 或 t3/ 将生成 t3/add-search。留空表示不使用前缀。",
+    en: "For example, agentrouter or agentrouter/ produces agentrouter/add-search. Leave empty for no prefix.",
+    "zh-CN":
+      "例如输入 agentrouter 或 agentrouter/ 将生成 agentrouter/add-search。留空表示不使用前缀。",
   },
   "branchNaming.resetPrefixLabel": { en: "branch prefix", "zh-CN": "分支前缀" },
   "branchNaming.noPrefixPlaceholder": { en: "No prefix", "zh-CN": "无前缀" },

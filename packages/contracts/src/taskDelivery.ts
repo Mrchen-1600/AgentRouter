@@ -17,9 +17,16 @@ const Reason = TrimmedNonEmptyString.check(Schema.isMaxLength(4000));
 const RelativeFilePath = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000));
 const Fingerprint = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 
+const GraphNodeId = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,64}$/));
+
 export const TaskDeliverySource = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("file"), path: RelativeFilePath }),
   Schema.Struct({ kind: Schema.Literal("reply"), messageId: MessageId }),
+  Schema.Struct({
+    kind: Schema.Literal("task_graph"),
+    nodeId: GraphNodeId,
+    attempt: Schema.Int.check(Schema.isGreaterThan(0)),
+  }),
 ]);
 export type TaskDeliverySource = typeof TaskDeliverySource.Type;
 

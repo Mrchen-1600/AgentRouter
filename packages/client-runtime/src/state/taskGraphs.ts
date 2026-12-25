@@ -180,7 +180,29 @@ export const graphStateLabel = {
   interrupted: "已中断",
   awaiting_artifact: "待核对工作区",
   conflict: "待解决冲突",
+  skipped: "已跳过",
 } as const;
+export const graphFailureKindLabel = {
+  provider_error: "Provider 异常",
+  usage_limit: "触发配额/限流",
+  timeout: "运行超时",
+  needs_report: "未调用收件工具",
+  workspace_conflict: "工作区冲突",
+  handoff_failed: "知识库交接失败",
+  guardrail: "触发运行上限",
+  agent_failed: "Agent 执行失败",
+} as const;
+export function graphAttemptDurationMs(
+  attempt: Pick<GraphAttempt, "startedAt" | "completedAt">,
+  nowMs?: number,
+): number | null {
+  if (!attempt.startedAt) return null;
+  const start = Date.parse(attempt.startedAt);
+  if (!Number.isFinite(start)) return null;
+  const end = attempt.completedAt ? Date.parse(attempt.completedAt) : nowMs;
+  if (end === undefined || !Number.isFinite(end) || end < start) return null;
+  return end - start;
+}
 export const graphAttemptLabel = (n: GraphAttempt) =>
   n.state === "awaiting_artifact" && n.files?.length ? "待选择文件" : graphStateLabel[n.state];
 export const graphNodeActions = (node: GraphAttempt) => ({
