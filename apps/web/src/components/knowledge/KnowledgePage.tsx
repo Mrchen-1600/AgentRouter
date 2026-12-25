@@ -9,6 +9,7 @@ import {
 } from "@agentrouter/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  AlertTriangleIcon,
   ArrowUpRightIcon,
   BookOpenIcon,
   CheckIcon,
@@ -691,6 +692,18 @@ export function KnowledgePage() {
                           {entry.summary}
                         </p>
                       ) : null}
+                      {entry.staleSourceFiles && entry.staleSourceFiles.length > 0 ? (
+                        <div className="flex items-center gap-1 text-3xs font-medium text-warning-foreground">
+                          <AlertTriangleIcon className="size-3 shrink-0" />
+                          <span className="truncate">
+                            关联代码已变更（{entry.staleSourceFiles.slice(0, 2).join("、")}
+                            {entry.staleSourceFiles.length > 2
+                              ? ` 等 ${entry.staleSourceFiles.length} 个`
+                              : ""}
+                            ）
+                          </span>
+                        </div>
+                      ) : null}
                       <div className="flex items-center justify-between gap-2 text-3xs text-muted-foreground/80">
                         <span className="truncate">{entry.authorLabel}</span>
                         <span className="shrink-0">{entry.updatedAt.slice(0, 10)}</span>
@@ -722,6 +735,15 @@ export function KnowledgePage() {
                   {detail?.kind === "mounted-file" && detail.mountedRelativePath ? (
                     <Badge size="sm" variant="outline">
                       挂载路径：{detail.mountedRelativePath}
+                    </Badge>
+                  ) : null}
+                  {detail?.staleSourceFiles && detail.staleSourceFiles.length > 0 ? (
+                    <Badge size="sm" variant="warning">
+                      <AlertTriangleIcon className="size-3" />
+                      关联文件已变更：{detail.staleSourceFiles.slice(0, 2).join("、")}
+                      {detail.staleSourceFiles.length > 2
+                        ? ` 等 ${detail.staleSourceFiles.length} 个`
+                        : ""}
                     </Badge>
                   ) : null}
                   {detail?.attachmentName ? (

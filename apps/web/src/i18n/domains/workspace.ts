@@ -149,6 +149,11 @@ export const workspaceMessages = {
     en: "No events in this thread yet.",
     "zh-CN": "当前会话暂无事件。",
   },
+  "gittree.noMainEventsWithGraph": {
+    en: "No direct chat events in the main thread yet. Task graph node updates are listed above; open a node to inspect its own trajectory.",
+    "zh-CN":
+      "主对话尚无消息事件。任务图各节点的运行动态已在上方「任务图活动」展示，点击任务图节点可查看对应子会话的详细轨迹。",
+  },
   "gittree.eventFiles": { en: "Event files", "zh-CN": "事件关联文件" },
   "gittree.openFile": { en: "Open {path}", "zh-CN": "打开 {path}" },
   "gittree.showInTimeline": { en: "Show in timeline", "zh-CN": "在时间线中查看" },

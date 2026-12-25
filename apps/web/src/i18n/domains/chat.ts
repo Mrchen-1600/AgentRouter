@@ -2,14 +2,6 @@ import type { MessageCatalog } from "../types";
 
 export const chatMessages = {
   "error.generic": { en: "An error occurred.", "zh-CN": "发生错误。" },
-  "developmentReviewTemplate.title": {
-    en: "Develop and review",
-    "zh-CN": "开发与独立审查",
-  },
-  "developmentReviewTemplate.description": {
-    en: "One agent implements the change; a second reviews it before fixes and verification.",
-    "zh-CN": "主 Agent 开发，独立 Reviewer 审查，按意见修复并复验。",
-  },
 
   "runtimeMode.approvalRequired.label": { en: "Supervised", "zh-CN": "受监管" },
   "runtimeMode.approvalRequired.description": {

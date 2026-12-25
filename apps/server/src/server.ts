@@ -425,13 +425,17 @@ const layerPullRequestService = PullRequestService.layer.pipe(
   Layer.provide(SourceControlRateLimit.layer),
 );
 
+const layerTextGeneration = TextGeneration.layer.pipe(
+  Layer.provide(layerSourceControlProviderRegistry),
+);
+
 const layerGitManager = GitManager.layer.pipe(
   Layer.provide(Layer.merge(ProjectionStoreV2.layer, ProjectStore.layer)),
   Layer.provideMerge(RuntimeLayer.layerProjectSetupScriptRunner),
   Layer.provideMerge(WorktreeSetupTracker.layer),
   Layer.provideMerge(GitVcsDriver.layer),
   Layer.provideMerge(layerSourceControlProviderRegistry),
-  Layer.provideMerge(TextGeneration.layer.pipe(Layer.provide(layerSourceControlProviderRegistry))),
+  Layer.provideMerge(layerTextGeneration),
 );
 
 const layerGit = Layer.empty.pipe(
@@ -571,6 +575,7 @@ const layerScheduledTaskWebhookOrigin = Layer.effect(
 const layerKnowledgeService = KnowledgeService.layer.pipe(
   Layer.provide(ProjectionStoreV2.layer),
   Layer.provide(RuntimeLayer.layerProjectService),
+  Layer.provide(layerTextGeneration),
 );
 
 const layerTaskDeliveryService = TaskDeliveryService.layer.pipe(
@@ -594,6 +599,7 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
       Layer.provide(layerPullRequestService),
       Layer.provide(RuntimeLayer.layerProjectService),
       Layer.provide(layerFileMetadataService),
+      Layer.provide(layerKnowledgeService),
     ),
   ),
 );

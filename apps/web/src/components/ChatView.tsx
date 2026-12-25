@@ -1,5 +1,6 @@
 import { ensureGitTreePanel } from "../rightPanelStore";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import { ThreadKnowledgeProposalBanner } from "./knowledge/ThreadKnowledgeProposalBanner";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@agentrouter/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@agentrouter/shared/usageLimits";
@@ -48,7 +49,6 @@ import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { useDomainI18n } from "../i18n";
 import { chatMessages } from "../i18n/domains/chat";
-import developmentReviewTemplate from "../../../../agentrouter-development-review-prompt.md?raw";
 import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
@@ -407,9 +407,6 @@ const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const EMPTY_TURN_ITEMS: ThreadStructure["turnItems"] = [];
 const EMPTY_AUTO_UPDATE_ENVIRONMENTS: ReadonlyArray<EnvironmentPresentation> = [];
 const EMPTY_COMPOSER_BANNER_ITEMS: ReadonlyArray<ComposerBannerStackItem> = [];
-const developmentReviewPrompt = /^```text\r?\n([\s\S]*?)\r?\n```[ \t]*$/m.exec(
-  developmentReviewTemplate,
-)?.[1];
 
 const EMPTY_PENDING_FILE_SURFACE_IDS: ReadonlySet<string> = new Set();
 
@@ -636,9 +633,6 @@ export default function ChatView(props: ChatViewProps) {
     const draft = store.getComposerDraft(composerDraftTarget);
     return draft ? composerDraftHasUserContent({ ...draft, prompt: "" }) : false;
   });
-  const composerHasPrompt = useComposerDraftStore((store) =>
-    Boolean(store.getComposerDraft(composerDraftTarget)?.prompt.trim()),
-  );
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const composerImagesRef = useRef<ComposerImageAttachment[]>([]);
@@ -3821,6 +3815,13 @@ export default function ChatView(props: ChatViewProps) {
                           }
                         >
                           <ChildThreadApprovals threadRef={activeThreadRef} />
+                          {!embedded && !isDraftHeroState && activeThreadRef ? (
+                            <ThreadKnowledgeProposalBanner
+                              environmentId={activeThreadRef.environmentId}
+                              projectId={activeProject?.id ?? null}
+                              threadId={activeThreadRef.threadId}
+                            />
+                          ) : null}
                           <div className="relative">
                             <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                               <ComposerSurface.Host
@@ -4101,35 +4102,6 @@ export default function ChatView(props: ChatViewProps) {
                               // would fall off-screen, so there it takes space and lifts the composer.
                               <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static">
                                 <ComposerBannerStack items={composerBannerItems} detached />
-                              </div>
-                            ) : isDraftHeroState &&
-                              !embedded &&
-                              !composerHasPrompt &&
-                              developmentReviewPrompt ? (
-                              <div className="absolute inset-x-0 top-full pt-3 [@media(max-height:38rem)]:static">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    promptRef.current = developmentReviewPrompt;
-                                    setComposerDraftPrompt(
-                                      composerDraftTarget,
-                                      developmentReviewPrompt,
-                                    );
-                                    composerRef.current?.resetCursorState({
-                                      prompt: developmentReviewPrompt,
-                                      cursor: 0,
-                                    });
-                                    composerRef.current?.focusAt(0);
-                                  }}
-                                  className="group flex w-full max-w-sm cursor-pointer flex-col gap-1 rounded-xl border border-border/80 bg-secondary/55 px-3 py-2.5 text-left shadow-2xs transition-[background-color,border-color,box-shadow] duration-150 hover:border-primary/35 hover:bg-card hover:shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                                >
-                                  <span className="text-xs font-semibold text-foreground transition-colors group-hover:text-primary">
-                                    {t("developmentReviewTemplate.title")}
-                                  </span>
-                                  <span className="text-2xs leading-relaxed text-muted-foreground">
-                                    {t("developmentReviewTemplate.description")}
-                                  </span>
-                                </button>
                               </div>
                             ) : null}
                           </div>

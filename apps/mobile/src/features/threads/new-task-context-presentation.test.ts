@@ -5,6 +5,7 @@ import {
   resolveNewTaskBranchLabel,
   resolveNewTaskBranchWorktreePath,
   resolveNewTaskLocalWorkspaceSelection,
+  resolveNewTaskWorkspaceLabel,
   resolveNewTaskWorkspaceSelection,
 } from "./new-task-context-presentation";
 
@@ -167,5 +168,38 @@ describe("fillNewTaskWorkspaceBranch", () => {
   it("keeps an explicit branch", () => {
     const selection = { mode: "worktree", branch: "release", worktreePath: null } as const;
     expect(fillNewTaskWorkspaceBranch({ ...base, selection })).toBe(selection);
+  });
+});
+
+describe("resolveNewTaskWorkspaceLabel", () => {
+  it("shows the checkout directory name when available", () => {
+    expect(
+      resolveNewTaskWorkspaceLabel({
+        workspaceMode: "local",
+        worktreePath: null,
+        workspaceRoot: "/Users/dev/server",
+      }),
+    ).toBe("server");
+    expect(
+      resolveNewTaskWorkspaceLabel({
+        workspaceMode: "local",
+        worktreePath: "/repo/.t3/worktrees/feat-a",
+        workspaceRoot: "/repo",
+      }),
+    ).toBe("feat-a");
+    expect(
+      resolveNewTaskWorkspaceLabel({
+        workspaceMode: "worktree",
+        worktreePath: null,
+        workspaceRoot: "/Users/dev/server",
+      }),
+    ).toBe("New worktree");
+    expect(
+      resolveNewTaskWorkspaceLabel({
+        workspaceMode: "local",
+        worktreePath: null,
+        workspaceRoot: null,
+      }),
+    ).toBe("Current checkout");
   });
 });

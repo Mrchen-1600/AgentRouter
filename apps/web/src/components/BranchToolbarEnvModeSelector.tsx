@@ -46,6 +46,7 @@ function localizeWorkspaceLabel(label: string, locale: UiLocale): string {
 }
 
 interface BranchToolbarEnvModeSelectorProps {
+  workspaceRoot?: string | null;
   forceNewWorktree?: boolean;
   envLocked: boolean;
   effectiveEnvMode: EnvMode;
@@ -57,6 +58,7 @@ interface BranchToolbarEnvModeSelectorProps {
 }
 
 export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSelector({
+  workspaceRoot,
   forceNewWorktree = false,
   envLocked,
   effectiveEnvMode,
@@ -74,14 +76,18 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
   );
   const showPreviousWorktree = Boolean(previousWorktreeLabel && onUsePreviousWorktree);
   const currentWorkspaceLabel = localizeWorkspaceLabel(
-    resolveCurrentWorkspaceLabel(activeWorktreePath),
+    resolveCurrentWorkspaceLabel(activeWorktreePath, workspaceRoot),
     locale,
   );
   const newWorktreeLabel = localizeWorkspaceLabel(resolveEnvModeLabel("worktree"), locale);
   const lockedWorkspaceLabel = localizeWorkspaceLabel(
-    resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode),
+    resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, workspaceRoot),
     locale,
   );
+  const workspacePath =
+    forceNewWorktree || (effectiveEnvMode === "worktree" && !activeWorktreePath)
+      ? null
+      : (activeWorktreePath ?? workspaceRoot ?? null);
   const envModeItems = [
     {
       value: "local",
@@ -122,7 +128,9 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
       <Tooltip>
         <TooltipTrigger render={lockedRow} />
         <TooltipPopup>
-          {forceNewWorktree ? t("branch.eachModelOwnWorktree") : lockedWorkspaceLabel}
+          {forceNewWorktree
+            ? t("branch.eachModelOwnWorktree")
+            : (workspacePath ?? lockedWorkspaceLabel)}
         </TooltipPopup>
       </Tooltip>
     );
@@ -166,7 +174,9 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
           </ComposerContextLabel>
         </TooltipTrigger>
         <TooltipPopup>
-          {effectiveEnvMode === "worktree" ? newWorktreeLabel : currentWorkspaceLabel}
+          {effectiveEnvMode === "worktree"
+            ? newWorktreeLabel
+            : (workspacePath ?? currentWorkspaceLabel)}
           {shortcutLabel ? ` · ${shortcutLabel}` : null}
         </TooltipPopup>
       </Tooltip>

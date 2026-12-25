@@ -1,8 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
+  MessageId,
   ProjectId,
+  ProviderInstanceId,
+  RunId,
   ThreadId,
+  type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type ServerSettings as ServerSettingsValue,
 } from "@agentrouter/contracts";
@@ -22,14 +26,20 @@ import * as ProjectionStoreV2 from "../orchestration-v2/ProjectionStore.ts";
 import { runMigrations } from "../persistence/Migrations.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as KnowledgeService from "./KnowledgeService.ts";
 
 const PROJECT_A = ProjectId.make("proj_alpha");
 const PROJECT_B = ProjectId.make("proj_beta");
 const ROOT_THREAD = ThreadId.make("thr_root");
 const SUBAGENT_THREAD = ThreadId.make("thr_subagent_1");
+const GRAPH_CHILD_THREAD = ThreadId.make("graph-node-1");
 
-const makeTestLayer = (options?: { readonly autoApprovePromote?: boolean }) =>
+const makeTestLayer = (options?: {
+  readonly autoApprovePromote?: boolean;
+  readonly projections?: ReadonlyMap<ThreadId, OrchestrationV2ThreadProjection>;
+  readonly distillPromptHandler?: (prompt: string) => string;
+}) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -38,12 +48,21 @@ const makeTestLayer = (options?: { readonly autoApprovePromote?: boolean }) =>
       const settingsRef = yield* Ref.make<ServerSettingsValue>({
         ...DEFAULT_SERVER_SETTINGS,
         knowledgeAutoApprovePromote: options?.autoApprovePromote ?? false,
+        ...(options?.distillPromptHandler
+          ? {
+              textGenerationModelSelection: {
+                instanceId: ProviderInstanceId.make("codex"),
+                model: "gpt-5.4-mini",
+              },
+            }
+          : {}),
       });
 
       const subagentShell = {
         id: SUBAGENT_THREAD,
         projectId: PROJECT_A,
         title: "子代理合规审查",
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4-mini" },
         lineage: {
           parentThreadId: ROOT_THREAD,
           relationshipToParent: "subagent",
@@ -55,6 +74,7 @@ const makeTestLayer = (options?: { readonly autoApprovePromote?: boolean }) =>
         id: ROOT_THREAD,
         projectId: PROJECT_A,
         title: "商品宣称证据与合规审校",
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4-mini" },
         lineage: {
           parentThreadId: null,
           relationshipToParent: null,
@@ -84,7 +104,15 @@ const makeTestLayer = (options?: { readonly autoApprovePromote?: boolean }) =>
           Effect.succeed(
             id === SUBAGENT_THREAD ? subagentShell : id === ROOT_THREAD ? rootShell : null,
           ),
+        getThreadProjection: (id: ThreadId) =>
+          Effect.succeed(options?.projections?.get(id) ?? null),
       } as unknown as ProjectionStoreV2.ProjectionStoreV2["Service"]);
+      const textGenLayer = options?.distillPromptHandler
+        ? Layer.succeed(TextGeneration.TextGeneration, {
+            generateTranscriptionPostProcessing: (input: { readonly prompt: string }) =>
+              Effect.succeed({ transcription: options.distillPromptHandler!(input.prompt) }),
+          } as unknown as TextGeneration.TextGeneration["Service"])
+        : Layer.empty;
 
       const base = Layer.mergeAll(
         sqliteLayer,
@@ -92,6 +120,7 @@ const makeTestLayer = (options?: { readonly autoApprovePromote?: boolean }) =>
         settingsLayer,
         projectLayer,
         projectionLayer,
+        textGenLayer,
         NodeCrypto.layer,
       );
       return KnowledgeService.layer.pipe(Layer.provideMerge(base));
@@ -352,5 +381,253 @@ describe("KnowledgeService", () => {
       assert.include(promptIndex, "(thread) 当前任务黑板");
       assert.include(promptIndex, "knowledge_index");
     }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("auto-mounts root AGENTS.md once and respects user deletion", () =>
+    Effect.gen(function* () {
+      yield* runMigrations();
+      const kb = yield* KnowledgeService.KnowledgeService;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const config = yield* ServerConfig.ServerConfig;
+
+      yield* fs.writeFileString(
+        path.join(config.cwd, "AGENTS.md"),
+        "# Project Rules\nAlways run focused tests before shipping.\n",
+      );
+
+      const firstList = yield* kb.list({ scope: "project", projectId: PROJECT_A });
+      const mounted = firstList.entries.find((entry) => entry.mountedRelativePath === "AGENTS.md");
+      assert.isDefined(mounted);
+      assert.isTrue(mounted!.pinned);
+
+      const detail = yield* kb.read({ entryId: mounted!.id });
+      assert.include(detail.content, "Always run focused tests before shipping.");
+
+      yield* kb.delete({ entryId: mounted!.id });
+      const afterDelete = yield* kb.list({ scope: "project", projectId: PROJECT_A });
+      assert.isUndefined(
+        afterDelete.entries.find((entry) => entry.mountedRelativePath === "AGENTS.md"),
+      );
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("flags stale project entries when referenced sourceFiles are missing or modified", () =>
+    Effect.gen(function* () {
+      yield* runMigrations();
+      const kb = yield* KnowledgeService.KnowledgeService;
+
+      const entry = yield* kb.upsert({
+        scope: "project",
+        projectId: PROJECT_A,
+        title: "认证模块架构",
+        summary: "登录与令牌校验流程",
+        content: "详情见 src/auth.ts",
+        sourceFiles: ["src/missing-auth.ts"],
+      });
+
+      assert.deepStrictEqual(entry.staleSourceFiles, ["src/missing-auth.ts"]);
+
+      const promptIndex = yield* kb.buildPromptIndex({
+        projectId: PROJECT_A,
+        threadId: ROOT_THREAD,
+      });
+      assert.include(promptIndex, "[stale:src/missing-auth.ts]");
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect(
+    "mirrors completed regular subagent runs to root blackboard but skips task-graph nodes",
+    () =>
+      Effect.gen(function* () {
+        yield* runMigrations();
+        const kb = yield* KnowledgeService.KnowledgeService;
+        const config = yield* ServerConfig.ServerConfig;
+        const runId = RunId.make("run_sub_1");
+        const graphRunId = RunId.make("run_graph_1");
+
+        yield* kb.recordSubagentRunToBlackboard({
+          cwd: config.cwd,
+          threadId: SUBAGENT_THREAD,
+          runId,
+        });
+        yield* kb.recordSubagentRunToBlackboard({
+          cwd: config.cwd,
+          threadId: GRAPH_CHILD_THREAD,
+          runId: graphRunId,
+        });
+
+        const listed = yield* kb.list({
+          scope: "thread",
+          projectId: PROJECT_A,
+          threadId: ROOT_THREAD,
+        });
+        assert.strictEqual(listed.entries.length, 1);
+        assert.include(listed.entries[0]!.title, "子代理合规审查");
+        assert.deepStrictEqual(listed.entries[0]!.sourceFiles, ["src/compliance.ts"]);
+
+        const detail = yield* kb.read({ entryId: listed.entries[0]!.id });
+        assert.include(detail.content, "已完成合规核验，发现 2 处风险。");
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            projections: new Map<ThreadId, OrchestrationV2ThreadProjection>([
+              [
+                SUBAGENT_THREAD,
+                {
+                  thread: {
+                    id: SUBAGENT_THREAD,
+                    projectId: PROJECT_A,
+                    title: "子代理合规审查",
+                    branch: "feat/review",
+                    modelSelection: {
+                      instanceId: ProviderInstanceId.make("codex"),
+                      model: "gpt-5.4-mini",
+                    },
+                    lineage: {
+                      parentThreadId: ROOT_THREAD,
+                      relationshipToParent: "subagent",
+                      rootThreadId: ROOT_THREAD,
+                    },
+                  },
+                  runs: [{ id: RunId.make("run_sub_1"), status: "completed" }],
+                  messages: [
+                    {
+                      id: MessageId.make("msg_sub_1"),
+                      text: "已完成合规核验，发现 2 处风险。",
+                    },
+                  ],
+                  turnItems: [
+                    {
+                      runId: RunId.make("run_sub_1"),
+                      type: "assistant_message",
+                      messageId: MessageId.make("msg_sub_1"),
+                      text: "已完成合规核验，发现 2 处风险。",
+                    },
+                    {
+                      runId: RunId.make("run_sub_1"),
+                      type: "file_change",
+                      fileName: "src/compliance.ts",
+                    },
+                  ],
+                } as unknown as OrchestrationV2ThreadProjection,
+              ],
+              [
+                GRAPH_CHILD_THREAD,
+                {
+                  thread: {
+                    id: GRAPH_CHILD_THREAD,
+                    projectId: PROJECT_A,
+                    title: "任务图节点",
+                    branch: null,
+                    modelSelection: {
+                      instanceId: ProviderInstanceId.make("codex"),
+                      model: "gpt-5.4-mini",
+                    },
+                    lineage: {
+                      parentThreadId: ROOT_THREAD,
+                      relationshipToParent: "subagent",
+                      rootThreadId: ROOT_THREAD,
+                      graphNode: true,
+                    },
+                  },
+                  runs: [{ id: RunId.make("run_graph_1"), status: "completed" }],
+                  messages: [],
+                  turnItems: [
+                    {
+                      runId: RunId.make("run_graph_1"),
+                      type: "assistant_message",
+                      messageId: MessageId.make("msg_g_1"),
+                      text: "任务图节点正文",
+                    },
+                  ],
+                } as unknown as OrchestrationV2ThreadProjection,
+              ],
+            ]),
+          }),
+        ),
+      ),
+  );
+
+  it.effect(
+    "uses LLM distillation to propose updating an existing project entry from conversation turns",
+    () =>
+      Effect.gen(function* () {
+        yield* runMigrations();
+        const kb = yield* KnowledgeService.KnowledgeService;
+
+        const existing = yield* kb.upsert({
+          scope: "project",
+          projectId: PROJECT_A,
+          title: "项目架构总览",
+          summary: "V1 架构",
+          content: "# V1\n单服务结构。",
+        });
+
+        const proposal = yield* kb.distillThread({
+          threadId: ROOT_THREAD,
+          projectId: PROJECT_A,
+          targetScope: "project",
+        });
+
+        assert.strictEqual(proposal.mode, "update");
+        assert.strictEqual(proposal.targetEntryId, existing.id);
+        assert.strictEqual(proposal.title, "项目架构总览");
+        assert.include(proposal.content, "前后端分层架构");
+        assert.include(proposal.authorLabel, "AI 提炼");
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            projections: new Map<ThreadId, OrchestrationV2ThreadProjection>([
+              [
+                ROOT_THREAD,
+                {
+                  thread: {
+                    id: ROOT_THREAD,
+                    projectId: PROJECT_A,
+                    title: "架构梳理",
+                    modelSelection: {
+                      instanceId: ProviderInstanceId.make("codex"),
+                      model: "gpt-5.4-mini",
+                    },
+                    lineage: {
+                      parentThreadId: null,
+                      relationshipToParent: null,
+                      rootThreadId: ROOT_THREAD,
+                    },
+                  },
+                  runs: [],
+                  messages: [],
+                  turnItems: [
+                    {
+                      type: "user_message",
+                      messageId: MessageId.make("m1"),
+                      text: "帮我梳理前后端架构",
+                    },
+                    {
+                      type: "assistant_message",
+                      messageId: MessageId.make("m2"),
+                      text: "当前采用前后端分层架构，服务端基于 Effect。",
+                    },
+                  ],
+                } as unknown as OrchestrationV2ThreadProjection,
+              ],
+            ]),
+            distillPromptHandler: (prompt) => {
+              const match = /id=(kn_[a-zA-Z0-9_]+)/.exec(prompt);
+              return JSON.stringify({
+                mode: "update",
+                targetEntryId: match?.[1] ?? null,
+                title: "项目架构总览",
+                summary: "前后端分层架构与 Effect 服务端说明",
+                content: "# 项目架构总览\n\n采用前后端分层架构，服务端基于 Effect。",
+                tags: ["architecture"],
+                sourceFiles: ["apps/server/src/server.ts"],
+                rationale: "本次架构梳理补充了最新服务端分层细节。",
+              });
+            },
+          }),
+        ),
+      ),
   );
 });

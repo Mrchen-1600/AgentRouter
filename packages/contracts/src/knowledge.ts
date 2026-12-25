@@ -58,6 +58,7 @@ export const KnowledgeEntrySummary = Schema.Struct({
   authorLabel: TrimmedString,
   sourceThreadId: Schema.NullOr(ThreadId),
   sourceFiles: Schema.Array(TrimmedString),
+  staleSourceFiles: Schema.optionalKey(Schema.Array(TrimmedString)),
   filePath: TrimmedNonEmptyString,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
