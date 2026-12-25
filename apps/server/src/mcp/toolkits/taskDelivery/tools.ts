@@ -14,7 +14,7 @@ import { McpInvocationContext } from "../../McpInvocationContext.ts";
 export const TaskDeliveryToolkit = Toolkit.make(
   Tool.make("task_delivery_submit", {
     description:
-      "Submit a finished deliverable for operator review when the operator or task instructions explicitly request submission. Ordinary answers and file writes do not require this tool. Submit a workspace-relative file or a saved, finished reply from this run. For a revision, pass the existing deliveryId as replacementFor. Use the product_claims_review template only for a product claims review report.",
+      "Submit a finished deliverable for operator review only when explicitly requested. Not for ordinary answers or file writes. Source is a workspace-relative file, a saved reply, or a task-graph node. Pass deliveryId as replacementFor on revisions; use product_claims_review only for claims reviews.",
     parameters: Schema.Struct({
       ...TaskDeliverySubmitFields.fields,
       submissionKey: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(100))),

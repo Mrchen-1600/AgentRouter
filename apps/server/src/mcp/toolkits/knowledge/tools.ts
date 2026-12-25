@@ -30,7 +30,7 @@ const KnowledgeToolFailure = Schema.Union([KnowledgeOperationError, Orchestrator
 
 const KnowledgeIndexTool = Tool.make("knowledge_index", {
   description:
-    "List or search shared knowledge entries across global, project, and current task blackboard tiers. Returns IDs and summaries; call `knowledge_read` for full text.",
+    "List or search shared knowledge (global, project, or task blackboard). Returns IDs and summaries; use `knowledge_read` for full text.",
   parameters: Schema.Struct({
     scope: Schema.optional(Schema.Literals(["all", "global", "project", "thread"])),
     projectId: Schema.optional(ProjectId),
@@ -50,7 +50,7 @@ const KnowledgeIndexTool = Tool.make("knowledge_index", {
 
 const KnowledgeReadTool = Tool.make("knowledge_read", {
   description:
-    "Read the full markdown body, source thread pointer, and metadata for one knowledge entry by `entryId`.",
+    "Read full markdown body, source thread, and metadata of one knowledge entry by `entryId`.",
   parameters: Schema.Struct({
     entryId: KnowledgeEntryId,
     historyId: Schema.optionalKey(KnowledgeHistoryId),
@@ -71,7 +71,7 @@ const KnowledgeReadTool = Tool.make("knowledge_read", {
 
 const KnowledgeWriteTool = Tool.make("knowledge_write", {
   description:
-    "Create or update an entry in THIS task's shared blackboard (shared by the main agent and all subagents even across worktrees). Use to hand off briefs, findings, or contracts without copying long prose.",
+    "Create/update an entry in this task's blackboard (shared across main agent, subagents, and worktrees) to hand off briefs, findings, or contracts.",
   parameters: Schema.Struct({
     entryId: Schema.optional(KnowledgeEntryId),
     title: TrimmedNonEmptyString,
@@ -93,7 +93,7 @@ const KnowledgeWriteTool = Tool.make("knowledge_write", {
 
 const KnowledgeProposePromoteTool = Tool.make("knowledge_propose_promote", {
   description:
-    'Propose distilling durable findings or changes into `project` (default) or `global` knowledge. Prefer `mode: "update"` with `targetEntryId` to evolve existing docs instead of appending logs.',
+    'Propose promoting durable findings to `project` (default) or `global` knowledge. Prefer `mode: "update"` with `targetEntryId` over appending logs.',
   parameters: Schema.Struct({
     targetScope: KnowledgePromoteTargetScope,
     mode: KnowledgeProposalMode,
@@ -119,7 +119,7 @@ const KnowledgeProposePromoteTool = Tool.make("knowledge_propose_promote", {
 
 const KnowledgeDeleteTool = Tool.make("knowledge_delete", {
   description:
-    "Delete an entry from THIS task's shared blackboard. Project and global entries cannot be deleted by agents.",
+    "Delete an entry from this task's blackboard. Agents cannot delete project or global entries.",
   parameters: Schema.Struct({
     entryId: KnowledgeEntryId,
   }),
