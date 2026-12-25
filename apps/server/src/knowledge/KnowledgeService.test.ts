@@ -40,6 +40,10 @@ const GRAPH_CHILD_THREAD = ThreadId.make("graph-node-1");
 
 const makeTestLayer = (options?: {
   readonly autoApprovePromote?: boolean;
+  readonly automationHooks?: Partial<ServerSettingsValue["automationHooks"]>;
+  readonly projectAutomationHooks?: Readonly<
+    Record<string, Partial<ServerSettingsValue["automationHooks"]>>
+  >;
   readonly projections?: ReadonlyMap<ThreadId, OrchestrationV2ThreadProjection>;
   readonly distillPromptHandler?: (prompt: string) => string;
 }) =>
@@ -48,9 +52,28 @@ const makeTestLayer = (options?: {
       const fs = yield* FileSystem.FileSystem;
       const workspaceDir = yield* fs.makeTempDirectoryScoped({ prefix: "agentrouter-kb-ws-" });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "agentrouter-kb-state-" });
+      const projectSettingsOverrides: ServerSettingsValue["projectSettingsOverrides"] =
+        options?.projectAutomationHooks
+          ? Object.fromEntries(
+              Object.entries(options.projectAutomationHooks).map(([projectId, hooks]) => [
+                projectId,
+                {
+                  automationHooks: {
+                    ...DEFAULT_SERVER_SETTINGS.automationHooks,
+                    ...hooks,
+                  },
+                },
+              ]),
+            )
+          : {};
       const settingsRef = yield* Ref.make<ServerSettingsValue>({
         ...DEFAULT_SERVER_SETTINGS,
         knowledgeAutoApprovePromote: options?.autoApprovePromote ?? false,
+        automationHooks: {
+          ...DEFAULT_SERVER_SETTINGS.automationHooks,
+          ...options?.automationHooks,
+        },
+        projectSettingsOverrides,
         ...(options?.distillPromptHandler
           ? {
               textGenerationModelSelection: {
@@ -775,4 +798,338 @@ describe("KnowledgeService", () => {
     assert.strictEqual(extracted.kind, "attachment-note");
     assert.isBelow(extracted.content.length, 4096);
   });
+
+  it.effect(
+    "evaluates substantive completed runs, skips when shouldExtract is false, and respects pre-filters",
+    () => {
+      const calls: string[] = [];
+      const shortRunId = RunId.make("run_short");
+      const skipRunId = RunId.make("run_skip_llm");
+      const extractRunId = RunId.make("run_extract_llm");
+      const projections = new Map<ThreadId, OrchestrationV2ThreadProjection>([
+        [
+          ROOT_THREAD,
+          {
+            thread: {
+              id: ROOT_THREAD,
+              projectId: PROJECT_A,
+              title: "订单状态机设计",
+              branch: "feat/order-fsm",
+              modelSelection: {
+                instanceId: ProviderInstanceId.make("codex"),
+                model: "gpt-5.4",
+              },
+              lineage: {
+                parentThreadId: null,
+                relationshipToParent: null,
+                rootThreadId: ROOT_THREAD,
+              },
+            },
+            runs: [
+              { id: shortRunId, status: "completed" },
+              { id: skipRunId, status: "completed" },
+              { id: extractRunId, status: "completed" },
+            ],
+            messages: [
+              { id: MessageId.make("m_short_u"), text: "你好" },
+              { id: MessageId.make("m_short_a"), text: "你好，请问需要什么帮助？" },
+              { id: MessageId.make("m_skip_u"), text: "微调按钮边距" },
+              { id: MessageId.make("m_skip_a"), text: "已调整按钮 padding。" },
+              { id: MessageId.make("m_ext_u"), text: "把订单退款状态机规则定下来" },
+              {
+                id: MessageId.make("m_ext_a"),
+                text: "已确立订单退款状态机：仅 paid/shipped 可进入 refund_pending，审批通过后进入 refunded 且幂等记账。",
+              },
+            ],
+            turnItems: [
+              {
+                runId: shortRunId,
+                type: "user_message",
+                messageId: MessageId.make("m_short_u"),
+                text: "你好",
+              },
+              {
+                runId: shortRunId,
+                type: "assistant_message",
+                messageId: MessageId.make("m_short_a"),
+                text: "你好，请问需要什么帮助？",
+              },
+              {
+                runId: shortRunId,
+                type: "file_change",
+                status: "failed",
+                fileName: "src/denied.ts",
+              },
+              {
+                runId: skipRunId,
+                type: "user_message",
+                messageId: MessageId.make("m_skip_u"),
+                text: "微调按钮边距",
+              },
+              {
+                runId: skipRunId,
+                type: "assistant_message",
+                messageId: MessageId.make("m_skip_a"),
+                text: "已调整按钮 padding。",
+              },
+              {
+                runId: skipRunId,
+                type: "file_change",
+                status: "completed",
+                fileName: "src/ui/button.tsx",
+              },
+              {
+                runId: extractRunId,
+                type: "user_message",
+                messageId: MessageId.make("m_ext_u"),
+                text: "把订单退款状态机规则定下来",
+              },
+              {
+                runId: extractRunId,
+                type: "assistant_message",
+                messageId: MessageId.make("m_ext_a"),
+                text: "已确立订单退款状态机：仅 paid/shipped 可进入 refund_pending，审批通过后进入 refunded 且幂等记账。",
+              },
+              {
+                runId: extractRunId,
+                type: "file_change",
+                status: "completed",
+                fileName: "src/order/refundFsm.ts",
+              },
+            ],
+          } as unknown as OrchestrationV2ThreadProjection,
+        ],
+      ]);
+
+      return Effect.gen(function* () {
+        yield* runMigrations();
+        const kb = yield* KnowledgeService.KnowledgeService;
+        const config = yield* ServerConfig.ServerConfig;
+
+        const shortRes = yield* kb.evaluateRunForKnowledge({
+          cwd: config.cwd,
+          threadId: ROOT_THREAD,
+          runId: shortRunId,
+        });
+        assert.isFalse(shortRes.evaluated);
+        assert.strictEqual(shortRes.skippedReason, "below_substantive_threshold");
+        assert.lengthOf(calls, 0);
+
+        const skipRes = yield* kb.evaluateRunForKnowledge({
+          cwd: config.cwd,
+          threadId: ROOT_THREAD,
+          runId: skipRunId,
+        });
+        assert.isTrue(skipRes.evaluated);
+        assert.strictEqual(skipRes.createdOrUpdatedProposals, 0);
+        assert.strictEqual(skipRes.skippedReason, "trivial ui tweak");
+
+        const extractRes = yield* kb.evaluateRunForKnowledge({
+          cwd: config.cwd,
+          threadId: ROOT_THREAD,
+          runId: shortRunId,
+          runIds: [extractRunId, shortRunId],
+        });
+        assert.isTrue(extractRes.evaluated);
+        assert.strictEqual(extractRes.createdOrUpdatedProposals, 1);
+
+        const proposals = yield* kb.listProposals({
+          targetScope: "project",
+          projectId: PROJECT_A,
+          status: "pending",
+        });
+        assert.lengthOf(proposals.proposals, 1);
+        assert.strictEqual(proposals.proposals[0]!.title, "订单退款状态机规则");
+        assert.isTrue(calls.some((prompt) => prompt.includes("重点沉淀订单状态机与资金规则")));
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            automationHooks: {
+              knowledgeAutoDistillInstructions: "重点沉淀订单状态机与资金规则",
+            },
+            projections,
+            distillPromptHandler: (prompt) => {
+              calls.push(prompt);
+              if (prompt.includes("本轮用户消息：\n微调按钮边距")) {
+                return JSON.stringify({
+                  shouldExtract: false,
+                  skipReason: "trivial ui tweak",
+                });
+              }
+              return JSON.stringify({
+                shouldExtract: true,
+                mode: "create",
+                title: "订单退款状态机规则",
+                summary: "仅 paid/shipped 可发起退款，审批通过后幂等记账。",
+                content: "# 订单退款状态机\n- 仅 paid/shipped 可进入 refund_pending。",
+                tags: ["order", "fsm"],
+                sourceFiles: ["src/order/refundFsm.ts"],
+                rationale: "核心业务状态机规则",
+              });
+            },
+          }),
+        ),
+      );
+    },
+  );
+
+  it.effect(
+    "refreshes stale project entries when a run touches their sourceFiles and deduplicates pending proposals",
+    () => {
+      const run1 = RunId.make("run_stale_1");
+      const run2 = RunId.make("run_stale_2");
+      let version = 0;
+      const projections = new Map<ThreadId, OrchestrationV2ThreadProjection>([
+        [
+          ROOT_THREAD,
+          {
+            thread: {
+              id: ROOT_THREAD,
+              projectId: PROJECT_A,
+              title: "改造鉴权协议",
+              branch: "feat/auth-v2",
+              modelSelection: {
+                instanceId: ProviderInstanceId.make("codex"),
+                model: "gpt-5.4",
+              },
+              lineage: {
+                parentThreadId: null,
+                relationshipToParent: null,
+                rootThreadId: ROOT_THREAD,
+              },
+            },
+            runs: [
+              { id: run1, status: "completed" },
+              { id: run2, status: "completed" },
+            ],
+            messages: [
+              { id: MessageId.make("m1"), text: "升级鉴权令牌为短期 JWT + Refresh Rotation。" },
+              { id: MessageId.make("m2"), text: "补充了 Refresh Token 撤销列表检查。" },
+            ],
+            turnItems: [
+              {
+                runId: run1,
+                type: "assistant_message",
+                messageId: MessageId.make("m1"),
+                text: "升级鉴权令牌为短期 JWT + Refresh Rotation。",
+              },
+              {
+                runId: run1,
+                type: "file_change",
+                status: "completed",
+                fileName: "README.md",
+                changes: [
+                  { operation: "update", path: "README.md" },
+                  { operation: "update", path: "src/auth/token.ts" },
+                ],
+              },
+              {
+                runId: run2,
+                type: "assistant_message",
+                messageId: MessageId.make("m2"),
+                text: "补充了 Refresh Token 撤销列表检查。",
+              },
+              {
+                runId: run2,
+                type: "file_change",
+                status: "completed",
+                fileName: "src/auth/token.ts",
+              },
+            ],
+          } as unknown as OrchestrationV2ThreadProjection,
+        ],
+      ]);
+
+      return Effect.gen(function* () {
+        yield* runMigrations();
+        const kb = yield* KnowledgeService.KnowledgeService;
+        const config = yield* ServerConfig.ServerConfig;
+
+        const existing = yield* kb.upsert({
+          scope: "project",
+          projectId: PROJECT_A,
+          title: "鉴权协议规范",
+          summary: "V1 静态令牌",
+          content: "# V1\n使用静态长效令牌。",
+          sourceFiles: ["src/auth/token.ts"],
+        });
+
+        const first = yield* kb.evaluateRunForKnowledge({
+          cwd: config.cwd,
+          threadId: ROOT_THREAD,
+          runId: run1,
+        });
+        assert.strictEqual(first.createdOrUpdatedProposals, 1);
+
+        const second = yield* kb.evaluateRunForKnowledge({
+          cwd: config.cwd,
+          threadId: ROOT_THREAD,
+          runId: run2,
+        });
+        assert.strictEqual(second.createdOrUpdatedProposals, 1);
+
+        const proposals = yield* kb.listProposals({
+          targetScope: "project",
+          projectId: PROJECT_A,
+          status: "pending",
+        });
+        assert.lengthOf(proposals.proposals, 1);
+        assert.strictEqual(proposals.proposals[0]!.mode, "update");
+        assert.strictEqual(proposals.proposals[0]!.targetEntryId, existing.id);
+        assert.include(proposals.proposals[0]!.content, "Revision 2");
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            projections,
+            distillPromptHandler: () => {
+              version += 1;
+              return JSON.stringify({
+                shouldExtract: true,
+                title: "鉴权协议规范",
+                summary: `V2 鉴权修订 ${version}`,
+                content: `# V2\nRevision ${version}: 短期 JWT + Refresh Rotation。`,
+                rationale: "关联源文件发生协议变更",
+              });
+            },
+          }),
+        ),
+      );
+    },
+  );
+
+  it.effect(
+    "honors project-level automationHooks disable override and evaluates completed task graphs",
+    () =>
+      Effect.gen(function* () {
+        yield* runMigrations();
+        const kb = yield* KnowledgeService.KnowledgeService;
+
+        yield* kb.upsert({
+          scope: "thread",
+          projectId: PROJECT_A,
+          threadId: ROOT_THREAD,
+          title: "架构节点 · 第 1 次成果",
+          summary: "确立跨模块事件契约",
+          content: "事件总线采用 outbox + 幂等消费。",
+          sourceFiles: ["src/events/outbox.ts"],
+        });
+
+        const disabledRes = yield* kb.evaluateTaskGraphForKnowledge({
+          projectId: PROJECT_A,
+          threadId: ROOT_THREAD,
+          goal: "落地事件总线",
+        });
+        assert.isFalse(disabledRes.evaluated);
+        assert.strictEqual(disabledRes.skippedReason, "disabled");
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            projectAutomationHooks: {
+              [PROJECT_A]: { knowledgeAutoDistill: false },
+            },
+            distillPromptHandler: () => JSON.stringify({ shouldExtract: true }),
+          }),
+        ),
+      ),
+  );
 });

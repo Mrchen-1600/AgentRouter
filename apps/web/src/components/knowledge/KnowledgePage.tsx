@@ -7,6 +7,7 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@agentrouter/contracts";
+import { resolveProjectSettings } from "@agentrouter/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangleIcon,
@@ -31,7 +32,7 @@ import { useRef, useState } from "react";
 
 import { usePrimarySettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { useProjects } from "../../state/entities";
-import { usePrimaryEnvironmentId } from "../../state/environments";
+import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import {
   knowledgeDeleteCommand,
   knowledgeListProposalsQuery,
@@ -64,6 +65,7 @@ type SelectedBucket =
 
 export function KnowledgePage() {
   const navigate = useNavigate();
+  const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projects = useProjects();
   const primarySettings = usePrimarySettings();
@@ -90,6 +92,17 @@ export function KnowledgePage() {
 
   const activeEnvironmentId = activeBucket?.environmentId ?? primaryEnvironmentId;
   const activeProjectId = activeBucket?.scope === "project" ? activeBucket.projectId : null;
+  const activeEnvironmentSettings =
+    environments.find((environment) => environment.environmentId === activeEnvironmentId)
+      ?.serverConfig?.settings ?? primarySettings;
+  const effectiveAutomationHooks = resolveProjectSettings(
+    activeEnvironmentSettings,
+    activeProjectId,
+  ).settings.automationHooks;
+  const hasProjectAutomationHooksOverride =
+    activeProjectId !== null &&
+    activeEnvironmentSettings.projectSettingsOverrides[activeProjectId]?.automationHooks !==
+      undefined;
   const updateEnvironmentSettings = useUpdateEnvironmentSettings(activeEnvironmentId);
 
   const listResult = useEnvironmentQuery(
@@ -376,7 +389,7 @@ export function KnowledgePage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-background">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border/70 px-5 py-3">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 px-5 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <BookOpenIcon className="size-4 shrink-0 text-primary" />
           <div className="min-w-0">
@@ -386,7 +399,35 @@ export function KnowledgePage() {
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>自动沉淀知识</span>
+            <Switch
+              checked={effectiveAutomationHooks.knowledgeAutoDistill}
+              onCheckedChange={(checked) => {
+                const nextValue = Boolean(checked);
+                if (activeProjectId !== null && hasProjectAutomationHooksOverride) {
+                  const currentOverride =
+                    activeEnvironmentSettings.projectSettingsOverrides[activeProjectId] ?? {};
+                  updateEnvironmentSettings({
+                    projectSettingsOverrides: {
+                      [activeProjectId]: {
+                        ...currentOverride,
+                        automationHooks: {
+                          ...effectiveAutomationHooks,
+                          knowledgeAutoDistill: nextValue,
+                        },
+                      },
+                    },
+                  });
+                  return;
+                }
+                updateEnvironmentSettings({
+                  automationHooks: { knowledgeAutoDistill: nextValue },
+                });
+              }}
+            />
+          </label>
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>Agent 提升自动合入</span>
             <Switch

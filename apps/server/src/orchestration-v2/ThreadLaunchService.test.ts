@@ -641,6 +641,9 @@ it.effect(
         ),
       );
       assert.isUndefined(legacyView?.attempts[0]?.child);
+      const nudged = yield* until((g) => (g.attempts[1]?.nudgeCount ?? 0) === 1);
+      assert.equal(nudged.attempts[1]?.state, "running");
+      yield* mark(a.child!, "只梳理还是改代码？");
       const unfinished = yield* until((g) =>
         ["completed", "needs_report"].includes(g.attempts[1]?.state ?? ""),
       );
