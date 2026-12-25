@@ -21,6 +21,8 @@ import {
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
+  providerHealthState,
+  resolveHealthyFallbackSelections,
   usesChatGptSharing,
   resolveNewThreadModelSelection,
 } from "./usageLimits.ts";
@@ -150,6 +152,53 @@ describe("new thread model fallback", () => {
         ],
       }).selection,
     ).toEqual(usesFallback ? fallback : defaultSelection);
+  });
+
+  it("classifies provider health and ranks healthy cross-provider fallback candidates", () => {
+    const claude = provider({
+      instanceId: ProviderInstanceId.make("claude"),
+      driver: ProviderDriverKind.make("claudeAgent"),
+      models: [
+        {
+          slug: "claude-sonnet",
+          name: "Claude Sonnet",
+          isCustom: false,
+          isDefault: true,
+          capabilities: null,
+        },
+      ],
+    });
+    const opencode = provider({
+      instanceId: ProviderInstanceId.make("opencode"),
+      driver: ProviderDriverKind.make("opencode"),
+      models: [
+        { slug: "opencode/big-pickle", name: "Big Pickle", isCustom: false, capabilities: null },
+      ],
+    });
+    const degraded = provider({
+      instanceId: ProviderInstanceId.make("cursor"),
+      driver: ProviderDriverKind.make("cursor"),
+      status: "warning",
+      models: [{ slug: "auto", name: "Auto", isCustom: false, capabilities: null }],
+    });
+
+    expect(providerHealthState(limited, now)).toBe("rate_limited");
+    expect(providerHealthState(degraded, now)).toBe("degraded");
+    expect(providerHealthState(claude, now)).toBe("ready");
+    expect(providerHealthState({ ...claude, enabled: false }, now)).toBe("unavailable");
+
+    const candidates = resolveHealthyFallbackSelections({
+      currentSelection: selection,
+      fallbackSelection: { instanceId: claude.instanceId, model: "claude-sonnet" },
+      providers: [limited, degraded, opencode, claude],
+      now,
+    });
+    expect(
+      candidates.map((c) => [c.selection.instanceId, c.selection.model, c.isConfiguredFallback]),
+    ).toEqual([
+      [claude.instanceId, "claude-sonnet", true],
+      [opencode.instanceId, "opencode/big-pickle", false],
+    ]);
   });
 });
 

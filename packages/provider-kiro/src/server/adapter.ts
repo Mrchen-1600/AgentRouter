@@ -515,11 +515,21 @@ function extractKiroSubagentUpdate(tool: AcpToolCallState): AcpAdapterV2Subagent
  * again. (Request ID: …)"). Show it instead of the generic failure text;
  * makeProviderFailure bounds and redacts it.
  */
+const KIRO_USAGE_LIMIT_PATTERN =
+  /\b(?:429|rate[ _-]?limit(?:ed|s)?|quota[ _-]?exceeded|too many requests|throttl(?:ed|ing)?|resource_exhausted)\b/i;
+
 function kiroPromptFailure(cause: unknown) {
+  const message = isAcpRequestError(cause)
+    ? cause.errorMessage
+    : cause instanceof Error
+      ? cause.message
+      : "";
+  const isUsageLimit = KIRO_USAGE_LIMIT_PATTERN.test(message);
   return makeProviderFailure({
     cause,
     ...(isAcpRequestError(cause) ? { message: cause.errorMessage, code: String(cause.code) } : {}),
-    class: "provider_error",
+    class: isUsageLimit ? "usage_limit" : "provider_error",
+    ...(isUsageLimit ? { retryable: true } : {}),
   });
 }
 

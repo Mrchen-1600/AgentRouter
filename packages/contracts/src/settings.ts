@@ -15,7 +15,9 @@ import {
   EnvironmentId,
   ForwardCompatibleNullable,
   ForwardCompatibleOptional,
+  NonNegativeInt,
   OmittedWhenNull,
+  PositiveInt,
   ProjectId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -946,6 +948,72 @@ export const ObservabilitySettings = Schema.Struct({
 });
 export type ObservabilitySettings = typeof ObservabilitySettings.Type;
 
+export const ExecutionGuardrailsSettings = Schema.Struct({
+  maxTurnsPerThread: Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(500))).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  maxRunWallClockMinutes: Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(720))).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  maxSubagentDepth: Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(16))).pipe(
+    Schema.withDecodingDefault(Effect.succeed(4)),
+  ),
+  maxActiveSubagentsPerRoot: Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(64))).pipe(
+    Schema.withDecodingDefault(Effect.succeed(16)),
+  ),
+});
+export type ExecutionGuardrailsSettings = typeof ExecutionGuardrailsSettings.Type;
+
+export const OutboundNotificationEvent = Schema.Literals([
+  "approval.requested",
+  "input.requested",
+  "run.failed",
+  "run.usage_limit",
+  "run.guardrail_stopped",
+  "run.completed",
+  "task_graph.blocked",
+  "task_graph.completed",
+  "delivery.pending_review",
+]);
+export type OutboundNotificationEvent = typeof OutboundNotificationEvent.Type;
+
+export const DEFAULT_OUTBOUND_NOTIFICATION_EVENTS: ReadonlyArray<OutboundNotificationEvent> = [
+  "approval.requested",
+  "input.requested",
+  "run.failed",
+  "run.usage_limit",
+  "run.guardrail_stopped",
+  "task_graph.blocked",
+  "delivery.pending_review",
+];
+
+export const OutboundNotificationsSettings = Schema.Struct({
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  webhookUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  signingSecret: SettingsSecretValue.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  events: Schema.Array(OutboundNotificationEvent).pipe(
+    Schema.withDecodingDefault(Effect.succeed([...DEFAULT_OUTBOUND_NOTIFICATION_EVENTS])),
+  ),
+  minIntervalSeconds: NonNegativeInt.check(Schema.isLessThanOrEqualTo(3600)).pipe(
+    Schema.withDecodingDefault(Effect.succeed(10)),
+  ),
+});
+export type OutboundNotificationsSettings = typeof OutboundNotificationsSettings.Type;
+
+export const OutboundNotificationWebhookTestInput = Schema.Struct({
+  webhookUrl: Schema.optionalKey(TrimmedString),
+  signingSecret: Schema.optionalKey(TrimmedString),
+});
+export type OutboundNotificationWebhookTestInput = typeof OutboundNotificationWebhookTestInput.Type;
+
+export const OutboundNotificationWebhookTestResult = Schema.Struct({
+  delivered: Schema.Boolean,
+  statusCode: Schema.NullOr(Schema.Number),
+  error: Schema.optionalKey(Schema.String),
+});
+export type OutboundNotificationWebhookTestResult =
+  typeof OutboundNotificationWebhookTestResult.Type;
+
 export const SourceControlWritingStyleMode = Schema.Literals([
   "repo_conventions",
   "conventional_commits",
@@ -1102,6 +1170,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "continueThreadsAfterServerUpdate",
   "responseStreamingMode",
   "speechProjectCustomWords",
+  "executionGuardrails",
 ] as const;
 export type ProjectScopedServerSettingKey = (typeof PROJECT_SCOPED_SERVER_SETTING_KEYS)[number];
 
@@ -1150,6 +1219,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
+  executionGuardrails: Schema.optionalKey(ExecutionGuardrailsSettings),
   providerInstances: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
   ),
@@ -1447,7 +1517,7 @@ export const ServerSettings = Schema.Struct({
   branchNamingMode: BranchNamingMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("static" as const)),
   ),
-  branchNamePrefix: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed("t3"))),
+  branchNamePrefix: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed("agentrouter"))),
   branchNameInstructions: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   removeAgentCreditsOnMerge: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sourceControlWritingStyle: SourceControlWritingStyleSetting.pipe(
@@ -1475,6 +1545,12 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   observability: ObservabilitySettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  executionGuardrails: ExecutionGuardrailsSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+  outboundNotifications: OutboundNotificationsSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
   sourceControlHosts: Schema.Record(Schema.String, SourceControlHostSettings).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -1833,6 +1909,33 @@ export const ServerSettingsPatch = Schema.Struct({
       otlpTracesUrl: Schema.optionalKey(TrimmedString),
       otlpMetricsUrl: Schema.optionalKey(TrimmedString),
       otlpLogsUrl: Schema.optionalKey(TrimmedString),
+    }),
+  ),
+  executionGuardrails: Schema.optionalKey(
+    Schema.Struct({
+      maxTurnsPerThread: Schema.optionalKey(
+        Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(500))),
+      ),
+      maxRunWallClockMinutes: Schema.optionalKey(
+        Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(720))),
+      ),
+      maxSubagentDepth: Schema.optionalKey(
+        Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(16))),
+      ),
+      maxActiveSubagentsPerRoot: Schema.optionalKey(
+        Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(64))),
+      ),
+    }),
+  ),
+  outboundNotifications: Schema.optionalKey(
+    Schema.Struct({
+      enabled: Schema.optionalKey(Schema.Boolean),
+      webhookUrl: Schema.optionalKey(TrimmedString),
+      signingSecret: Schema.optionalKey(SettingsSecretValue),
+      events: Schema.optionalKey(Schema.Array(OutboundNotificationEvent)),
+      minIntervalSeconds: Schema.optionalKey(
+        NonNegativeInt.check(Schema.isLessThanOrEqualTo(3600)),
+      ),
     }),
   ),
   /** Merges per host, replacing patched fields whole; redaction markers retain secrets, empty secrets remove them. A non-empty token map keeps the saved tokens of hosts it omits; an empty map clears them all. */

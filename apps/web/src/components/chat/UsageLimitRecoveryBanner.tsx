@@ -1,4 +1,5 @@
 import {
+  type ModelSelection,
   type OrchestrationV2LimitRecovery,
   type OrchestrationV2LimitRecoveryUpdate,
   type RunId,
@@ -9,6 +10,7 @@ import { limitRecoveryOwnsSnooze } from "@agentrouter/client-runtime/state/threa
 import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_WORKSPACE_USAGE_LIMIT_CODE,
+  type HealthyFallbackCandidate,
 } from "@agentrouter/shared/usageLimits";
 import { GaugeIcon } from "lucide-react";
 import { useState } from "react";
@@ -32,6 +34,8 @@ type RecoveryProps = {
   recovery: OrchestrationV2LimitRecovery | null;
   timestampFormat: TimestampFormat;
   onChange: (recovery: OrchestrationV2LimitRecoveryUpdate) => Promise<void>;
+  fallbackCandidates?: ReadonlyArray<HealthyFallbackCandidate>;
+  onSwitchProvider?: (selection: ModelSelection) => Promise<void>;
 };
 
 export function usageLimitRecoveryBannerItem(props: RecoveryProps): ComposerBannerStackItem {
@@ -53,9 +57,23 @@ export function usageLimitRecoveryBannerItem(props: RecoveryProps): ComposerBann
     canSchedule && recovery?.runId === runId && recovery.resetAt === resetAt && recovery.autoResume;
   const workspaceLimit = errorCode === CHATGPT_WORKSPACE_USAGE_LIMIT_CODE;
   const chatGptLimit = workspaceLimit || errorCode === CHATGPT_USAGE_LIMIT_CODE;
-  const recoveryActions = canSchedule ? (
-    <RecoveryActions key={`${runId}:${resetAt}`} {...props} />
-  ) : null;
+  const fallbackCandidate =
+    !settled && !requestPending ? (props.fallbackCandidates?.[0] ?? null) : null;
+  const fallbackSwitchAction =
+    fallbackCandidate && props.onSwitchProvider ? (
+      <FallbackSwitchAction
+        key={`switch:${runId}:${fallbackCandidate.selection.instanceId}:${fallbackCandidate.selection.model}`}
+        candidate={fallbackCandidate}
+        onSwitchProvider={props.onSwitchProvider}
+      />
+    ) : null;
+  const recoveryActions =
+    canSchedule || fallbackSwitchAction ? (
+      <>
+        {fallbackSwitchAction}
+        {canSchedule ? <RecoveryActions key={`${runId}:${resetAt}`} {...props} /> : null}
+      </>
+    ) : null;
   const displayAt =
     resumes && resetAt && snoozedUntil && Date.parse(snoozedUntil) > Date.parse(resetAt)
       ? snoozedUntil
@@ -97,6 +115,35 @@ export function usageLimitRecoveryBannerItem(props: RecoveryProps): ComposerBann
       </>
     ),
   };
+}
+
+function FallbackSwitchAction({
+  candidate,
+  onSwitchProvider,
+}: {
+  candidate: HealthyFallbackCandidate;
+  onSwitchProvider: (selection: ModelSelection) => Promise<void>;
+}) {
+  const [switching, setSwitching] = useState(false);
+  const providerName = candidate.provider.displayName ?? candidate.provider.driver;
+  async function handleSwitch() {
+    setSwitching(true);
+    try {
+      await onSwitchProvider(candidate.selection);
+    } catch (cause) {
+      toastManager.add({
+        type: "error",
+        title: "Could not switch provider",
+        description: cause instanceof Error ? cause.message : "An error occurred.",
+      });
+    }
+    setSwitching(false);
+  }
+  return (
+    <Button size="xs" variant="secondary" disabled={switching} onClick={() => void handleSwitch()}>
+      {switching ? "Switching..." : `Switch to ${providerName} (${candidate.modelName}) & continue`}
+    </Button>
+  );
 }
 
 function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: RecoveryProps) {

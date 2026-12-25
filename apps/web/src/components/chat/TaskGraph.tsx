@@ -2,8 +2,10 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   graphAttentionSummary,
+  graphAttemptDurationMs,
   graphAttemptLabel,
   graphDependencies,
+  graphFailureKindLabel,
   graphFinalResults,
   graphLaunchIssue,
   graphNodeActions,
@@ -36,6 +38,8 @@ import {
   type GraphAddress,
   type GraphChange,
   type GraphNode,
+  type GraphNodeOnExhausted,
+  type GraphNodePolicy,
   type GraphPlan,
   type GraphRecord,
   type ProjectAgentRole,
@@ -64,6 +68,8 @@ import { RoleTemplateFields } from "../settings/RoleTemplateFields";
 import { Checkbox } from "../ui/checkbox";
 import { TaskGraphCanvas, graphStateTone } from "./TaskGraphCanvas";
 import { TaskGraphDiffView } from "./TaskGraphDiffView";
+import { MarkTaskDelivery } from "./TaskDelivery";
+import { formatDurationCompact } from "../agentrouter-gittree/projection";
 import { graphDependents } from "./taskGraphLayout";
 import { getRuntimeModeConfig } from "./runtimeModeConfig";
 import {
@@ -1158,6 +1164,70 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                     />
                   </Field>
                 )}
+                <div className="space-y-2">
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <Field label="单节点最多运行回合数（可选）">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={100}
+                        placeholder="沿用全局/项目限制"
+                        disabled={!operate || busy}
+                        value={plan.maxTurnsPerNode ?? ""}
+                        onChange={(event) => {
+                          const raw = event.target.value.trim();
+                          const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                          const { maxTurnsPerNode: _prev, ...rest } = plan;
+                          updatePlan(
+                            parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
+                              ? { ...rest, maxTurnsPerNode: Math.min(100, parsed) }
+                              : rest,
+                          );
+                        }}
+                      />
+                    </Field>
+                    <Field label="单节点最长耗时（分钟，可选）">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={720}
+                        placeholder="沿用全局/项目限制"
+                        disabled={!operate || busy}
+                        value={plan.maxWallClockMinutes ?? ""}
+                        onChange={(event) => {
+                          const raw = event.target.value.trim();
+                          const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                          const { maxWallClockMinutes: _prev, ...rest } = plan;
+                          updatePlan(
+                            parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
+                              ? { ...rest, maxWallClockMinutes: Math.min(720, parsed) }
+                              : rest,
+                          );
+                        }}
+                      />
+                    </Field>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    说明：「运行回合数」指单个节点在同一次尝试中来回对话/续跑的上限，用于防止死循环；失败后的自动重试次数请在下方节点配置中设置。
+                  </p>
+                </div>
+                <label className="flex items-start gap-2.5 rounded-lg border border-border/75 bg-muted/20 p-2.5 text-xs">
+                  <Checkbox
+                    checked={plan.autoSubmitDelivery === true}
+                    disabled={!operate || busy}
+                    onCheckedChange={(checked) =>
+                      updatePlan({ ...plan, autoSubmitDelivery: checked === true })
+                    }
+                  />
+                  <span className="grid gap-0.5">
+                    <span className="font-medium text-foreground">
+                      完成后自动提交终点成果为版本交付
+                    </span>
+                    <span className="text-muted-foreground">
+                      任务图全部完成后，自动将最终节点报告提交到「待验收交付」收件箱。
+                    </span>
+                  </span>
+                </label>
               </section>
             )}
             {draft && current ? (
@@ -1626,6 +1696,87 @@ function NodeEditor({
             </label>
           )}
         </div>
+        <details className="rounded-lg border border-border/75 bg-muted/15 p-3">
+          <summary className="cursor-pointer text-xs font-semibold text-foreground">
+            异常重试、超时与备用模型
+          </summary>
+          <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
+            <Field label="失败后最多尝试次数（1–5）">
+              <Input
+                type="number"
+                min={1}
+                max={5}
+                value={node.policy?.maxAttempts ?? 1}
+                onChange={(event) => {
+                  const parsed = Number.parseInt(event.target.value, 10);
+                  const nextPolicy: GraphNodePolicy = {
+                    ...node.policy,
+                    maxAttempts: Number.isFinite(parsed) && parsed >= 1 ? Math.min(5, parsed) : 1,
+                  };
+                  replace({ ...node, policy: nextPolicy });
+                }}
+              />
+            </Field>
+            <Field label="单次运行超时（分钟）">
+              <Input
+                type="number"
+                min={1}
+                max={720}
+                placeholder="沿用整图/全局"
+                value={node.policy?.timeoutMinutes ?? ""}
+                onChange={(event) => {
+                  const raw = event.target.value.trim();
+                  const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                  const { timeoutMinutes: _prev, ...restPolicy } = node.policy ?? {};
+                  const nextPolicy: GraphNodePolicy =
+                    parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
+                      ? { ...restPolicy, timeoutMinutes: Math.min(720, parsed) }
+                      : restPolicy;
+                  replace({ ...node, policy: nextPolicy });
+                }}
+              />
+            </Field>
+            <Field label="全部失败后的处理">
+              <SelectField
+                value={node.policy?.onExhausted ?? "fail_graph"}
+                onChange={(event) => {
+                  const onExhausted = event.target.value as GraphNodeOnExhausted;
+                  replace({ ...node, policy: { ...node.policy, onExhausted } });
+                }}
+              >
+                <option value="fail_graph">暂停整图，等待处理</option>
+                <option value="skip_dependents">跳过下游，继续其他分支</option>
+                <option value="continue">继续下游（仅共享工作区）</option>
+              </SelectField>
+            </Field>
+            <Field label="限流/异常时切换模型">
+              <SelectField
+                value={node.policy?.fallbackModel ? modelKey(node.policy.fallbackModel) : ""}
+                onChange={(event) => {
+                  const next = models.find(
+                    (item) => modelKey(item.selection) === event.target.value,
+                  );
+                  const { fallbackModel: _prev, ...restPolicy } = node.policy ?? {};
+                  replace({
+                    ...node,
+                    policy: next ? { ...restPolicy, fallbackModel: next.selection } : restPolicy,
+                  });
+                }}
+              >
+                <option value="">不切换模型</option>
+                {models.map((item) => (
+                  <option
+                    value={modelKey(item.selection)}
+                    key={modelKey(item.selection)}
+                    disabled={item.unavailable || !roleAllowsModel(item.selection)}
+                  >
+                    {item.provider} · {item.label}
+                  </option>
+                ))}
+              </SelectField>
+            </Field>
+          </div>
+        </details>
       </section>
       {role && (
         <section className="grid gap-3 border-t border-border/75 pt-4">
@@ -1829,9 +1980,24 @@ function RunNode(
           <dl className="grid gap-x-4 gap-y-3 rounded-lg border border-border/75 bg-muted/25 p-3 text-xs sm:grid-cols-2">
             {[
               ["角色", attempt.roleLabel],
-              ["实际模型", modelName(attempt.model, p.providers)],
+              [
+                "实际模型",
+                `${modelName(attempt.model, p.providers)}${attempt.fallbackUsed ? "（备用）" : ""}`,
+              ],
               ["运行模式", modeLabel(attempt.mode)],
               ["工作区", WORKSPACES[node.workspace]],
+              ...(graphAttemptDurationMs(attempt) !== null
+                ? [["耗时", formatDurationCompact(graphAttemptDurationMs(attempt)!)]]
+                : []),
+              ...(attempt.failureKind
+                ? [["失败分类", graphFailureKindLabel[attempt.failureKind]]]
+                : []),
+              ...(attempt.nextRetryAt
+                ? [["下次自动重试", new Date(attempt.nextRetryAt).toLocaleTimeString()]]
+                : []),
+              ...(attempt.deliveryId
+                ? [["版本交付", `已提交 (${attempt.deliveryId.slice(0, 8)})`]]
+                : []),
             ].map(([label, value]) => (
               <div key={label} className="min-w-0">
                 <dt className="text-muted-foreground">{label}</dt>
@@ -1952,6 +2118,12 @@ function RunNode(
               <Button size="sm" variant="outline" onClick={() => setTab("diff")}>
                 查看版本差异
               </Button>
+            )}
+            {attempt.state === "completed" && (attempt.submission || attempt.handoff) && (
+              <MarkTaskDelivery
+                thread={{ environmentId: p.environmentId, threadId: p.threadId }}
+                source={{ kind: "task_graph", nodeId: node.id, attempt: attempt.attempt }}
+              />
             )}
             {actions.cancel && (
               <Button

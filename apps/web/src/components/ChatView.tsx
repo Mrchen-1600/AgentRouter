@@ -3,7 +3,10 @@ import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { ThreadKnowledgeProposalBanner } from "./knowledge/ThreadKnowledgeProposalBanner";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@agentrouter/client-runtime/source-control-clients";
-import { resolveNewThreadModelSelection } from "@agentrouter/shared/usageLimits";
+import {
+  resolveHealthyFallbackSelections,
+  resolveNewThreadModelSelection,
+} from "@agentrouter/shared/usageLimits";
 import { queuedRunEditBlockedReason } from "@agentrouter/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
@@ -2600,6 +2603,21 @@ export default function ChatView(props: ChatViewProps) {
     });
     return item ? [item] : [];
   });
+  const limitRecoveryFallbackCandidates =
+    limitRecoveryRun !== null && activeThreadShell !== null
+      ? resolveHealthyFallbackSelections({
+          currentSelection:
+            activeThreadShell.modelSelection ??
+            composerSelectedModelSelection ??
+            reportedModelSelection ??
+            null,
+          fallbackSelection: settings.fallbackModelSelection,
+          providers: providerStatuses,
+          now: Date.parse(`${nowMinute}:00.000Z`),
+          settings,
+          projectId: activeThreadShell.projectId,
+        })
+      : [];
   const limitRecoveryBanner =
     limitRecoveryRun !== null && activeThreadShell !== null
       ? usageLimitRecoveryBannerItem({
@@ -2612,6 +2630,27 @@ export default function ChatView(props: ChatViewProps) {
           recovery: activeThreadShell.limitRecovery ?? null,
           snoozedUntil: activeThreadShell.snoozedUntil,
           timestampFormat,
+          fallbackCandidates: limitRecoveryFallbackCandidates,
+          onSwitchProvider: async (selection) => {
+            const result = await startThreadTurn({
+              environmentId,
+              input: {
+                threadId: activeThreadShell.id,
+                message: {
+                  messageId: newMessageId(),
+                  role: "user",
+                  text: "Continue where you left off.",
+                  attachments: [],
+                },
+                modelSelection: selection,
+                runtimeMode: activeThreadShell.runtimeMode,
+                interactionMode: activeThreadShell.interactionMode,
+                dispatchMode: "queue",
+              },
+            });
+            if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+            onProviderModelSelectStable(selection.instanceId, selection.model);
+          },
           onChange: async (limitRecovery) => {
             const result = await updateThreadMetadata({
               environmentId,

@@ -13,6 +13,7 @@ export const taskDeliveryMessages = {
   submitted: { en: "Submitted for review", "zh-CN": "已提交，等待验收" },
   title: { en: "Delivery title", "zh-CN": "交付标题" },
   reply: { en: "Assistant reply", "zh-CN": "助理回复" },
+  taskGraphNode: { en: "Task graph node", "zh-CN": "任务图节点" },
   revision: { en: "Revision of", "zh-CN": "修订自" },
   newDelivery: { en: "New delivery", "zh-CN": "新交付" },
   productClaims: { en: "Product claims review", "zh-CN": "商品文案审查" },

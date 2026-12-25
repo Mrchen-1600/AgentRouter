@@ -30,7 +30,11 @@ import {
 } from "./projection";
 import type { GitTreeSource, ProcessEvent, ProcessLane } from "./process-types";
 import { useTaskGraphRecord } from "../../state/taskGraph";
-import { graphStateLabel } from "@agentrouter/client-runtime/state/task-graphs";
+import {
+  graphAttemptDurationMs,
+  graphFailureKindLabel,
+  graphStateLabel,
+} from "@agentrouter/client-runtime/state/task-graphs";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 import { TraceDetailDrawer } from "./TraceDetailDrawer";
@@ -273,7 +277,7 @@ export default function AgentRouterGitTree({
                 <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
               )}
               <span className="text-xs font-semibold tracking-tight text-foreground">
-                任务图活动
+                {t("gittree.taskGraphActivity")}
               </span>
               <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-3xs tabular-nums text-muted-foreground">
                 {graph.activity?.length ?? 0}
@@ -281,7 +285,10 @@ export default function AgentRouterGitTree({
             </div>
             {totalGraphNodes > 0 ? (
               <span className="shrink-0 font-mono text-3xs tabular-nums text-muted-foreground">
-                {completedGraphNodes}/{totalGraphNodes} 已完成
+                {t("gittree.taskGraphCompleted", {
+                  completed: completedGraphNodes,
+                  total: totalGraphNodes,
+                })}
               </span>
             ) : null}
           </button>
@@ -289,17 +296,27 @@ export default function AgentRouterGitTree({
             <ol className="max-h-60 space-y-1.5 overflow-y-auto px-3 pb-3">
               {graphActivityItems.map((a) => {
                 const nodeTitle = graph.plan.nodes.find((n) => n.id === a.node)?.title ?? a.node;
+                const attemptRecord = graph.attempts.find(
+                  (candidate) => candidate.id === a.node && candidate.attempt === a.attempt,
+                );
+                const durationMs = attemptRecord ? graphAttemptDurationMs(attemptRecord) : null;
+                const durationLabel =
+                  durationMs !== null ? formatDurationCompact(durationMs) : null;
                 const statusCode = mapGraphStateToStatusCode(a.state);
                 const stateLabel = graphStateLabel[a.state];
                 const timeLabel = formatActivityTime(a.at);
                 const detailText = a.detail && a.detail !== stateLabel ? a.detail : null;
+                const failureLabel =
+                  attemptRecord?.failureKind !== undefined
+                    ? graphFailureKindLabel[attemptRecord.failureKind]
+                    : null;
                 return (
                   <li
                     key={a.revision}
                     className="rounded-lg border border-border/60 bg-background/85 px-2.5 py-2 shadow-2xs"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                         <span
                           className={cn(
                             "mt-0.5 size-1.5 shrink-0 rounded-full",
@@ -310,16 +327,43 @@ export default function AgentRouterGitTree({
                         <span className="truncate text-xs font-medium text-foreground">
                           {nodeTitle}
                         </span>
+                        {a.attempt > 1 ? (
+                          <span className="rounded bg-muted px-1 py-0.25 font-mono text-3xs text-muted-foreground">
+                            {t("gittree.taskGraphAttempt", { attempt: a.attempt })}
+                          </span>
+                        ) : null}
+                        {attemptRecord?.fallbackUsed ? (
+                          <span className="rounded bg-warning/15 px-1 py-0.25 text-3xs font-medium text-warning-foreground">
+                            {t("gittree.taskGraphFallbackUsed")}
+                          </span>
+                        ) : null}
+                        {attemptRecord?.deliveryId ? (
+                          <span className="rounded bg-success/15 px-1 py-0.25 text-3xs font-medium text-success-foreground">
+                            {t("gittree.taskGraphDelivered")}
+                          </span>
+                        ) : null}
                       </div>
-                      <span
-                        className={cn(
-                          "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-3xs font-medium",
-                          resolveStatusPillClass(statusCode),
-                        )}
-                      >
-                        {stateLabel}
-                      </span>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {durationLabel ? (
+                          <span className="font-mono text-3xs tabular-nums text-muted-foreground">
+                            {durationLabel}
+                          </span>
+                        ) : null}
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-3xs font-medium",
+                            resolveStatusPillClass(statusCode),
+                          )}
+                        >
+                          {stateLabel}
+                        </span>
+                      </div>
                     </div>
+                    {failureLabel ? (
+                      <p className="mt-1 pl-3 text-3xs font-medium text-destructive">
+                        {failureLabel}
+                      </p>
+                    ) : null}
                     {detailText || timeLabel ? (
                       <div className="mt-1 flex items-baseline justify-between gap-2 pl-3">
                         <span className="min-w-0 text-2xs leading-relaxed text-muted-foreground">

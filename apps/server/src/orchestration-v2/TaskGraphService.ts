@@ -1,9 +1,14 @@
 import {
   CommandId,
+  DEFAULT_GRAPH_RETRY_ON,
   GraphError,
+  type GraphErrorCode,
+  type GraphNodeFailureKind,
+  type GraphPlanIssueCode,
   GraphReportInput,
   KnowledgeEntryId,
   KnowledgeHistoryId,
+  graphPlanIssueDetail,
   graphReportInstructions,
   type RunId,
   GraphRecord,
@@ -61,7 +66,11 @@ import * as Threads from "./ThreadManagementService.ts";
 import { taskDeliveryDigest as hash } from "./taskDeliveryStorage.ts";
 import { makeGraphGit } from "./taskGraphGit.ts";
 import { KnowledgeService } from "../knowledge/KnowledgeService.ts";
+import * as OutboundNotificationService from "../notifications/OutboundNotificationService.ts";
+import * as Scheduler from "../scheduling/Scheduler.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
+import { GUARDRAIL_TIMEOUT_REASON } from "./ExecutionGuardrails.ts";
+import { TaskDeliveryService } from "./TaskDeliveryService.ts";
 import type { McpThreadCaller } from "../mcp/McpInvocationContext.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import {
@@ -72,8 +81,114 @@ import {
   type AvailablePlannerModel,
 } from "./taskGraphDraftPlanner.ts";
 
-const fail = (message: string) => new GraphError({ message });
-const storageError = () => new GraphError({ reason: "storage", message: "无法读写任务图记录。" });
+const fail = (message: string, code?: GraphErrorCode) =>
+  new GraphError({ message, ...(code === undefined ? {} : { code }) });
+const storageError = () =>
+  new GraphError({ reason: "storage", code: "GRAPH_STORAGE", message: "无法读写任务图记录。" });
+const planIssueErrorCode = (code: GraphPlanIssueCode): GraphErrorCode => {
+  switch (code) {
+    case "cycle":
+      return "GRAPH_CYCLE";
+    case "duplicate_node_id":
+      return "GRAPH_DUPLICATE_NODE";
+    default:
+      return "GRAPH_PLAN_INVALID";
+  }
+};
+const classifyFailureKind = (input: {
+  readonly state: GraphAttempt["state"];
+  readonly failureClass?: string | null;
+  readonly interruptReason?: string | null;
+}): GraphNodeFailureKind => {
+  if (input.state === "needs_report") return "needs_report";
+  if (input.state === "conflict") return "workspace_conflict";
+  if (input.state === "handoff_failed") return "handoff_failed";
+  if (input.failureClass === "usage_limit") return "usage_limit";
+  const reason = input.interruptReason ?? "";
+  if (
+    reason.includes(GUARDRAIL_TIMEOUT_REASON) ||
+    reason.includes("timeout") ||
+    reason.includes("超时")
+  ) {
+    return "timeout";
+  }
+  if (reason.includes("guardrail") || reason.includes("护栏")) return "guardrail";
+  if (input.failureClass === "provider_error" || input.failureClass === "transport_error") {
+    return "provider_error";
+  }
+  return "agent_failed";
+};
+const shouldAutoRetry = (
+  node: GraphNode,
+  attempt: GraphAttempt,
+  failureKind: GraphNodeFailureKind,
+): boolean => {
+  const maxAttempts = node.policy?.maxAttempts ?? 1;
+  if (attempt.attempt >= maxAttempts) return false;
+  const retryOn = node.policy?.retryOn ?? DEFAULT_GRAPH_RETRY_ON;
+  return retryOn.includes(failureKind);
+};
+const retryDelaySeconds = (node: GraphNode, attemptNumber: number): number => {
+  const base = node.policy?.backoffSeconds ?? 30;
+  return Math.min(600, base * 2 ** Math.max(0, attemptNumber - 1));
+};
+const markSkippedDependents = (
+  g: GraphRecord,
+  failedNodeId: string,
+  nowIso: string,
+): GraphRecord => {
+  const skippedIds = new Set<string>();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const candidate of g.plan.nodes) {
+      if (skippedIds.has(candidate.id)) continue;
+      if (
+        candidate.after.includes(failedNodeId) ||
+        candidate.after.some((parentId) => skippedIds.has(parentId))
+      ) {
+        skippedIds.add(candidate.id);
+        changed = true;
+      }
+    }
+  }
+  let next = g;
+  for (const attempt of next.attempts) {
+    if (!skippedIds.has(attempt.id) || attempt.state !== "pending") continue;
+    next = setNode(next, {
+      ...attempt,
+      state: "skipped",
+      stage: "前置节点失败，已自动跳过",
+      completedAt: nowIso,
+    });
+  }
+  return next;
+};
+const resetSkippedDependents = (g: GraphRecord, rootNodeId: string): GraphRecord => {
+  const dependentIds = new Set<string>();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const candidate of g.plan.nodes) {
+      if (dependentIds.has(candidate.id)) continue;
+      if (
+        candidate.after.includes(rootNodeId) ||
+        candidate.after.some((parentId) => dependentIds.has(parentId))
+      ) {
+        dependentIds.add(candidate.id);
+        changed = true;
+      }
+    }
+  }
+  let next = g;
+  for (const attempt of next.attempts) {
+    if (!dependentIds.has(attempt.id) || attempt.state !== "skipped") continue;
+    const { completedAt: _c, stage: _s, ...rest } = attempt;
+    next = setNode(next, { ...rest, state: "pending" });
+  }
+  return next;
+};
+const NODE_TIMEOUT_REASON = "任务图节点运行超时，已自动中断（timeout）。";
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(GraphRecord));
 const encode = Schema.encodeEffect(Schema.fromJsonString(GraphRecord));
 const encodeChange = Schema.encodeEffect(Schema.fromJsonString(GraphChange));
@@ -102,9 +217,18 @@ const setNode = (g: GraphRecord, next: GraphAttempt): GraphRecord => ({
 });
 const isReady = (g: GraphRecord, n: GraphNode) =>
   g.completionRule === "explicit" &&
-  n.after.every((id) =>
-    g.attempts.some((a) => a.id === id && a.state === "completed" && a.handoff),
-  );
+  n.after.every((id) => {
+    const attempt = g.attempts.find((a) => a.id === id);
+    if (!attempt) return false;
+    if (attempt.state === "completed" && attempt.handoff) return true;
+    const parentNode = g.plan.nodes.find((candidate) => candidate.id === id);
+    return (
+      n.workspace === "shared" &&
+      parentNode?.policy?.onExhausted === "continue" &&
+      ["failed", "interrupted"].includes(attempt.state) &&
+      attempt.nextRetryAt === undefined
+    );
+  });
 const POST_SUBMIT_SETTLE_DELAY = "20 seconds";
 const GRAPH_RESUME_INSTRUCTIONS =
   "上一轮任务中断，现在从当前检查点继续执行。请基于已有对话进度以及当前工作区/worktree 中已保留的改动继续完成剩余工作，不要从头重复已完成部分。全部完成后调用 task_graph_report（action=submit）提交最终成果；如需操作人补充信息请调用 task_graph_report（action=ask）。";
@@ -127,6 +251,11 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const textGeneration = yield* Effect.serviceOption(TextGeneration);
+  const scheduler = yield* Effect.serviceOption(Scheduler.Scheduler);
+  const taskDelivery = yield* Effect.serviceOption(TaskDeliveryService);
+  const outboundNotifications = yield* Effect.serviceOption(
+    OutboundNotificationService.OutboundNotificationService,
+  );
   const orchestrator = yield* OrchestratorV2,
     scope = yield* Effect.scope;
   const resuming = new Set<string>();
@@ -461,10 +590,27 @@ const make = Effect.gen(function* () {
   ): Effect.fn.Return<GraphRecord, GraphError> {
     let g = initial;
     if (g.phase === "draft") return g;
+    const now = yield* DateTime.now;
+    const nowIso = DateTime.formatIso(now);
+    const currentSettings = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
+    const projectGuardrails =
+      currentSettings?.projectSettingsOverrides[g.projectId]?.executionGuardrails ??
+      currentSettings?.executionGuardrails;
     for (const node of g.plan.nodes) {
       let n = g.attempts.find((a) => a.id === node.id)!;
       if (n.state === "pending" && isReady(g, node)) {
-        n = { ...n, state: "starting", child: ThreadId.make(`graph-${keyed(g, n)}`) };
+        const {
+          completedAt: _completedAt,
+          failureKind: _failureKind,
+          nextRetryAt: _nextRetryAt,
+          ...rest
+        } = n;
+        n = {
+          ...rest,
+          state: "starting",
+          startedAt: n.startedAt ?? nowIso,
+          child: ThreadId.make(`graph-${keyed(g, n)}`),
+        };
         g = yield* put(setNode(g, n));
       }
       if (n.state === "starting" && !n.dispatched) {
@@ -473,22 +619,46 @@ const make = Effect.gen(function* () {
             setNode(g, {
               ...n,
               state: "interrupted",
+              completedAt: nowIso,
+              failureKind: "agent_failed",
               result: "旧任务图未记录显式交接，请复制为新草稿。",
             }),
           );
           continue;
         }
         n = yield* launchNode(g, node, n).pipe(
-          Effect.catch((e) =>
-            Effect.succeed<GraphAttempt>({
+          Effect.catch((e) => {
+            const state = e.reason === "conflict" ? ("conflict" as const) : ("failed" as const);
+            const failureKind = classifyFailureKind({
+              state,
+              failureClass: state === "failed" ? "provider_error" : null,
+            });
+            return Effect.succeed<GraphAttempt>({
               ...n,
-              state: e.reason === "conflict" ? "conflict" : "failed",
+              state,
+              completedAt: nowIso,
+              failureKind,
               result: e.message.slice(0, 8000),
-            }),
-          ),
+            });
+          }),
         );
         g = (yield* load(g)) ?? g;
+        if (n.state === "failed" && n.failureKind && shouldAutoRetry(node, n, n.failureKind)) {
+          const delaySeconds = retryDelaySeconds(node, n.attempt);
+          n = {
+            ...n,
+            nextRetryAt: DateTime.formatIso(DateTime.add(now, { seconds: delaySeconds })),
+            stage: `等待自动重试（${delaySeconds}s 后）`,
+          };
+        }
         g = yield* put(setNode(g, n));
+        if (
+          (n.state === "failed" || n.state === "conflict") &&
+          n.nextRetryAt === undefined &&
+          node.policy?.onExhausted === "skip_dependents"
+        ) {
+          g = yield* put(markSkippedDependents(g, node.id, nowIso));
+        }
       }
       if (
         !n.child ||
@@ -727,11 +897,14 @@ const make = Effect.gen(function* () {
         .getThreadRecords(n.child, ["messages", "turnItems"], {
           messageRoles: ["assistant"],
           messageRunIds: [run.id],
-          turnItemTypes: ["error", "run_interrupt_result"],
+          turnItemTypes: ["error", "run_interrupt_request", "run_interrupt_result"],
           turnItemRunId: run.id,
         })
         .pipe(Effect.mapError(storageError));
       const failure = turnItems.findLast((item) => item.type === "error");
+      const interruptRequest = turnItems.findLast((item) => item.type === "run_interrupt_request");
+      const interruptReason =
+        interruptRequest?.type === "run_interrupt_request" ? interruptRequest.message : null;
       const result =
         run.status === "failed" && failure
           ? failure.failure.message.slice(0, 8000)
@@ -741,8 +914,8 @@ const make = Effect.gen(function* () {
               ?.text.slice(0, 8000) ?? "");
       const stopped = n.state === "cancelling",
         submitted = n.submission?.runId === run.id;
-      const { question, ...rest } = n;
-      const state =
+      const { question, nextRetryAt: _prevRetry, failureKind: _prevFailureKind, ...rest } = n;
+      let state: GraphAttempt["state"] =
         submitted && !stopped
           ? "completed"
           : run.status === "completed"
@@ -756,21 +929,62 @@ const make = Effect.gen(function* () {
               : run.status === "failed"
                 ? "failed"
                 : "interrupted";
+      const effectiveMaxTurns =
+        node.policy?.maxTurns ??
+        g.plan.maxTurnsPerNode ??
+        projectGuardrails?.maxTurnsPerThread ??
+        undefined;
+      const activeRunCount = projection.runs.filter(
+        (candidate) => candidate.status !== "cancelled" && candidate.status !== "rolled_back",
+      ).length;
+      let guardrailExceeded = false;
+      if (
+        effectiveMaxTurns !== undefined &&
+        (state === "waiting" || state === "needs_report") &&
+        activeRunCount >= effectiveMaxTurns
+      ) {
+        state = "failed";
+        guardrailExceeded = true;
+      }
+      const terminalFailureKind = guardrailExceeded
+        ? ("guardrail" as const)
+        : state === "failed" || state === "interrupted" || state === "needs_report"
+          ? classifyFailureKind({
+              state,
+              failureClass: failure?.failure.class ?? null,
+              interruptReason,
+            })
+          : undefined;
+      const isTerminalState =
+        state === "completed" ||
+        state === "failed" ||
+        state === "interrupted" ||
+        state === "cancelled";
       n = {
         ...rest,
         ...(question?.runId === run.id && state === "waiting" ? { question } : {}),
         state,
         runId: run.id,
-        result: state === "completed" && !result ? (n.submission?.summary ?? "") : result,
-        stage: stopped
-          ? run.status === "completed"
-            ? "回合先结束，已取消后续调度"
-            : state === "cancelled"
-              ? "已停止"
-              : "停止期间运行失败"
-          : submitted && run.status !== "completed"
-            ? "已收件，自动收尾完成"
-            : "本轮已结束",
+        ...(isTerminalState ? { completedAt: nowIso } : {}),
+        ...(terminalFailureKind ? { failureKind: terminalFailureKind } : {}),
+        result: guardrailExceeded
+          ? `节点已达到单节点最大运行回合数（${activeRunCount}/${effectiveMaxTurns}）。`
+          : state === "completed" && !result
+            ? (n.submission?.summary ?? "")
+            : result,
+        stage: guardrailExceeded
+          ? "已达到单节点运行回合上限"
+          : stopped
+            ? run.status === "completed"
+              ? "回合先结束，已取消后续调度"
+              : state === "cancelled"
+                ? "已停止"
+                : "停止期间运行失败"
+            : submitted && run.status !== "completed"
+              ? "已收件，自动收尾完成"
+              : terminalFailureKind === "timeout"
+                ? "运行超时，已自动中断"
+                : "本轮已结束",
       };
       if (n.state === "completed" && node.workspace !== "shared") {
         n = yield* capture(g, n);
@@ -781,11 +995,32 @@ const make = Effect.gen(function* () {
             Effect.succeed({
               ...n,
               state: "handoff_failed" as const,
+              failureKind: "handoff_failed" as const,
+              completedAt: nowIso,
               result: e.message.slice(0, 8000),
             }),
           ),
         );
+      if (
+        (n.state === "failed" || n.state === "interrupted" || n.state === "needs_report") &&
+        n.failureKind &&
+        shouldAutoRetry(node, n, n.failureKind)
+      ) {
+        const delaySeconds = retryDelaySeconds(node, n.attempt);
+        n = {
+          ...n,
+          nextRetryAt: DateTime.formatIso(DateTime.add(now, { seconds: delaySeconds })),
+          stage: `等待自动重试（${delaySeconds}s 后）`,
+        };
+      }
       g = yield* put(setNode(g, n));
+      if (
+        ["failed", "interrupted", "conflict", "handoff_failed"].includes(n.state) &&
+        n.nextRetryAt === undefined &&
+        node.policy?.onExhausted === "skip_dependents"
+      ) {
+        g = yield* put(markSkippedDependents(g, node.id, nowIso));
+      }
     }
     if (
       g.plan.nodes.some(
@@ -794,14 +1029,72 @@ const make = Effect.gen(function* () {
       )
     )
       return yield* advanceAgain(g);
-    const phase = g.attempts.every((n) => n.state === "completed")
+    const phase = g.attempts.every((n) => n.state === "completed" || n.state === "skipped")
       ? "completed"
-      : g.attempts.some((n) =>
-            ["running", "waiting", "needs_report", "starting", "cancelling"].includes(n.state),
+      : g.attempts.some(
+            (n) =>
+              ["running", "waiting", "needs_report", "starting", "cancelling"].includes(n.state) ||
+              n.nextRetryAt !== undefined,
           )
         ? "active"
         : "blocked";
-    if (g.phase !== phase) g = yield* put({ ...g, phase });
+    if (g.phase !== phase) {
+      g = yield* put({ ...g, phase });
+      if ((phase === "blocked" || phase === "completed") && Option.isSome(outboundNotifications)) {
+        const failedCount = g.attempts.filter((n) =>
+          ["failed", "interrupted", "conflict", "handoff_failed"].includes(n.state),
+        ).length;
+        const waitingCount = g.attempts.filter((n) =>
+          ["waiting", "needs_report", "awaiting_artifact"].includes(n.state),
+        ).length;
+        yield* outboundNotifications.value
+          .notify({
+            event: phase === "completed" ? "task_graph.completed" : "task_graph.blocked",
+            threadId: g.threadId,
+            projectId: g.projectId,
+            title: g.plan.goal,
+            summary:
+              phase === "completed"
+                ? `Task graph completed (${g.attempts.filter((n) => n.state === "completed").length}/${g.attempts.length} nodes completed).`
+                : `Task graph needs operator action (${waitingCount} waiting, ${failedCount} failed).`,
+          })
+          .pipe(Effect.ignore);
+      }
+    }
+    if (phase === "completed" && g.plan.autoSubmitDelivery && Option.isSome(taskDelivery)) {
+      const prerequisites = new Set(g.plan.nodes.flatMap((node) => node.after));
+      for (const node of g.plan.nodes) {
+        if (prerequisites.has(node.id)) continue;
+        const attempt = g.attempts.find(
+          (candidate) =>
+            candidate.id === node.id &&
+            candidate.state === "completed" &&
+            candidate.submission &&
+            !candidate.deliveryId,
+        );
+        if (!attempt) continue;
+        const submittedDelivery = yield* taskDelivery.value
+          .submit(
+            {
+              threadId: g.threadId,
+              commandId: CommandId.make(`graph:delivery:${keyed(g, attempt)}`),
+              title: `${node.title}`,
+              source: { kind: "task_graph", nodeId: node.id, attempt: attempt.attempt },
+            },
+            { kind: "user" },
+          )
+          .pipe(Effect.option);
+        if (Option.isSome(submittedDelivery)) {
+          g = yield* put(
+            setNode(g, {
+              ...attempt,
+              deliveryId: submittedDelivery.value.deliveryId,
+              stage: "已自动提交为版本交付",
+            }),
+          );
+        }
+      }
+    }
     const token = `${g.generation}:${phase}`;
     if (phase === "blocked" && g.notified !== token) {
       yield* root(g);
@@ -1017,8 +1310,13 @@ const make = Effect.gen(function* () {
             yield* root(g);
             return yield* put(g);
           }
-          const issue = graphPlanIssue(action.plan);
-          if (issue) return yield* fail(issue);
+          const issueDetail = graphPlanIssueDetail(action.plan);
+          if (issueDetail) {
+            return yield* fail(
+              graphPlanIssue(action.plan) ?? "任务图配置无效。",
+              planIssueErrorCode(issueDetail.code),
+            );
+          }
           const ceiling = ctx.parent?.runtimeMode ?? g.plan.mode;
           if (runtimeModeRank(g.plan.mode) > runtimeModeRank(ceiling))
             return yield* fail("运行模式不能高于父线程。");
@@ -1216,7 +1514,7 @@ const make = Effect.gen(function* () {
           updated = { ...(yield* publish(old, n)), state: "completed" };
         else if (
           action.type === "retry" &&
-          ["failed", "interrupted", "cancelled", "conflict"].includes(n.state)
+          ["failed", "interrupted", "cancelled", "conflict", "skipped"].includes(n.state)
         ) {
           updated =
             n.state === "conflict"
@@ -1247,10 +1545,14 @@ const make = Effect.gen(function* () {
             ),
           );
         } else return yield* fail("当前节点状态不允许该操作。");
+        const withUpdated =
+          action.type === "retry" || action.type === "resume"
+            ? resetSkippedDependents(setNode(old, updated), action.node)
+            : setNode(old, updated);
         return yield* advance(
           yield* put(
             {
-              ...setNode(old, updated),
+              ...withUpdated,
               phase: "active",
               generation: old.generation + 1,
               lastChange,
@@ -1320,8 +1622,100 @@ const make = Effect.gen(function* () {
       Effect.catchCause((cause) => Effect.logError("Task graph recovery failed", cause)),
       Effect.asVoid,
     );
+  const sweepWatchdog = Effect.gen(function* () {
+    const now = yield* DateTime.now;
+    const nowMs = DateTime.toEpochMillis(now);
+    const currentSettings = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
+    const rows = yield* sql<{
+      readonly project_id: string;
+      readonly thread_id: string;
+    }>`SELECT project_id,thread_id FROM task_graphs WHERE phase='active'`.pipe(
+      Effect.orElseSucceed(() => []),
+    );
+    for (const row of rows) {
+      const address: GraphAddress = {
+        projectId: yield* decodeProject(row.project_id).pipe(
+          Effect.orElseSucceed(() => null as never),
+        ),
+        threadId: ThreadId.make(row.thread_id),
+      };
+      if (!address.projectId) continue;
+      yield* locked(
+        address,
+        Effect.gen(function* () {
+          let g = yield* load(address);
+          if (!g || g.phase !== "active") return;
+          const projectGuardrails =
+            currentSettings?.projectSettingsOverrides[g.projectId]?.executionGuardrails ??
+            currentSettings?.executionGuardrails;
+          let needsAdvance = false;
+          for (const node of g.plan.nodes) {
+            const currentAttempt: GraphAttempt | undefined = g.attempts.find(
+              (candidate) => candidate.id === node.id,
+            );
+            if (!currentAttempt) continue;
+            if (
+              currentAttempt.nextRetryAt !== undefined &&
+              Date.parse(currentAttempt.nextRetryAt) <= nowMs
+            ) {
+              const useFallback =
+                (currentAttempt.failureKind === "usage_limit" ||
+                  currentAttempt.failureKind === "provider_error") &&
+                node.policy?.fallbackModel !== undefined &&
+                !currentAttempt.fallbackUsed;
+              const promoted: GraphAttempt = {
+                id: currentAttempt.id,
+                model: useFallback ? node.policy!.fallbackModel! : currentAttempt.model,
+                rolePrompt: currentAttempt.rolePrompt,
+                ...(currentAttempt.renderedRolePrompt ? { renderedRolePrompt: true } : {}),
+                roleLabel: currentAttempt.roleLabel,
+                mode: currentAttempt.mode,
+                attempt: currentAttempt.attempt + 1,
+                state: "pending",
+                ...(useFallback || currentAttempt.fallbackUsed ? { fallbackUsed: true } : {}),
+                stage: useFallback ? "已切换到备用模型自动重试" : "已触发自动重试",
+              };
+              g = yield* put(setNode(g, promoted), currentAttempt);
+              needsAdvance = true;
+              continue;
+            }
+            const timeoutMinutes =
+              node.policy?.timeoutMinutes ??
+              g.plan.maxWallClockMinutes ??
+              projectGuardrails?.maxRunWallClockMinutes ??
+              null;
+            if (
+              timeoutMinutes !== null &&
+              (currentAttempt.state === "running" || currentAttempt.state === "starting") &&
+              currentAttempt.startedAt &&
+              currentAttempt.child &&
+              currentAttempt.runId &&
+              nowMs - Date.parse(currentAttempt.startedAt) >= timeoutMinutes * 60_000
+            ) {
+              yield* threads
+                .interruptThread({
+                  projectId: g.projectId,
+                  threadId: currentAttempt.child,
+                  commandId: CommandId.make(`graph:timeout:${keyed(g, currentAttempt)}`),
+                  runId: currentAttempt.runId,
+                  reason: NODE_TIMEOUT_REASON,
+                })
+                .pipe(Effect.ignore);
+            }
+          }
+          if (needsAdvance) {
+            yield* advance(g);
+          }
+        }),
+      ).pipe(Effect.catchCause((cause) => Effect.logError("Task graph watchdog failed", cause)));
+    }
+  }).pipe(Effect.withSpan("TaskGraph.sweepWatchdog"));
+
   const start = forkParked(
     Effect.gen(function* () {
+      if (Option.isSome(scheduler)) {
+        yield* scheduler.value.register("task-graph-watchdog", sweepWatchdog);
+      }
       const afterSequence = yield* events.latestSequence();
       const rows = yield* sql<{
         project_id: string;
@@ -1536,6 +1930,7 @@ const make = Effect.gen(function* () {
     apply,
     watch,
     start,
+    sweepWatchdog,
     diff,
     readResultFile,
     load,

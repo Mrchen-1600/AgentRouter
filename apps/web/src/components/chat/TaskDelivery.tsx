@@ -108,7 +108,11 @@ function DeliverySubmitForm({
   );
   const submit = useAtomCommand(taskDelivery.submit, { reportFailure: false });
   const [title, setTitle] = useState(
-    source.kind === "file" ? (source.path.split(/[/\\]/).at(-1) ?? source.path) : t("reply"),
+    source.kind === "file"
+      ? (source.path.split(/[/\\]/).at(-1) ?? source.path)
+      : source.kind === "task_graph"
+        ? `${t("taskGraphNode")} · ${source.nodeId}`
+        : t("reply"),
   );
   const [replacementFor, setReplacementFor] = useState("");
   const [productClaims, setProductClaims] = useState(false);
@@ -444,11 +448,21 @@ function DeliveryDetail({
             const canJump =
               status === "located" &&
               (source.kind === "file" ||
-                (offset !== null && entry.quote.length <= ASSISTANT_CITATION_MAX_TEXT_LENGTH));
+                (source.kind === "reply" &&
+                  offset !== null &&
+                  entry.quote.length <= ASSISTANT_CITATION_MAX_TEXT_LENGTH));
             return (
               <div key={entry.id} className="space-y-1 rounded-md border p-2 text-sm">
                 <p className="text-xs text-muted-foreground">
-                  {[entry.item, entry.heading, source.kind === "file" ? source.path : t("reply")]
+                  {[
+                    entry.item,
+                    entry.heading,
+                    source.kind === "file"
+                      ? source.path
+                      : source.kind === "task_graph"
+                        ? `${t("taskGraphNode")} · ${source.nodeId} #${source.attempt}`
+                        : t("reply"),
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
@@ -464,7 +478,7 @@ function DeliveryDetail({
                           .getState()
                           .openFile(thread, source.path, entry.line ?? undefined);
                         void navigate({ to: "/$environmentId/$threadId", params: thread });
-                      } else if (offset !== null) {
+                      } else if (source.kind === "reply" && offset !== null) {
                         void navigate(
                           assistantCitationNavigation({
                             version: 1,

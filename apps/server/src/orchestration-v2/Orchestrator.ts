@@ -13541,13 +13541,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
           const items =
             decision.itemIds.length === 0 ? "" : `\nItems: ${decision.itemIds.join(", ")}`;
+          const graphOrigin =
+            updated.source.kind === "task_graph"
+              ? ` (TaskGraph node: ${updated.source.nodeId}, attempt #${updated.source.attempt})`
+              : "";
           cancelUnsettledEffects = yield* dispatchMessage(
             {
               type: "message.dispatch",
               commandId: command.commandId,
               threadId: command.threadId,
               messageId: MessageId.make(`task-delivery-return:${updated.id}`),
-              text: `Delivery returned: ${updated.title} ([v${updated.revision}](#task-delivery=${updated.id})). To submit a revision, use delivery ID ${updated.deliveryId}.${items}\n\n${decision.reason}`,
+              text: `Delivery returned: ${updated.title}${graphOrigin} ([v${updated.revision}](#task-delivery=${updated.id})). To submit a revision, use delivery ID ${updated.deliveryId}.${items}\n\n${decision.reason}`,
               attachments: [],
               dispatchMode: { type: "queue_after_active" },
               createdBy: "user",

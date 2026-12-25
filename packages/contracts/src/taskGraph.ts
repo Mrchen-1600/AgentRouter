@@ -16,6 +16,41 @@ import { RuntimeMode } from "./providerPolicy.ts";
 const Id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,64}$/));
 const Line = Schema.String.check(Schema.isMaxLength(160));
 const Text = Schema.String.check(Schema.isMaxLength(8000));
+
+export const GraphNodeFailureKind = Schema.Literals([
+  "provider_error",
+  "usage_limit",
+  "timeout",
+  "needs_report",
+  "workspace_conflict",
+  "handoff_failed",
+  "guardrail",
+  "agent_failed",
+]);
+export type GraphNodeFailureKind = typeof GraphNodeFailureKind.Type;
+
+export const GraphNodeOnExhausted = Schema.Literals(["fail_graph", "skip_dependents", "continue"]);
+export type GraphNodeOnExhausted = typeof GraphNodeOnExhausted.Type;
+
+export const DEFAULT_GRAPH_RETRY_ON: ReadonlyArray<GraphNodeFailureKind> = [
+  "provider_error",
+  "usage_limit",
+  "timeout",
+];
+
+export const GraphNodePolicy = Schema.Struct({
+  maxAttempts: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(5))),
+  backoffSeconds: Schema.optionalKey(
+    PositiveInt.check(Schema.isBetween({ minimum: 5, maximum: 600 })),
+  ),
+  retryOn: Schema.optionalKey(Schema.Array(GraphNodeFailureKind).check(Schema.isMaxLength(8))),
+  timeoutMinutes: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(720))),
+  maxTurns: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(100))),
+  onExhausted: Schema.optionalKey(GraphNodeOnExhausted),
+  fallbackModel: Schema.optionalKey(ModelSelection),
+});
+export type GraphNodePolicy = typeof GraphNodePolicy.Type;
+
 export const GraphNode = Schema.Struct({
   id: Id,
   title: Line,
@@ -27,6 +62,7 @@ export const GraphNode = Schema.Struct({
   mode: Schema.optionalKey(RuntimeMode),
   workspace: Schema.Literals(["shared", "worktree", "integrated"]),
   autoCapture: Schema.optionalKey(Schema.Boolean),
+  policy: Schema.optionalKey(GraphNodePolicy),
 });
 export type GraphNode = typeof GraphNode.Type;
 export const GraphPlan = Schema.Struct({
@@ -35,6 +71,9 @@ export const GraphPlan = Schema.Struct({
   nodes: Schema.Array(GraphNode).check(Schema.isMaxLength(32)),
   model: ModelSelection,
   mode: RuntimeMode,
+  autoSubmitDelivery: Schema.optionalKey(Schema.Boolean),
+  maxTurnsPerNode: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(100))),
+  maxWallClockMinutes: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(720))),
 });
 export type GraphPlan = typeof GraphPlan.Type;
 export const GraphAddress = Schema.Struct({ projectId: ProjectId, threadId: ThreadId });
@@ -70,6 +109,7 @@ export const GraphAttempt = Schema.Struct({
     "interrupted",
     "awaiting_artifact",
     "conflict",
+    "skipped",
   ]),
   rolePrompt: Schema.String.check(Schema.isMaxLength(ROLE_PROMPT_GRAPH_MAX)),
   renderedRolePrompt: Schema.optionalKey(Schema.Boolean),
@@ -90,6 +130,12 @@ export const GraphAttempt = Schema.Struct({
   sha: Schema.optionalKey(Schema.String),
   inputSha: Schema.optionalKey(Schema.String),
   files: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(200))),
+  startedAt: Schema.optionalKey(Schema.String),
+  completedAt: Schema.optionalKey(Schema.String),
+  failureKind: Schema.optionalKey(GraphNodeFailureKind),
+  nextRetryAt: Schema.optionalKey(Schema.String),
+  fallbackUsed: Schema.optionalKey(Schema.Boolean),
+  deliveryId: Schema.optionalKey(Schema.String),
 });
 export type GraphAttempt = typeof GraphAttempt.Type;
 export const GraphRecord = Schema.Struct({
@@ -185,24 +231,54 @@ export const GraphGenerateDraftInput = Schema.Struct({
   mode: RuntimeMode,
 });
 export type GraphGenerateDraftInput = typeof GraphGenerateDraftInput.Type;
+export const GraphErrorCode = Schema.Literals([
+  "GRAPH_PLAN_INVALID",
+  "GRAPH_CYCLE",
+  "GRAPH_DUPLICATE_NODE",
+  "GRAPH_CONFLICT",
+  "GRAPH_STORAGE",
+  "GRAPH_NODE_STATE_INVALID",
+  "GRAPH_GUARDRAIL_EXCEEDED",
+]);
+export type GraphErrorCode = typeof GraphErrorCode.Type;
+
 export class GraphError extends Schema.TaggedError<GraphError>()("GraphError", {
   message: Schema.String,
   reason: Schema.optionalKey(Schema.Literals(["storage", "conflict"])),
+  code: Schema.optionalKey(GraphErrorCode),
 }) {}
 
-export function graphPlanIssue(plan: GraphPlan): string | undefined {
-  if (!plan.goal.trim() || !plan.nodes.length) return "请填写任务目标并添加节点。";
+export type GraphPlanIssueCode =
+  | "missing_goal_or_nodes"
+  | "duplicate_node_id"
+  | "cycle"
+  | "missing_node_fields"
+  | "duplicate_parent"
+  | "integrated_requires_code_parent"
+  | "missing_parent";
+
+export interface GraphPlanIssueDetail {
+  readonly code: GraphPlanIssueCode;
+  readonly nodeId?: string;
+  readonly label?: string;
+  readonly missingParentId?: string;
+}
+
+export function graphPlanIssueDetail(plan: GraphPlan): GraphPlanIssueDetail | undefined {
+  if (!plan.goal.trim() || !plan.nodes.length) return { code: "missing_goal_or_nodes" };
   const byId = new Map(plan.nodes.map((n) => [n.id, n]));
-  if (byId.size !== plan.nodes.length) return "节点标识重复。";
+  if (byId.size !== plan.nodes.length) return { code: "duplicate_node_id" };
   const labelOf = (node: GraphNode) => node.title.trim() || `Agent ${plan.nodes.indexOf(node) + 1}`;
   const visited = new Set<string>(),
     visiting = new Set<string>();
-  function visit(node: GraphNode): string | undefined {
+  function visit(node: GraphNode): GraphPlanIssueDetail | undefined {
     const label = labelOf(node);
-    if (visiting.has(node.id)) return `${label}：前置关系成环。`;
+    if (visiting.has(node.id)) return { code: "cycle", nodeId: node.id, label };
     if (visited.has(node.id)) return;
-    if (!node.task.trim() || !node.title.trim()) return `${label}：请填写节点名称和任务。`;
-    if (new Set(node.after).size !== node.after.length) return `${label}：前置节点重复。`;
+    if (!node.task.trim() || !node.title.trim())
+      return { code: "missing_node_fields", nodeId: node.id, label };
+    if (new Set(node.after).size !== node.after.length)
+      return { code: "duplicate_parent", nodeId: node.id, label };
     if (
       node.workspace === "integrated" &&
       !node.after.some((id) => {
@@ -210,11 +286,11 @@ export function graphPlanIssue(plan: GraphPlan): string | undefined {
         return parent && parent.workspace !== "shared";
       })
     )
-      return `${label}：集成节点需要有代码成果的前置节点。`;
+      return { code: "integrated_requires_code_parent", nodeId: node.id, label };
     visiting.add(node.id);
     for (const id of node.after) {
       const parent = byId.get(id);
-      if (!parent) return `${label}：找不到前置节点 ${id}。`;
+      if (!parent) return { code: "missing_parent", nodeId: node.id, label, missingParentId: id };
       const error = visit(parent);
       if (error) return error;
     }
@@ -224,5 +300,26 @@ export function graphPlanIssue(plan: GraphPlan): string | undefined {
   for (const node of plan.nodes) {
     const issue = visit(node);
     if (issue) return issue;
+  }
+}
+
+export function graphPlanIssue(plan: GraphPlan): string | undefined {
+  const issue = graphPlanIssueDetail(plan);
+  if (!issue) return undefined;
+  switch (issue.code) {
+    case "missing_goal_or_nodes":
+      return "请填写任务目标并添加节点。";
+    case "duplicate_node_id":
+      return "节点标识重复。";
+    case "cycle":
+      return `${issue.label}：前置关系成环。`;
+    case "missing_node_fields":
+      return `${issue.label}：请填写节点名称和任务。`;
+    case "duplicate_parent":
+      return `${issue.label}：前置节点重复。`;
+    case "integrated_requires_code_parent":
+      return `${issue.label}：集成节点需要有代码成果的前置节点。`;
+    case "missing_parent":
+      return `${issue.label}：找不到前置节点 ${issue.missingParentId}。`;
   }
 }

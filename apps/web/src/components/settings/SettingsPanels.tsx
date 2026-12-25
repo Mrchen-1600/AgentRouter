@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { NotificationSettings } from "./NotificationSettings";
+import { NotificationSettings, OutboundNotificationWebhookSettings } from "./NotificationSettings";
 import { UPSTREAM_PRIVACY_POLICY_URL } from "../../legalLinks";
 import { CheckIcon } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -799,6 +799,59 @@ function AutoSettleDaysInput({
   );
 }
 
+function OptionalLimitInput({
+  value,
+  min,
+  max,
+  placeholder,
+  ariaLabel,
+  onCommit,
+}: {
+  value: number | null;
+  min: number;
+  max: number;
+  placeholder: string;
+  ariaLabel: string;
+  onCommit: (next: number | null) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const display = draft ?? (value === null ? "" : String(value));
+
+  const commit = (rawValue: string) => {
+    const trimmed = rawValue.trim();
+    if (trimmed === "") {
+      if (value !== null) onCommit(null);
+      setDraft(null);
+      return;
+    }
+    const parsed = Number.parseInt(trimmed, 10);
+    if (Number.isFinite(parsed) && parsed >= min) {
+      const clamped = Math.min(max, parsed);
+      if (clamped !== value) onCommit(clamped);
+    }
+    setDraft(null);
+  };
+
+  return (
+    <Input
+      type="number"
+      min={min}
+      max={max}
+      className="w-full sm:w-32"
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      value={display}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={(event) => commit(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
 export function GeneralSettingsPanel() {
   const { locale, setLocale, t: tCommon } = useI18n();
   const { t } = useDomainI18n(settingsMessages);
@@ -855,6 +908,74 @@ export function GeneralSettingsPanel() {
               checked={settings.inAppNotificationsEnabled}
               onCheckedChange={(checked) => updateSettings({ inAppNotificationsEnabled: checked })}
               aria-label={t("general.inAppNotifications.ariaLabel")}
+            />
+          }
+        />
+        <OutboundNotificationWebhookSettings />
+      </SettingsSection>
+
+      <SettingsSection id="execution-guardrails" title={t("guardrails.sectionTitle")}>
+        <SettingsRow
+          title={t("guardrails.maxTurns.title")}
+          description={t("guardrails.maxTurns.description")}
+          control={
+            <OptionalLimitInput
+              value={settings.executionGuardrails.maxTurnsPerThread}
+              min={1}
+              max={500}
+              placeholder={t("guardrails.unlimitedPlaceholder")}
+              ariaLabel={t("guardrails.maxTurns.title")}
+              onCommit={(maxTurnsPerThread) =>
+                updateSettings({ executionGuardrails: { maxTurnsPerThread } })
+              }
+            />
+          }
+        />
+        <SettingsRow
+          title={t("guardrails.maxWallClock.title")}
+          description={t("guardrails.maxWallClock.description")}
+          control={
+            <OptionalLimitInput
+              value={settings.executionGuardrails.maxRunWallClockMinutes}
+              min={1}
+              max={720}
+              placeholder={t("guardrails.unlimitedPlaceholder")}
+              ariaLabel={t("guardrails.maxWallClock.title")}
+              onCommit={(maxRunWallClockMinutes) =>
+                updateSettings({ executionGuardrails: { maxRunWallClockMinutes } })
+              }
+            />
+          }
+        />
+        <SettingsRow
+          title={t("guardrails.maxSubagentDepth.title")}
+          description={t("guardrails.maxSubagentDepth.description")}
+          control={
+            <OptionalLimitInput
+              value={settings.executionGuardrails.maxSubagentDepth}
+              min={1}
+              max={16}
+              placeholder={t("guardrails.unlimitedPlaceholder")}
+              ariaLabel={t("guardrails.maxSubagentDepth.title")}
+              onCommit={(maxSubagentDepth) =>
+                updateSettings({ executionGuardrails: { maxSubagentDepth } })
+              }
+            />
+          }
+        />
+        <SettingsRow
+          title={t("guardrails.maxActiveSubagents.title")}
+          description={t("guardrails.maxActiveSubagents.description")}
+          control={
+            <OptionalLimitInput
+              value={settings.executionGuardrails.maxActiveSubagentsPerRoot}
+              min={1}
+              max={64}
+              placeholder={t("guardrails.unlimitedPlaceholder")}
+              ariaLabel={t("guardrails.maxActiveSubagents.title")}
+              onCommit={(maxActiveSubagentsPerRoot) =>
+                updateSettings({ executionGuardrails: { maxActiveSubagentsPerRoot } })
+              }
             />
           }
         />
