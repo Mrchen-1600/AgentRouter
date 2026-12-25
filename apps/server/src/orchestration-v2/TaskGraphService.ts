@@ -507,15 +507,19 @@ const make = Effect.gen(function* () {
       let run =
         projection.runs.find((r) => r.id === (n.submission?.runId ?? n.runId)) ??
         projection.runs.find((r) => r.userMessageId === MessageId.make(`graph-${keyed(g, n)}`));
-      for (const candidate of projection.runs)
-        if (
-          run &&
-          candidate.ordinal > run.ordinal &&
-          ((!n.submission && (!n.stopRequest || candidate.id === n.runId)) ||
-            candidate.restartContinuationOfRunId === run.id ||
-            candidate.usageLimitContinuationOfRunId === run.id)
-        )
-          run = candidate;
+      // Once a deliverable is recorded, stay pinned to the submitted run rather than chasing continuations.
+      if (!n.submission) {
+        for (const candidate of projection.runs)
+          if (
+            run &&
+            candidate.ordinal > run.ordinal &&
+            (!n.stopRequest ||
+              candidate.id === n.runId ||
+              candidate.restartContinuationOfRunId === run.id ||
+              candidate.usageLimitContinuationOfRunId === run.id)
+          )
+            run = candidate;
+      }
       if (n.state === "cancelling" && run && !Threads.isTerminalRunStatus(run.status)) {
         const active = projection.runs.findLast(
           (candidate) =>
@@ -665,7 +669,11 @@ const make = Effect.gen(function* () {
         n.stage === "本轮已结束"
       )
         continue;
-      if (n.state !== "cancelling" && (yield* orchestrator.restartContinuationPending(run))) {
+      if (
+        n.state !== "cancelling" &&
+        !n.submission &&
+        (yield* orchestrator.restartContinuationPending(run))
+      ) {
         const id = run.id,
           address = { threadId: g.threadId, projectId: g.projectId };
         if (!resuming.has(id)) {
@@ -677,6 +685,43 @@ const make = Effect.gen(function* () {
           );
         }
         continue;
+      }
+      if (n.submission?.runId === run.id) {
+        const continuationIds = new Set<RunId>([run.id]);
+        for (const candidate of projection.runs) {
+          if (
+            (candidate.restartContinuationOfRunId &&
+              continuationIds.has(candidate.restartContinuationOfRunId)) ||
+            (candidate.usageLimitContinuationOfRunId &&
+              continuationIds.has(candidate.usageLimitContinuationOfRunId))
+          ) {
+            continuationIds.add(candidate.id);
+            if (candidate.status === "queued") {
+              yield* threads
+                .dispatch({
+                  type: "queued-run.cancel",
+                  commandId: CommandId.make(
+                    `graph:stop-post-submit:${keyed(g, n)}:${candidate.id}`,
+                  ),
+                  threadId: n.child,
+                  runId: candidate.id,
+                })
+                .pipe(Effect.ignore);
+            } else if (!Threads.isTerminalRunStatus(candidate.status)) {
+              yield* threads
+                .interruptThread({
+                  projectId: g.projectId,
+                  threadId: n.child,
+                  commandId: CommandId.make(
+                    `graph:stop-post-submit:${keyed(g, n)}:${candidate.id}`,
+                  ),
+                  runId: candidate.id,
+                  reason: "任务图节点成果已收件，自动终止冗余续跑。",
+                })
+                .pipe(Effect.ignore);
+            }
+          }
+        }
       }
       const { messages, turnItems } = yield* threads
         .getThreadRecords(n.child, ["messages", "turnItems"], {
@@ -1087,17 +1132,41 @@ const make = Effect.gen(function* () {
           ["failed", "interrupted", "cancelled"].includes(n.state)
         ) {
           const planNode = old.plan.nodes.find((candidate) => candidate.id === n.id);
+          if (!planNode) return yield* fail("节点不存在。");
+          if (!isReady(old, planNode)) return yield* fail("前置节点尚未全部完成，不能从断点继续。");
           const childShell = yield* threads
             .getThreadShell(n.child)
             .pipe(Effect.mapError(storageError));
           if (!childShell || childShell.projectId !== old.projectId)
             return yield* fail("原节点线程不可用，请点击「重新开始」发起新尝试。");
-          if (planNode && planNode.workspace !== "shared") {
-            const worktreeExists = childShell.worktreePath
-              ? yield* fs.exists(childShell.worktreePath).pipe(Effect.orElseSucceed(() => false))
+          if (planNode.workspace !== "shared") {
+            const worktreePath = childShell.worktreePath;
+            const worktreeExists = worktreePath
+              ? yield* fs.exists(worktreePath).pipe(Effect.orElseSucceed(() => false))
               : false;
-            if (!worktreeExists)
+            if (!worktreePath || !worktreeExists)
               return yield* fail("原节点工作区目录不可用，请点击「重新开始」重建工作区。");
+            if (!old.parentCheckout) return yield* fail("缺少父工作区，请点击「重新开始」。");
+            yield* git.verifyCheckout(old.parentCheckout, worktreePath);
+            if (!n.inputSha)
+              return yield* fail("原节点缺少输入代码基线，请点击「重新开始」重建工作区。");
+            const parents = planNode.after.map((id) => old.attempts.find((a) => a.id === id)!);
+            const commits = parents.flatMap((p) => (p.sha ? [p.sha] : []));
+            const baseConsistent =
+              planNode.workspace === "worktree" && commits.length <= 1
+                ? n.inputSha === (commits[0] ?? old.base)
+                : yield* git.hasAncestors(worktreePath, n.inputSha, [
+                    ...(old.base ? [old.base] : []),
+                    ...commits,
+                  ]);
+            if (!baseConsistent)
+              return yield* fail(
+                "前置节点已产出新版本代码，不能继续旧工作区；请点击「重新开始」基于最新代码重跑。",
+              );
+            if (!(yield* git.hasAncestors(worktreePath, "HEAD", [n.inputSha])))
+              return yield* fail(
+                "原节点工作区提交历史已偏离输入基线；请点击「重新开始」重建工作区。",
+              );
           }
           if (n.submission) {
             let settled: GraphAttempt = {

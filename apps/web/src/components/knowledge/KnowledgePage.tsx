@@ -71,10 +71,10 @@ export function KnowledgePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedEntryId, setSelectedEntryId] = useState<KnowledgeEntryId | null>(null);
   const [isCreating, setIsCreating] = useState(false);
-  const [draftTitle, setDraftTitle] = useState("");
-  const [draftSummary, setDraftSummary] = useState("");
-  const [draftTags, setDraftTags] = useState("");
-  const [draftContent, setDraftContent] = useState("");
+  const [draftTitle, setDraftTitle] = useState<string | null>(null);
+  const [draftSummary, setDraftSummary] = useState<string | null>(null);
+  const [draftTags, setDraftTags] = useState<string | null>(null);
+  const [draftContent, setDraftContent] = useState<string | null>(null);
   const [mountPath, setMountPath] = useState("");
   const [showMountInput, setShowMountInput] = useState(false);
   const [editingProposalId, setEditingProposalId] = useState<string | null>(null);
@@ -137,7 +137,16 @@ export function KnowledgePage() {
 
   const entries = listResult.data?.entries ?? [];
   const pendingProposals = proposalsResult.data?.proposals ?? [];
-  const detail = detailResult.data ?? null;
+  const rawDetail = detailResult.data ?? null;
+  const detail = !isCreating && rawDetail && rawDetail.id === selectedEntryId ? rawDetail : null;
+  const isLoadingSelectedDetail = !isCreating && selectedEntryId !== null && detail === null;
+
+  const clearDraftOverrides = () => {
+    setDraftTitle(null);
+    setDraftSummary(null);
+    setDraftTags(null);
+    setDraftContent(null);
+  };
 
   const refreshAll = () => {
     void listResult.refresh();
@@ -149,13 +158,7 @@ export function KnowledgePage() {
     setIsCreating(false);
     setSelectedEntryId(entryId);
     setShowHistory(false);
-    const match = entries.find((item) => item.id === entryId);
-    if (match) {
-      setDraftTitle(match.title);
-      setDraftSummary(match.summary);
-      setDraftTags(match.tags.join(", "));
-    }
-    setDraftContent("");
+    clearDraftOverrides();
   };
 
   const startNewEntry = () => {
@@ -168,13 +171,17 @@ export function KnowledgePage() {
     setDraftContent("");
   };
 
-  const currentTitle = isCreating ? draftTitle : draftTitle || detail?.title || "";
-  const currentSummary = isCreating ? draftSummary : draftSummary || detail?.summary || "";
-  const currentTags = isCreating ? draftTags : draftTags || detail?.tags.join(", ") || "";
-  const currentContent = isCreating ? draftContent : draftContent || detail?.content || "";
+  const currentTitle = isCreating ? (draftTitle ?? "") : (draftTitle ?? detail?.title ?? "");
+  const currentSummary = isCreating
+    ? (draftSummary ?? "")
+    : (draftSummary ?? detail?.summary ?? "");
+  const currentTags = isCreating ? (draftTags ?? "") : (draftTags ?? detail?.tags.join(", ") ?? "");
+  const currentContent = isCreating
+    ? (draftContent ?? "")
+    : (draftContent ?? detail?.content ?? "");
 
   const handleSave = async () => {
-    if (!activeBucket) return;
+    if (!activeBucket || isLoadingSelectedDetail) return;
     const title = currentTitle.trim();
     if (!title) {
       toastManager.add({ type: "error", title: "请填写知识标题" });
@@ -238,10 +245,7 @@ export function KnowledgePage() {
     if (uploadedCount > 0) {
       setIsCreating(false);
       if (lastId) setSelectedEntryId(lastId);
-      setDraftTitle("");
-      setDraftSummary("");
-      setDraftTags("");
-      setDraftContent("");
+      clearDraftOverrides();
       refreshAll();
       toastManager.add({ type: "success", title: `已上传 ${uploadedCount} 份知识文件` });
     }
@@ -286,10 +290,7 @@ export function KnowledgePage() {
     if (result._tag === "Success" && result.value.deleted) {
       if (selectedEntryId === entryId) {
         setSelectedEntryId(null);
-        setDraftTitle("");
-        setDraftSummary("");
-        setDraftTags("");
-        setDraftContent("");
+        clearDraftOverrides();
       }
       refreshAll();
       toastManager.add({ type: "success", title: "知识条目已删除" });
@@ -348,9 +349,7 @@ export function KnowledgePage() {
       if (result.value.deletedEntryId && selectedEntryId === result.value.deletedEntryId) {
         setSelectedEntryId(null);
       }
-      setDraftTitle("");
-      setDraftSummary("");
-      setDraftContent("");
+      clearDraftOverrides();
       refreshAll();
       toastManager.add({ type: "success", title: "已撤销该次知识变更" });
     }
@@ -369,10 +368,7 @@ export function KnowledgePage() {
     setSelectedEntryId(null);
     setIsCreating(false);
     setShowHistory(false);
-    setDraftTitle("");
-    setDraftSummary("");
-    setDraftTags("");
-    setDraftContent("");
+    clearDraftOverrides();
   };
 
   const scopeBadgeLabel = (scope: KnowledgeScope) =>
@@ -790,8 +786,12 @@ export function KnowledgePage() {
                       删除
                     </Button>
                   ) : null}
-                  <Button size="sm" disabled={busy} onClick={() => void handleSave()}>
-                    保存更改
+                  <Button
+                    size="sm"
+                    disabled={busy || isLoadingSelectedDetail}
+                    onClick={() => void handleSave()}
+                  >
+                    {isLoadingSelectedDetail ? "加载中..." : "保存更改"}
                   </Button>
                 </div>
               </div>
@@ -835,6 +835,7 @@ export function KnowledgePage() {
                     标题
                   </label>
                   <Input
+                    disabled={isLoadingSelectedDetail}
                     value={currentTitle}
                     placeholder="例如：支付系统核心架构与代码地图"
                     onChange={(event) => setDraftTitle(event.currentTarget.value)}
@@ -846,6 +847,7 @@ export function KnowledgePage() {
                       一句话摘要（用于自动注入 Agent 索引）
                     </label>
                     <Input
+                      disabled={isLoadingSelectedDetail}
                       value={currentSummary}
                       placeholder="留空则自动从正文提炼"
                       onChange={(event) => setDraftSummary(event.currentTarget.value)}
@@ -856,6 +858,7 @@ export function KnowledgePage() {
                       标签（英文逗号分隔）
                     </label>
                     <Input
+                      disabled={isLoadingSelectedDetail}
                       value={currentTags}
                       placeholder="architecture, code-map, domain"
                       onChange={(event) => setDraftTags(event.currentTarget.value)}
@@ -868,10 +871,11 @@ export function KnowledgePage() {
                   </label>
                   <textarea
                     rows={16}
+                    disabled={isLoadingSelectedDetail}
                     value={currentContent}
                     placeholder="# 核心背景与约定&#10;&#10;在此编写项目架构、模块边界、业务规则或参考资料..."
                     onChange={(event) => setDraftContent(event.currentTarget.value)}
-                    className="min-h-72 w-full flex-1 resize-y rounded-md border border-input bg-background p-3 font-mono text-xs leading-relaxed text-foreground focus:outline-none focus:ring-1 focus:ring-inset focus:ring-ring"
+                    className="min-h-72 w-full flex-1 resize-y rounded-md border border-input bg-background p-3 font-mono text-xs leading-relaxed text-foreground focus:outline-none focus:ring-1 focus:ring-inset focus:ring-ring disabled:opacity-50"
                   />
                 </div>
               </div>

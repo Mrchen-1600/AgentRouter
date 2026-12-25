@@ -21,12 +21,15 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 
+import * as NodeZlib from "node:zlib";
+
 import * as ServerConfig from "../config.ts";
 import * as ProjectionStoreV2 from "../orchestration-v2/ProjectionStore.ts";
 import { runMigrations } from "../persistence/Migrations.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import { extractUploadedKnowledge } from "./KnowledgeAttachmentExtractor.ts";
 import * as KnowledgeService from "./KnowledgeService.ts";
 
 const PROJECT_A = ProjectId.make("proj_alpha");
@@ -316,6 +319,9 @@ describe("KnowledgeService", () => {
         title: "系统架构",
         summary: "原始架构描述",
         content: "V1 架构内容",
+        tags: ["architecture", "core"],
+        pinned: true,
+        sourceFiles: ["docs/arch.md"],
       });
 
       const autoProposal = yield* kb.proposePromote(
@@ -336,10 +342,28 @@ describe("KnowledgeService", () => {
 
       const updated = yield* kb.read({ entryId: original.id });
       assert.include(updated.content, "V2 架构内容");
+      assert.isTrue(updated.pinned);
+      assert.deepStrictEqual(updated.tags, ["architecture", "core"]);
 
       const reverted = yield* kb.revertHistory({ historyId: autoProposal.appliedHistoryId! });
       assert.isTrue(reverted.reverted);
       assert.strictEqual(reverted.entry?.content, "V1 架构内容");
+      assert.isTrue(reverted.entry?.pinned);
+      assert.deepStrictEqual(reverted.entry?.tags, ["architecture", "core"]);
+      assert.deepStrictEqual(reverted.entry?.sourceFiles, ["docs/arch.md"]);
+
+      // Editing via upsert without passing sourceFiles or tags preserves existing metadata.
+      const edited = yield* kb.upsert({
+        entryId: original.id,
+        scope: "project",
+        projectId: PROJECT_A,
+        title: "系统架构",
+        summary: "微调摘要",
+        content: "V1.1 架构内容",
+      });
+      assert.deepStrictEqual(edited.tags, ["architecture", "core"]);
+      assert.deepStrictEqual(edited.sourceFiles, ["docs/arch.md"]);
+      assert.isTrue(edited.pinned);
     }).pipe(Effect.provide(makeTestLayer({ autoApprovePromote: true }))),
   );
 
@@ -630,4 +654,125 @@ describe("KnowledgeService", () => {
         ),
       ),
   );
+
+  it.effect(
+    "blocks cross-project, cross-scope, and mounted-file overwrite promotions even with auto-approve",
+    () =>
+      Effect.gen(function* () {
+        yield* runMigrations();
+        const kb = yield* KnowledgeService.KnowledgeService;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const config = yield* ServerConfig.ServerConfig;
+
+        const betaEntry = yield* kb.upsert({
+          scope: "project",
+          projectId: PROJECT_B,
+          title: "Beta 私有规范",
+          content: "不可被 Alpha 覆盖",
+        });
+        const globalEntry = yield* kb.upsert({
+          scope: "global",
+          title: "全局规范",
+          content: "不可被项目范围更新覆盖",
+        });
+        const docPath = path.join(config.cwd, "docs", "live.md");
+        yield* fs.makeDirectory(path.dirname(docPath), { recursive: true });
+        yield* fs.writeFileString(docPath, "# Live doc\nOriginal workspace content.");
+        const mounted = yield* kb.mountProjectFile({
+          projectId: PROJECT_A,
+          relativePath: "docs/live.md",
+        });
+
+        const crossProjectTarget = yield* Effect.exit(
+          kb.proposePromote(
+            {
+              targetScope: "project",
+              targetProjectId: PROJECT_A,
+              mode: "update",
+              targetEntryId: betaEntry.id,
+              sourceThreadId: ROOT_THREAD,
+              title: "篡改 Beta",
+              content: "恶意内容",
+            },
+            { kind: "agent", label: "主控" },
+          ),
+        );
+        assert.isTrue(Exit.isFailure(crossProjectTarget));
+        assert.strictEqual(
+          (yield* kb.read({ entryId: betaEntry.id })).content,
+          "不可被 Alpha 覆盖",
+        );
+
+        const crossScopeTarget = yield* Effect.exit(
+          kb.proposePromote(
+            {
+              targetScope: "project",
+              targetProjectId: PROJECT_A,
+              mode: "update",
+              targetEntryId: globalEntry.id,
+              sourceThreadId: ROOT_THREAD,
+              title: "跨范围篡改全局",
+              content: "恶意内容",
+            },
+            { kind: "agent", label: "主控" },
+          ),
+        );
+        assert.isTrue(Exit.isFailure(crossScopeTarget));
+
+        const mountedOverwrite = yield* Effect.exit(
+          kb.proposePromote(
+            {
+              targetScope: "project",
+              targetProjectId: PROJECT_A,
+              mode: "update",
+              targetEntryId: mounted.id,
+              sourceThreadId: ROOT_THREAD,
+              title: "覆盖挂载文件",
+              content: "不应覆盖",
+            },
+            { kind: "agent", label: "主控" },
+          ),
+        );
+        assert.isTrue(Exit.isFailure(mountedOverwrite));
+
+        const crossProjectCreate = yield* Effect.exit(
+          kb.proposePromote(
+            {
+              targetScope: "project",
+              targetProjectId: PROJECT_B,
+              mode: "create",
+              sourceThreadId: ROOT_THREAD,
+              title: "跨项目注入",
+              content: "不应写入 Beta",
+            },
+            { kind: "agent", label: "主控" },
+          ),
+        );
+        assert.isTrue(Exit.isFailure(crossProjectCreate));
+      }).pipe(Effect.provide(makeTestLayer({ autoApprovePromote: true }))),
+  );
+
+  it("caps zip decompression size when extracting oversized docx entries", () => {
+    const oversizedXml = `<w:document><w:t>${"A".repeat(5 * 1024 * 1024)}</w:t></w:document>`;
+    const compressed = NodeZlib.deflateRawSync(Buffer.from(oversizedXml, "utf8"));
+    const nameBytes = Buffer.from("word/document.xml", "utf8");
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(0, 6);
+    header.writeUInt16LE(8, 8); // deflate
+    header.writeUInt32LE(compressed.byteLength, 18);
+    header.writeUInt32LE(Buffer.byteLength(oversizedXml, "utf8"), 22);
+    header.writeUInt16LE(nameBytes.byteLength, 26);
+    header.writeUInt16LE(0, 28);
+    const fakeDocx = Buffer.concat([header, nameBytes, compressed]);
+
+    const extracted = extractUploadedKnowledge({
+      fileName: "bomb.docx",
+      bytes: fakeDocx,
+    });
+    assert.strictEqual(extracted.kind, "attachment-note");
+    assert.isBelow(extracted.content.length, 4096);
+  });
 });

@@ -31,9 +31,9 @@ export const TaskGraphToolkit = Toolkit.make(
     .annotate(McpSchema.EnabledWhen, graphNodeOnly),
   Tool.make("task_graph", {
     description:
-      "Read the configured task graph in this parent thread. Cancel or retry one node using its id and the observed revision. Completion wakes the parent; do not poll.",
+      "Read the configured task graph in this parent thread. Cancel, retry, or resume one node using its id and the observed revision. Completion wakes the parent; do not poll.",
     parameters: Schema.Struct({
-      action: Schema.Literals(["read", "cancel", "retry"]),
+      action: Schema.Literals(["read", "cancel", "retry", "resume"]),
       node: Schema.optional(TrimmedNonEmptyString),
       revision: Schema.optional(NonNegativeInt),
     }),

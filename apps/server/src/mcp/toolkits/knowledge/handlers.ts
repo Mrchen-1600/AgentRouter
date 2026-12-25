@@ -37,10 +37,20 @@ const handlers = {
   knowledge_index: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const identity = yield* resolveCallerIdentity;
+      if (
+        identity.threadId !== null &&
+        input.projectId !== undefined &&
+        input.projectId !== identity.projectId
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Agents can only index knowledge belonging to their own project.",
+        });
+      }
       const service = yield* KnowledgeService.KnowledgeService;
       return yield* service.list({
         scope: input.scope ?? "all",
-        projectId: input.projectId ?? identity.projectId,
+        projectId: identity.threadId !== null ? identity.projectId : (input.projectId ?? null),
         threadId: identity.threadId,
         ...(input.query !== undefined ? { query: input.query } : {}),
         ...(input.limit !== undefined ? { limit: input.limit } : {}),

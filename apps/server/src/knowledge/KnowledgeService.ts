@@ -961,8 +961,12 @@ const make = Effect.gen(function* () {
         tags: input.tags ?? (existing ? parseJsonStringArray(existing.tags_json) : []),
         pinned: input.pinned ?? (existing ? existing.pinned !== 0 : false),
         actor,
-        sourceThreadId: input.sourceThreadId ?? (input.scope === "thread" ? target.threadId : null),
-        sourceFiles: input.sourceFiles ?? [],
+        sourceThreadId:
+          input.sourceThreadId ??
+          (existing?.source_thread_id ? ThreadId.make(existing.source_thread_id) : null) ??
+          (input.scope === "thread" ? target.threadId : null),
+        sourceFiles:
+          input.sourceFiles ?? (existing ? parseJsonStringArray(existing.source_files_json) : []),
         historyAction: existing ? "update" : "create",
       });
       return result.detail;
@@ -1254,6 +1258,36 @@ const make = Effect.gen(function* () {
     return { proposals };
   });
 
+  const assertTargetEntryMatchesScope = Effect.fn("KnowledgeService.assertTargetEntryMatchesScope")(
+    function* (
+      targetRow: KnowledgeEntryRow,
+      expectedScope: KnowledgePromoteTargetScope,
+      expectedProjectId: ProjectId | null,
+      operation: string,
+    ) {
+      if (
+        targetRow.scope !== expectedScope ||
+        (expectedScope === "project" && targetRow.project_id !== expectedProjectId) ||
+        (expectedScope === "global" && targetRow.project_id !== null)
+      ) {
+        return yield* new KnowledgeOperationError({
+          operation,
+          reason: "forbidden",
+          detail: "Target knowledge entry does not belong to the requested scope or project.",
+        });
+      }
+      if (targetRow.kind === "mounted-file") {
+        return yield* new KnowledgeOperationError({
+          operation,
+          reason: "forbidden",
+          detail:
+            "Mounted workspace files are live-synced and cannot be overwritten via promotion.",
+        });
+      }
+      return targetRow;
+    },
+  );
+
   const proposePromote: KnowledgeService["Service"]["proposePromote"] = Effect.fn(
     "KnowledgeService.proposePromote",
   )(function* (input, actor = USER_ACTOR) {
@@ -1264,10 +1298,19 @@ const make = Effect.gen(function* () {
     let targetProjectId: ProjectId | null =
       input.targetScope === "global" ? null : (input.targetProjectId ?? null);
 
-    if (input.targetScope === "project" && !targetProjectId && sourceRootThreadId) {
+    if (sourceRootThreadId && input.targetScope === "project") {
       const shell = yield* getThreadShellOrNull(sourceRootThreadId);
       if (shell) {
-        targetProjectId = shell.projectId;
+        if (actor.kind === "agent" && targetProjectId && targetProjectId !== shell.projectId) {
+          return yield* new KnowledgeOperationError({
+            operation: "proposePromote",
+            reason: "forbidden",
+            detail: "Agents can only promote project knowledge into their own project.",
+          });
+        }
+        if (!targetProjectId) {
+          targetProjectId = shell.projectId;
+        }
       }
     }
 
@@ -1280,6 +1323,7 @@ const make = Effect.gen(function* () {
     }
 
     let resolvedTargetEntryId: KnowledgeEntryId | null = input.targetEntryId ?? null;
+    let targetEntryRow: KnowledgeEntryRow | null = null;
     if (input.mode === "update") {
       if (!resolvedTargetEntryId) {
         return yield* new KnowledgeOperationError({
@@ -1288,7 +1332,13 @@ const make = Effect.gen(function* () {
           detail: "targetEntryId is required when mode is 'update'.",
         });
       }
-      yield* loadEntryRow(resolvedTargetEntryId, "proposePromote");
+      const loadedTarget = yield* loadEntryRow(resolvedTargetEntryId, "proposePromote");
+      targetEntryRow = yield* assertTargetEntryMatchesScope(
+        loadedTarget,
+        input.targetScope,
+        targetProjectId,
+        "proposePromote",
+      );
     } else {
       resolvedTargetEntryId = null;
     }
@@ -1319,13 +1369,18 @@ const make = Effect.gen(function* () {
         title: input.title,
         summary: summaryText,
         content: input.content,
-        kind: "markdown",
-        mountedRelativePath: null,
-        attachmentName: null,
-        attachmentMimeType: null,
-        attachmentSizeBytes: null,
-        tags,
-        pinned: false,
+        kind: targetEntryRow?.kind ?? "markdown",
+        mountedRelativePath: targetEntryRow?.mounted_relative_path ?? null,
+        attachmentName: targetEntryRow?.attachment_name ?? null,
+        attachmentMimeType: targetEntryRow?.attachment_mime_type ?? null,
+        attachmentSizeBytes: targetEntryRow?.attachment_size_bytes ?? null,
+        tags:
+          tags.length > 0
+            ? tags
+            : targetEntryRow
+              ? parseJsonStringArray(targetEntryRow.tags_json)
+              : [],
+        pinned: targetEntryRow ? targetEntryRow.pinned !== 0 : false,
         actor,
         sourceThreadId: sourceRootThreadId,
         sourceFiles,
@@ -1695,21 +1750,36 @@ const make = Effect.gen(function* () {
       const nextContent = input.editedContent ?? row.content;
       const nextSummary =
         input.editedSummary?.trim() || row.summary || extractQuickSummary(nextTitle, nextContent);
+      const targetProjectId = row.target_project_id ? ProjectId.make(row.target_project_id) : null;
+      const targetEntryRow = row.target_entry_id
+        ? yield* assertTargetEntryMatchesScope(
+            yield* loadEntryRow(KnowledgeEntryId.make(row.target_entry_id), "reviewProposal"),
+            row.target_scope,
+            targetProjectId,
+            "reviewProposal",
+          )
+        : null;
+      const proposalTags = parseJsonStringArray(row.tags_json);
       const applied = yield* writeEntryInternal({
         entryId: row.target_entry_id ? KnowledgeEntryId.make(row.target_entry_id) : undefined,
         scope: row.target_scope,
-        projectId: row.target_project_id ? ProjectId.make(row.target_project_id) : null,
+        projectId: targetProjectId,
         threadId: null,
         title: nextTitle,
         summary: nextSummary,
         content: nextContent,
-        kind: "markdown",
-        mountedRelativePath: null,
-        attachmentName: null,
-        attachmentMimeType: null,
-        attachmentSizeBytes: null,
-        tags: parseJsonStringArray(row.tags_json),
-        pinned: false,
+        kind: targetEntryRow?.kind ?? "markdown",
+        mountedRelativePath: targetEntryRow?.mounted_relative_path ?? null,
+        attachmentName: targetEntryRow?.attachment_name ?? null,
+        attachmentMimeType: targetEntryRow?.attachment_mime_type ?? null,
+        attachmentSizeBytes: targetEntryRow?.attachment_size_bytes ?? null,
+        tags:
+          proposalTags.length > 0
+            ? proposalTags
+            : targetEntryRow
+              ? parseJsonStringArray(targetEntryRow.tags_json)
+              : [],
+        pinned: targetEntryRow ? targetEntryRow.pinned !== 0 : false,
         actor,
         sourceThreadId: row.source_thread_id ? ThreadId.make(row.source_thread_id) : null,
         sourceFiles: parseJsonStringArray(row.source_files_json),
@@ -1760,6 +1830,10 @@ const make = Effect.gen(function* () {
       return { reverted: true, deletedEntryId: entryId, entry: null };
     }
 
+    const currentRow = (yield* sql<KnowledgeEntryRow>`
+      SELECT * FROM knowledge_entries WHERE id = ${entryId} LIMIT 1
+    `.pipe(Effect.mapError(mapSqlError("revertHistory"))))[0];
+
     const applied = yield* writeEntryInternal({
       entryId,
       scope: historyRow.scope,
@@ -1768,18 +1842,18 @@ const make = Effect.gen(function* () {
       title: historyRow.previous_title,
       summary: historyRow.previous_summary ?? "",
       content: historyRow.previous_content,
-      kind: "markdown",
-      mountedRelativePath: null,
-      attachmentName: null,
-      attachmentMimeType: null,
-      attachmentSizeBytes: null,
-      tags: [],
-      pinned: false,
+      kind: currentRow?.kind ?? "markdown",
+      mountedRelativePath: currentRow?.mounted_relative_path ?? null,
+      attachmentName: currentRow?.attachment_name ?? null,
+      attachmentMimeType: currentRow?.attachment_mime_type ?? null,
+      attachmentSizeBytes: currentRow?.attachment_size_bytes ?? null,
+      tags: currentRow ? parseJsonStringArray(currentRow.tags_json) : [],
+      pinned: currentRow ? currentRow.pinned !== 0 : false,
       actor,
       sourceThreadId: historyRow.source_thread_id
         ? ThreadId.make(historyRow.source_thread_id)
         : null,
-      sourceFiles: [],
+      sourceFiles: currentRow ? parseJsonStringArray(currentRow.source_files_json) : [],
       historyAction: "revert",
     });
 

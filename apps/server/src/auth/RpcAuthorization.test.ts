@@ -6,6 +6,7 @@ import {
   AuthSettingsWriteScope,
   CommandId,
   DEFAULT_SERVER_SETTINGS,
+  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   SecretProviderId,
@@ -508,4 +509,53 @@ it.effect("denies manual cleanup before the handler without settings permission"
     });
     expect(handled).toBe(false);
   }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "requires filesystem read to mount project knowledge and source control write to resume a task graph node",
+  () =>
+    Effect.gen(function* () {
+      const tested = [WS_METHODS.knowledgeMountProjectFile, WS_METHODS.taskGraphChange] as const;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+            !(tested as ReadonlyArray<string>).includes(tag),
+        ),
+      );
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            group.toLayerHandler(WS_METHODS.knowledgeMountProjectFile, () =>
+              Effect.die("Mount must not run without filesystem read scope"),
+            ),
+            group.toLayerHandler(WS_METHODS.taskGraphChange, () =>
+              Effect.die("Resume must not run without source control write scope"),
+            ),
+            RpcAuthorization.layer([AuthOrchestrationReadScope, AuthOrchestrationOperateScope]),
+          ),
+        ),
+      );
+
+      expect(
+        yield* client[WS_METHODS.knowledgeMountProjectFile]({
+          projectId: ProjectId.make("proj_1"),
+          relativePath: "README.md",
+        }).pipe(Effect.flip),
+      ).toMatchObject({
+        _tag: "EnvironmentAuthorizationError",
+        requiredPermission: AuthFilesystemReadScope,
+      });
+
+      expect(
+        yield* client[WS_METHODS.taskGraphChange]({
+          projectId: ProjectId.make("proj_1"),
+          threadId: ThreadId.make("thr_1"),
+          revision: 1,
+          action: { type: "resume", node: "R" },
+        }).pipe(Effect.flip),
+      ).toMatchObject({
+        _tag: "EnvironmentAuthorizationError",
+        requiredPermission: AuthSourceControlWriteScope,
+      });
+    }).pipe(Effect.scoped),
 );

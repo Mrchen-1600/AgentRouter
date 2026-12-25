@@ -24,6 +24,7 @@ import {
   ProviderInstanceId,
   ProviderSessionId,
   OrchestrationV2ThreadProjectionJson,
+  RunId,
   RuntimeRequestId,
   ScheduledTaskId,
   type ServerProvider,
@@ -988,6 +989,7 @@ it.effect(
         (candidate) => candidate.id === resumedRunId,
       )!;
       const settleAt = yield* DateTime.now;
+      const continuationRunId = RunId.make(`restart-cont:${resumedRunId}`);
       yield* sink.write({
         events: [
           {
@@ -997,6 +999,21 @@ it.effect(
             runId: resumedRunId,
             occurredAt: settleAt,
             payload: { ...resumedRun, status: "interrupted", completedAt: settleAt },
+          },
+          {
+            id: EventId.make(`post-submit-cont:${continuationRunId}`),
+            type: "run.created",
+            threadId: resumeChild,
+            runId: continuationRunId,
+            occurredAt: settleAt,
+            payload: {
+              ...resumedRun,
+              id: continuationRunId,
+              ordinal: resumedRun.ordinal + 1,
+              status: "running",
+              completedAt: null,
+              restartContinuationOfRunId: resumedRunId,
+            },
           },
         ],
       });
@@ -1010,6 +1027,67 @@ it.effect(
       assert.include(
         (yield* board.read(resumedDone!.attempts[0]!.handoff!, resumeAddr.threadId)).content,
         "完整的后端架构调研报告",
+      );
+
+      // Resuming a downstream node must fail if its prerequisite is no longer completed.
+      const staleResumeAddr = {
+        projectId,
+        threadId: ThreadId.make("synthetic-graph-stale-resume"),
+      };
+      const {
+        handoff: _handoff,
+        submission: _submission,
+        ...baseAttempt
+      } = resumedDone!.attempts[0]!;
+      const staleGraph: GraphRecord = {
+        ...resumedDone!,
+        ...staleResumeAddr,
+        revision: 1,
+        phase: "blocked",
+        plan: {
+          ...resumePlan,
+          nodes: [
+            {
+              id: "A",
+              role: "backend",
+              title: "前置节点",
+              task: "先执行",
+              after: [],
+              workspace: "shared",
+            },
+            {
+              id: "B",
+              role: "backend",
+              title: "下游节点",
+              task: "后执行",
+              after: ["A"],
+              workspace: "shared",
+            },
+          ],
+        },
+        attempts: [
+          {
+            ...baseAttempt,
+            id: "A",
+            state: "failed",
+          },
+          {
+            ...baseAttempt,
+            id: "B",
+            state: "interrupted",
+          },
+        ],
+      };
+      yield* db`INSERT INTO task_graphs(thread_id,project_id,revision,phase,body) VALUES(${staleResumeAddr.threadId},${projectId},${staleGraph.revision},'blocked',${JSON.stringify(staleGraph)})`;
+      assert.include(
+        (yield* Effect.flip(
+          graphs.change({
+            ...staleResumeAddr,
+            revision: staleGraph.revision,
+            action: { type: "resume", node: "B" },
+          }),
+        )).message,
+        "前置节点尚未全部完成",
       );
     }).pipe(Effect.provide(layer));
   },

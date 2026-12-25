@@ -110,11 +110,14 @@ export function clientRpcRequiredScopes(
     return [AuthSourceControlWriteScope, AuthOrchestrationOperateScope];
   if (method === WS_METHODS.taskGraphGenerateDraft)
     return [AuthOrchestrationOperateScope, AuthFilesystemReadScope];
+  if (method === WS_METHODS.knowledgeMountProjectFile)
+    return [AuthOrchestrationOperateScope, AuthFilesystemReadScope];
   if (method === WS_METHODS.taskGraphChange && input !== undefined) {
     const { action } = decodeGraphChange(input);
     if (
       action.type === "capture" ||
       action.type === "retry" ||
+      action.type === "resume" ||
       (action.type === "start" && action.plan.nodes.some((n) => n.workspace !== "shared"))
     )
       return [AuthOrchestrationOperateScope, AuthSourceControlWriteScope];
