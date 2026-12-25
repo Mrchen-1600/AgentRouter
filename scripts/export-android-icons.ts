@@ -15,7 +15,7 @@ export const renderAndroidIcons = Effect.fn("agentrouterIcons.renderAndroid")(fu
   const dir = "apps/mobile/assets";
   const art = path.join(root, "assets/agentrouter/icon.jpg");
   const mark = path.join(root, dir, "widget/AgentRouterMark.svg");
-  const edge = "#0f232e";
+  const edge = "#2b3499";
   const sizes = { adaptive: 432, splash: 1152, notification: 96 } as const;
   const render = (input: string, size: number) =>
     renderIcon(input, () => sharp(input, { density: 300 }).resize(size, size).png().toBuffer());

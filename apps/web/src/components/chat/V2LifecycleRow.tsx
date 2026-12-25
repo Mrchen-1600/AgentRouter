@@ -145,7 +145,7 @@ export function V2LifecycleRow(props: {
     return (
       <WorkLogRow
         data-v2-item-type={item.type}
-        icon={<img src="/favicon-32x32.png" alt="" className="size-4" />}
+        icon={<img src="/favicon-32x32.png" alt="" className="size-4 rounded-sm" />}
         label={
           item.title
             ? t("lifecycleRow.createdThreadWithTitle", { title: item.title })
