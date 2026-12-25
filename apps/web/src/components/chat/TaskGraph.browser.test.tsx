@@ -500,9 +500,11 @@ it("synthesizes a draft from one sentence, keeps workbench open on save, and def
   await screen.getByRole("button", { name: "生成草稿" }).click();
   expect(calls.generateDraft).toHaveBeenCalledTimes(1);
   const flow = screen.getByRole("list", { name: "节点与依赖" });
-  await expect.element(flow.getByRole("button", { name: /后端实现/ })).toBeVisible();
-  await expect.element(flow.getByRole("button", { name: /前端实现/ })).toBeVisible();
-  await expect.element(flow.getByRole("button", { name: /独立集成审查/ })).toBeVisible();
+  await expect.element(flow.getByRole("button", { name: /^后端实现，可直接开始$/ })).toBeVisible();
+  await expect.element(flow.getByRole("button", { name: /^前端实现，可直接开始$/ })).toBeVisible();
+  await expect
+    .element(flow.getByRole("button", { name: /^独立集成审查，等 后端实现、前端实现$/ }))
+    .toBeVisible();
   await screen.getByRole("button", { name: "保存草稿" }).click();
   expect(calls.change.mock.calls.at(-1)?.[0].input.action.type).toBe("save");
   expect(openThread).not.toHaveBeenCalled();

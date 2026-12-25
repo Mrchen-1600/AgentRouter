@@ -632,9 +632,9 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
         const label = node.title.trim() || `Agent ${index + 1}`;
         if (
           (target.provider && providerUnavailable(target.provider)) ||
-          (p.providers.length > 0 &&
-            (!target.provider ||
-              !target.provider.models.some((model) => model.slug === target.selection.model)))
+          (node.model &&
+            p.providers.length > 0 &&
+            !target.provider?.models.some((model) => model.slug === node.model?.model))
         )
           return [`${label}：所选模型在当前项目中不可用。`];
         return node.mode && !target.allowsMode(node.mode)

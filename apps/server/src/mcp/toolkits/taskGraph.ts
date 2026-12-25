@@ -20,7 +20,7 @@ import * as Access from "../McpToolAccess.ts";
 export const TaskGraphToolkit = Toolkit.make(
   Tool.make("task_graph_report", {
     description:
-      "Report from your own active task-graph node only. Use ask for an operator question; use submit for a finished handoff (summary, full markdown body and evidence). Supply a stable key. A receipt means recorded; end this turn. Ordinary conversation must not call this tool.",
+      "Report from your active task-graph node only: ask for operator input, or submit a finished handoff (summary, markdown body, evidence) with a stable key. Receipt means recorded; end this turn. Not for ordinary chat.",
     parameters: GraphReportInput,
     success: Schema.Struct({ key: Schema.String, status: Schema.Literal("received") }),
     failure: Schema.Union([GraphError, OrchestratorMcpFailure]),
@@ -31,7 +31,7 @@ export const TaskGraphToolkit = Toolkit.make(
     .annotate(McpSchema.EnabledWhen, graphNodeOnly),
   Tool.make("task_graph", {
     description:
-      "Read the configured task graph in this parent thread. Cancel, retry, or resume one node using its id and the observed revision. Completion wakes the parent; do not poll.",
+      "Read this parent thread's task graph, or cancel/retry/resume one node by id and revision. Completion wakes the parent; do not poll.",
     parameters: Schema.Struct({
       action: Schema.Literals(["read", "cancel", "retry", "resume"]),
       node: Schema.optional(TrimmedNonEmptyString),
