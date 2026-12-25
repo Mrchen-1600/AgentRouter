@@ -229,10 +229,10 @@ const RunContextSelector = memo(function RunContextSelector({
     forceNewWorktree
       ? resolveEnvModeLabel("worktree")
       : envModeLocked
-        ? resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode)
+        ? resolveLockedWorkspaceLabel(activeWorktreePath, effectiveEnvMode, workspaceRoot)
         : effectiveEnvMode === "worktree"
           ? resolveEnvModeLabel("worktree")
-          : resolveCurrentWorkspaceLabel(activeWorktreePath),
+          : resolveCurrentWorkspaceLabel(activeWorktreePath, workspaceRoot),
     locale,
   );
   const isPanel = displayMode === "panel";
@@ -252,11 +252,11 @@ const RunContextSelector = memo(function RunContextSelector({
         <WorkspaceIcon className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"} />
       </TooltipTrigger>
       <TooltipPopup>
-        {isPanel
-          ? forceNewWorktree
+        {forceNewWorktree
+          ? isPanel
             ? t("branch.eachModelOwnWorktree")
-            : (workspacePath ?? workspaceLabel)
-          : workspaceLabel}
+            : workspaceLabel
+          : (workspacePath ?? workspaceLabel)}
       </TooltipPopup>
     </Tooltip>
   );
@@ -459,7 +459,7 @@ const RunContextSelector = memo(function RunContextSelector({
                 )}
                 <MiddleTruncate
                   value={localizeWorkspaceLabel(
-                    resolveCurrentWorkspaceLabel(activeWorktreePath),
+                    resolveCurrentWorkspaceLabel(activeWorktreePath, workspaceRoot),
                     locale,
                   )}
                 />
@@ -804,6 +804,7 @@ export const BranchToolbar = memo(function BranchToolbar({
       {showGitControls ? (
         <div className="contents @xl/composer-surface:hidden">
           <RunContextSelector
+            workspaceRoot={activeProject.workspaceRoot}
             forceNewWorktree={forceNewWorktree}
             autoEnvironmentLabel={autoEnvironmentLabel}
             onAutoEnvironment={onAutoEnvironment}
@@ -855,6 +856,7 @@ export const BranchToolbar = memo(function BranchToolbar({
           )}
           {showGitControls ? (
             <BranchToolbarEnvModeSelector
+              workspaceRoot={activeProject.workspaceRoot}
               forceNewWorktree={forceNewWorktree}
               envLocked={envModeLocked}
               effectiveEnvMode={effectiveEnvMode}

@@ -2,6 +2,9 @@ import * as NodeZlib from "node:zlib";
 
 const MAX_EXTRACTED_TEXT_CHARS = 32_000;
 const MAX_SUMMARY_CHARS = 96;
+const MAX_ZIP_XML_ENTRIES = 64;
+const MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES = 4 * 1024 * 1024;
+const MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES = 16 * 1024 * 1024;
 
 const TEXT_EXTENSIONS = new Set([
   ".md",
@@ -172,8 +175,16 @@ function readZipXmlEntries(bytes: Uint8Array, wantedPrefixes: readonly string[])
   const totalEntries = buf.readUInt16LE(eocdOffset + 10);
   let cursor = buf.readUInt32LE(eocdOffset + 16);
   const texts: string[] = [];
+  let totalDecodedBytes = 0;
 
-  for (let i = 0; i < totalEntries && cursor + 46 <= buf.length; i++) {
+  for (
+    let i = 0;
+    i < totalEntries &&
+    cursor + 46 <= buf.length &&
+    texts.length < MAX_ZIP_XML_ENTRIES &&
+    totalDecodedBytes < MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES;
+    i++
+  ) {
     if (buf.readUInt32LE(cursor) !== 0x02014b50) break;
     const compression = buf.readUInt16LE(cursor + 10);
     const compressedSize = buf.readUInt32LE(cursor + 20);
@@ -197,15 +208,26 @@ function readZipXmlEntries(bytes: Uint8Array, wantedPrefixes: readonly string[])
     const dataEnd = dataStart + compressedSize;
     if (dataEnd > buf.length) continue;
 
+    const remainingBudget = Math.min(
+      MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES,
+      MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES - totalDecodedBytes,
+    );
     const slice = buf.subarray(dataStart, dataEnd);
     try {
       const raw =
-        compression === 0 ? slice : compression === 8 ? NodeZlib.inflateRawSync(slice) : null;
+        compression === 0
+          ? slice.byteLength <= remainingBudget
+            ? slice
+            : null
+          : compression === 8
+            ? NodeZlib.inflateRawSync(slice, { maxOutputLength: remainingBudget })
+            : null;
       if (raw) {
+        totalDecodedBytes += raw.byteLength;
         texts.push(raw.toString("utf8"));
       }
     } catch {
-      // Ignore malformed zip member and continue extracting remaining members.
+      // Ignore malformed or over-budget zip members and continue extracting remaining members.
     }
   }
 

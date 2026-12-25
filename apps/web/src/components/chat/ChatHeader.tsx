@@ -18,6 +18,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from "react";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
@@ -58,6 +59,7 @@ interface ChatHeaderProps {
   onNewThreadInProject: () => void;
   onOpenProjectSettings?: (() => void) | undefined;
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
+  taskGraphViewToggle?: ReactNode;
 }
 
 function resolveRenameCommit(input: {
@@ -85,6 +87,7 @@ export const ChatHeader = memo(function ChatHeader({
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
+  taskGraphViewToggle,
 }: ChatHeaderProps) {
   const { locale, t } = useDomainI18n(commandPaletteMessages);
   const displayThreadTitle = translateServerText(activeThreadTitle, locale);
@@ -297,7 +300,10 @@ export const ChatHeader = memo(function ChatHeader({
     >
       <WorkspaceBreadcrumb
         ariaLabel={t("chatHeader.breadcrumbAriaLabel")}
-        className="flex-1 overflow-clip [overflow-clip-margin:2px]"
+        className={cn(
+          "flex-1 overflow-clip [overflow-clip-margin:2px]",
+          taskGraphViewToggle && "md:max-w-[calc(50%-7.5rem)]",
+        )}
       >
         {activeProject ? (
           <>
@@ -445,6 +451,11 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
+      {taskGraphViewToggle ? (
+        <div className="shrink-0 [-webkit-app-region:no-drag] md:absolute md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2">
+          {taskGraphViewToggle}
+        </div>
+      ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>
   );

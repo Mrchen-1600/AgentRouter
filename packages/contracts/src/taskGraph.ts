@@ -26,6 +26,7 @@ export const GraphNode = Schema.Struct({
   model: Schema.optionalKey(ModelSelection),
   mode: Schema.optionalKey(RuntimeMode),
   workspace: Schema.Literals(["shared", "worktree", "integrated"]),
+  autoCapture: Schema.optionalKey(Schema.Boolean),
 });
 export type GraphNode = typeof GraphNode.Type;
 export const GraphPlan = Schema.Struct({
@@ -130,7 +131,7 @@ export const GraphChange = Schema.Struct({
       plan: GraphPlan,
       promptDigest: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
     }),
-    Schema.Struct({ type: Schema.Literals(["cancel", "retry"]), node: Id }),
+    Schema.Struct({ type: Schema.Literals(["cancel", "retry", "resume"]), node: Id }),
     Schema.Struct({
       type: Schema.Literal("answer"),
       node: Id,
@@ -177,6 +178,13 @@ export const GraphResultFile = Schema.Struct({
   sha: Schema.String,
   text: Schema.String,
 });
+export const GraphGenerateDraftInput = Schema.Struct({
+  ...GraphAddress.fields,
+  prompt: TrimmedNonEmptyString.check(Schema.isMaxLength(4000)),
+  model: ModelSelection,
+  mode: RuntimeMode,
+});
+export type GraphGenerateDraftInput = typeof GraphGenerateDraftInput.Type;
 export class GraphError extends Schema.TaggedError<GraphError>()("GraphError", {
   message: Schema.String,
   reason: Schema.optionalKey(Schema.Literals(["storage", "conflict"])),
@@ -186,13 +194,15 @@ export function graphPlanIssue(plan: GraphPlan): string | undefined {
   if (!plan.goal.trim() || !plan.nodes.length) return "请填写任务目标并添加节点。";
   const byId = new Map(plan.nodes.map((n) => [n.id, n]));
   if (byId.size !== plan.nodes.length) return "节点标识重复。";
+  const labelOf = (node: GraphNode) => node.title.trim() || `Agent ${plan.nodes.indexOf(node) + 1}`;
   const visited = new Set<string>(),
     visiting = new Set<string>();
   function visit(node: GraphNode): string | undefined {
-    if (visiting.has(node.id)) return `${node.title || node.id}：前置关系成环。`;
+    const label = labelOf(node);
+    if (visiting.has(node.id)) return `${label}：前置关系成环。`;
     if (visited.has(node.id)) return;
-    if (!node.task.trim() || !node.title.trim()) return `${node.id}：请填写节点名称和任务。`;
-    if (new Set(node.after).size !== node.after.length) return `${node.title}：前置节点重复。`;
+    if (!node.task.trim() || !node.title.trim()) return `${label}：请填写节点名称和任务。`;
+    if (new Set(node.after).size !== node.after.length) return `${label}：前置节点重复。`;
     if (
       node.workspace === "integrated" &&
       !node.after.some((id) => {
@@ -200,11 +210,11 @@ export function graphPlanIssue(plan: GraphPlan): string | undefined {
         return parent && parent.workspace !== "shared";
       })
     )
-      return `${node.title}：集成节点需要有代码成果的前置节点。`;
+      return `${label}：集成节点需要有代码成果的前置节点。`;
     visiting.add(node.id);
     for (const id of node.after) {
       const parent = byId.get(id);
-      if (!parent) return `${node.title}：找不到前置节点 ${id}。`;
+      if (!parent) return `${label}：找不到前置节点 ${id}。`;
       const error = visit(parent);
       if (error) return error;
     }

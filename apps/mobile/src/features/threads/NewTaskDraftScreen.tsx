@@ -540,6 +540,7 @@ export function NewTaskDraftScreen(props: {
   const workspaceLabel = resolveNewTaskWorkspaceLabel({
     workspaceMode: flow.workspaceMode,
     worktreePath: flow.selectedWorktreePath,
+    workspaceRoot: selectedProject?.workspaceRoot,
   });
   const showBranchLoading =
     environmentConnected && flow.branchesLoading && flow.availableBranches.length === 0;

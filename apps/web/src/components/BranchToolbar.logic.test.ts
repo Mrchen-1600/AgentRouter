@@ -4,8 +4,10 @@ import { dedupeRemoteBranchesWithLocalMatches } from "@agentrouter/shared/git";
 import {
   deriveLocalBranchNameFromRemoteRef,
   resolveBranchSelectionTarget,
+  resolveCurrentWorkspaceLabel,
   resolveDraftEnvModeAfterBranchChange,
   resolveEffectiveEnvMode,
+  resolveLockedWorkspaceLabel,
   resolveBranchToolbarPrBranch,
   resolveLocalCheckoutBranchMismatch,
   sanitizeNewRefName,
@@ -275,5 +277,19 @@ describe("sanitizeNewRefName", () => {
   it("does not collapse dashes the user typed", () => {
     expect(sanitizeNewRefName("new - branch")).toBe("new---branch");
     expect(sanitizeNewRefName("foo--bar")).toBe("foo--bar");
+  });
+});
+
+describe("workspace checkout labels", () => {
+  it("uses the checked-out directory name for local and worktree checkouts", () => {
+    expect(resolveCurrentWorkspaceLabel(null, "/Users/dev/server")).toBe("server");
+    expect(resolveCurrentWorkspaceLabel(null, "E:\\work\\AgentRouter\\")).toBe("AgentRouter");
+    expect(resolveCurrentWorkspaceLabel("/repo/.t3/worktrees/feat-x", "/repo")).toBe("feat-x");
+    expect(resolveCurrentWorkspaceLabel(null, null)).toBe("Current checkout");
+    expect(resolveLockedWorkspaceLabel(null, "local", "/Users/dev/server")).toBe("server");
+    expect(resolveLockedWorkspaceLabel(null, "worktree", "/Users/dev/server")).toBe("New worktree");
+    expect(resolveLockedWorkspaceLabel("/repo/.t3/worktrees/feat-x", "worktree", "/repo")).toBe(
+      "feat-x",
+    );
   });
 });

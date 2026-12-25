@@ -244,7 +244,7 @@ function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className
     case "device":
       return <SmartphoneIcon className={className} aria-hidden />;
     case "t3-code":
-      return <img src="/favicon-32x32.png" alt="" className={className} />;
+      return <img src="/favicon-32x32.png" alt="" className={cn("rounded-sm", className)} />;
     case "check":
       return <CheckIcon className={className} aria-hidden />;
     case "list-todo":

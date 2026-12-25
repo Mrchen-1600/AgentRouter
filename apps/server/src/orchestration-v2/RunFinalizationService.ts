@@ -11,6 +11,7 @@ import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
 import * as CheckpointCapture from "./CheckpointCaptureService.ts";
 import * as Option from "effect/Option";
 import * as FileMetadataService from "../files/FileMetadataService.ts";
+import * as KnowledgeService from "../knowledge/KnowledgeService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 export class RunFinalizationError extends Schema.TaggedError<RunFinalizationError>()(
@@ -100,6 +101,7 @@ export const layerObserver = Layer.effect(
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const pullRequests = yield* PullRequestService.PullRequestService;
     const fileMetadata = yield* Effect.serviceOption(FileMetadataService.FileMetadataService);
+    const knowledge = yield* Effect.serviceOption(KnowledgeService.KnowledgeService);
     const pullRequestLookups = yield* FiberMap.make<string>();
     return {
       refreshAfterTurn: pullRequests.refreshAfterTurn,
@@ -111,6 +113,19 @@ export const layerObserver = Layer.effect(
               vcsStatus.refreshLocalStatus(cwd),
               ...(Option.isSome(fileMetadata)
                 ? [fileMetadata.value.recordRunAttributions({ cwd, threadId, runId })]
+                : []),
+              ...(Option.isSome(knowledge)
+                ? [
+                    knowledge.value.recordSubagentRunToBlackboard({ cwd, threadId, runId }).pipe(
+                      Effect.catchCause((cause) =>
+                        Effect.logWarning("Failed to mirror subagent output to task blackboard", {
+                          threadId,
+                          runId,
+                          cause,
+                        }),
+                      ),
+                    ),
+                  ]
                 : []),
             ],
             { concurrency: "unbounded" },

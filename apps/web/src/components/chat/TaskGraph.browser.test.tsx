@@ -15,20 +15,35 @@ import {
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
-import { TaskGraphButton, TaskGraphProgress } from "./TaskGraph";
+import {
+  TaskGraphButton,
+  TaskGraphProgress,
+  TaskGraphStatusBar,
+  TaskGraphWorkbench,
+} from "./TaskGraph";
 import { knowledgeReadQuery } from "../../state/knowledge";
 import "~/index.css";
 
 const calls = vi.hoisted(() => ({
   change: vi.fn<(v: { input: GraphChange }) => Promise<unknown>>(),
+  generateDraft: vi.fn<(v: { input: unknown }) => Promise<unknown>>(),
+  clearDraft: vi.fn<(v: { input: unknown }) => Promise<unknown>>(),
   settings: vi.fn<(v: { input: { patch: ServerSettingsPatch } }) => Promise<unknown>>(),
   record: vi.fn<() => GraphRecord | null>(),
   result: vi.fn<(atom: unknown) => { content: string } | undefined>(),
   settingsTag: Symbol("settings"),
+  generateTag: Symbol("generateDraft"),
+  clearTag: Symbol("clearDraft"),
 }));
 vi.mock(import("../../state/use-atom-command"), () => ({
   useAtomCommand: ((command: { tag?: symbol }) =>
-    command.tag === calls.settingsTag ? calls.settings : calls.change) as never,
+    command.tag === calls.settingsTag
+      ? calls.settings
+      : command.tag === calls.generateTag
+        ? calls.generateDraft
+        : command.tag === calls.clearTag
+          ? calls.clearDraft
+          : calls.change) as never,
 }));
 vi.mock(import("../../state/query"), async (original) => ({
   ...(await original()),
@@ -66,6 +81,12 @@ vi.mock(import("@agentrouter/client-runtime/state/task-graphs"), async (original
         ...result,
         change: { ...result.change, permissionAtom: () => allow },
         apply: { ...result.apply, permissionAtom: () => allow },
+        generateDraft: {
+          ...result.generateDraft,
+          tag: calls.generateTag,
+          permissionAtom: () => allow,
+        },
+        clearDraft: { ...result.clearDraft, tag: calls.clearTag, permissionAtom: () => allow },
       };
     }) as typeof actual.createTaskGraphAtoms,
   };
@@ -74,6 +95,47 @@ function setup() {
   calls.record.mockReset().mockReturnValue(null);
   calls.result.mockReset();
   calls.change.mockReset().mockResolvedValue({ _tag: "Success", value: { revision: 1 } });
+  calls.generateDraft.mockReset().mockResolvedValue({
+    _tag: "Success",
+    value: {
+      goal: "为登录模块增加双因素认证",
+      projectContext: "基于现有认证服务与 Web 端构建。",
+      model: selectedModel,
+      mode: "full-access",
+      nodes: [
+        {
+          id: "backend",
+          title: "后端实现",
+          task: "实现 TOTP 签发与校验",
+          role: "backend",
+          after: [],
+          workspace: "worktree",
+          autoCapture: true,
+          model: selectedModel,
+        },
+        {
+          id: "frontend",
+          title: "前端实现",
+          task: "实现绑定与验证界面",
+          role: "frontend",
+          after: [],
+          workspace: "worktree",
+          autoCapture: true,
+          model: selectedModel,
+        },
+        {
+          id: "review",
+          title: "独立集成审查",
+          task: "合并审查前后端改动",
+          role: "review",
+          after: ["backend", "frontend"],
+          workspace: "integrated",
+          model: selectedModel,
+        },
+      ],
+    },
+  });
+  calls.clearDraft.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
   calls.settings.mockReset().mockImplementation(async ({ input }) => ({
     _tag: "Success",
     value: { projectSettingsOverrides: input.patch.projectSettingsOverrides },
@@ -412,4 +474,110 @@ it("shows a waiting agent and its blocked dependent on the same graph without na
     .element(screen.getByRole("button", { name: "查看 src/auth.ts 第 12 行" }))
     .not.toBeInTheDocument();
   await expect.element(screen.getByText(`执行详情：${child}`)).not.toBeInTheDocument();
+});
+
+it("synthesizes a draft from one sentence, keeps workbench open on save, and defaults awaiting_artifact files checked", async () => {
+  setup();
+  await page.viewport(1280, 900);
+  const openThread = vi.fn();
+  const projectId = ProjectId.make("acme");
+  const threadId = ThreadId.make("workbench-draft");
+  await using screen = await render(
+    <TaskGraphWorkbench
+      projectId={projectId}
+      threadId={threadId}
+      environmentId={EnvironmentId.make("dev")}
+      model={selectedModel}
+      mode="full-access"
+      roles={[]}
+      providers={providers}
+      onOpenThread={openThread}
+    />,
+  );
+  await screen
+    .getByRole("textbox", { name: "一句话生成任务图草稿" })
+    .fill("给登录模块加双因素认证，前端和后端并行开发");
+  await screen.getByRole("button", { name: "生成草稿" }).click();
+  expect(calls.generateDraft).toHaveBeenCalledTimes(1);
+  const flow = screen.getByRole("list", { name: "节点与依赖" });
+  await expect.element(flow.getByRole("button", { name: /^后端实现，可直接开始$/ })).toBeVisible();
+  await expect.element(flow.getByRole("button", { name: /^前端实现，可直接开始$/ })).toBeVisible();
+  await expect
+    .element(flow.getByRole("button", { name: /^独立集成审查，等 后端实现、前端实现$/ }))
+    .toBeVisible();
+  await screen.getByRole("button", { name: "保存草稿" }).click();
+  expect(calls.change.mock.calls.at(-1)?.[0].input.action.type).toBe("save");
+  expect(openThread).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "清空草稿" }).click();
+  await page.getByRole("button", { name: "确认清空" }).click();
+  await expect.element(screen.getByRole("textbox", { name: "任务目标" })).toHaveValue("");
+
+  const awaitingRecord: GraphRecord = {
+    projectId,
+    threadId,
+    revision: 4,
+    generation: 1,
+    phase: "active",
+    completionRule: "explicit",
+    plan: {
+      goal: "固定改动验证",
+      model: selectedModel,
+      mode: "full-access",
+      nodes: [
+        {
+          id: "impl",
+          title: "核心实现",
+          task: "修改文件",
+          role: "implementation",
+          after: [],
+          workspace: "worktree",
+          autoCapture: false,
+        },
+      ],
+    },
+    attempts: [
+      {
+        id: "impl",
+        attempt: 1,
+        state: "awaiting_artifact",
+        roleLabel: "开发",
+        rolePrompt: "修改文件",
+        model: selectedModel,
+        mode: "full-access",
+        child: ThreadId.make("impl-child"),
+        dispatched: true,
+        files: ["src/a.ts", "src/b.ts"],
+      },
+    ],
+  };
+  calls.record.mockReturnValue(awaitingRecord);
+  await screen.rerender(
+    <TaskGraphWorkbench
+      projectId={projectId}
+      threadId={threadId}
+      environmentId={EnvironmentId.make("dev")}
+      model={selectedModel}
+      mode="full-access"
+      roles={[]}
+      providers={providers}
+      onOpenThread={openThread}
+    />,
+  );
+  await expect.element(screen.getByRole("checkbox", { name: "src/a.ts" })).toBeChecked();
+  await expect.element(screen.getByRole("checkbox", { name: "src/b.ts" })).toBeChecked();
+  const confirmButton = screen.getByRole("button", { name: "确认取舍并固定版本" });
+  await screen.getByRole("button", { name: "取消全选" }).click();
+  await expect.element(confirmButton).toBeDisabled();
+  await screen.getByRole("button", { name: "全选" }).click();
+  await confirmButton.click();
+  expect(calls.change.mock.calls.at(-1)?.[0].input.action).toEqual({
+    type: "capture",
+    node: "impl",
+    include: ["src/a.ts", "src/b.ts"],
+  });
+
+  const onOpenGraph = vi.fn();
+  await screen.rerender(<TaskGraphStatusBar record={awaitingRecord} onOpenGraph={onOpenGraph} />);
+  await screen.getByRole("button", { name: "去处理 (1)" }).click();
+  expect(onOpenGraph).toHaveBeenCalledWith("impl");
 });

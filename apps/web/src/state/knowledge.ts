@@ -17,7 +17,7 @@ export const threadKnowledgeListQuery = createEnvironmentRpcQueryAtomFamily(conn
   label: "environment-data:knowledge:thread-list",
   tag: WS_METHODS.knowledgeList,
   staleTimeMs: 0,
-  idleTtlMs: 0,
+  idleTtlMs: 2 * 60_000,
   refreshIntervalMs: 5_000,
 });
 
@@ -35,6 +35,17 @@ export const knowledgeListProposalsQuery = createEnvironmentRpcQueryAtomFamily(
     tag: WS_METHODS.knowledgeListProposals,
     staleTimeMs: 5_000,
     idleTtlMs: 2 * 60_000,
+  },
+);
+
+export const threadKnowledgeProposalsQuery = createEnvironmentRpcQueryAtomFamily(
+  connectionAtomRuntime,
+  {
+    label: "environment-data:knowledge:thread-proposals",
+    tag: WS_METHODS.knowledgeListProposals,
+    staleTimeMs: 3_000,
+    idleTtlMs: 2 * 60_000,
+    refreshIntervalMs: 6_000,
   },
 );
 

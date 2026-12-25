@@ -24,6 +24,22 @@ import {
 } from "./textGenerationUtils.ts";
 
 export const TranscriptionPostProcessingOutput = Schema.Struct({ transcription: Schema.String });
+export const TaskGraphDraftOutput = Schema.Struct({
+  goal: Schema.String,
+  projectContext: Schema.String,
+  nodes: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      task: Schema.String,
+      role: Schema.String,
+      after: Schema.Array(Schema.String),
+      workspace: Schema.Literals(["shared", "worktree", "integrated"]),
+      modelInstanceId: Schema.String,
+      modelSlug: Schema.String,
+    }),
+  ),
+});
 
 export type Operation = keyof ProviderTextGeneration;
 
@@ -172,6 +188,18 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
       });
     });
 
+  const generateTaskGraphDraft: ProviderTextGeneration["generateTaskGraphDraft"] = Effect.fn(
+    `${name}.generateTaskGraphDraft`,
+  )(function* (input) {
+    return yield* run({
+      operation: "generateTaskGraphDraft",
+      cwd: input.cwd,
+      prompt: input.prompt,
+      outputSchema: TaskGraphDraftOutput,
+      modelSelection: input.modelSelection,
+    });
+  });
+
   const generateReviewGuide: ProviderTextGeneration["generateReviewGuide"] = Effect.fn(
     `${name}.generateReviewGuide`,
   )(function* (input) {
@@ -191,5 +219,6 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
     generateThreadTitle,
     generateReviewGuide,
     generateTranscriptionPostProcessing,
+    generateTaskGraphDraft,
   } satisfies ProviderTextGeneration;
 }

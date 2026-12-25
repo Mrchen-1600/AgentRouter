@@ -48,6 +48,14 @@ export function createTaskGraphAtoms<R, E>(runtime: Atom.AtomRuntime<R | Environ
       label: "task-graph:apply",
       tag: WS_METHODS.taskGraphApply,
     }),
+    generateDraft: createEnvironmentRpcCommand(runtime, {
+      label: "task-graph:generate-draft",
+      tag: WS_METHODS.taskGraphGenerateDraft,
+    }),
+    clearDraft: createEnvironmentRpcCommand(runtime, {
+      label: "task-graph:clear-draft",
+      tag: WS_METHODS.taskGraphClearDraft,
+    }),
   };
 }
 
@@ -65,6 +73,7 @@ export const newGraphNode = (id: string): GraphNode => ({
   role: "implementation",
   after: [],
   workspace: "worktree",
+  autoCapture: true,
 });
 export function graphLaunchIssue(plan: GraphPlan, roles: readonly ProjectAgentRole[]) {
   const topology = graphPlanIssue(plan);
@@ -124,12 +133,12 @@ export function graphPromptReview(
   project?: AgentRoleProjectInputs,
 ): { issue?: never; digest: string } | { issue: string; digest?: never } {
   const prompts: [string, string][] = [];
-  for (const node of plan.nodes) {
+  for (const [index, node] of plan.nodes.entries()) {
+    const label = node.title.trim() || `Agent ${index + 1}`;
     const role = roles.find((item) => item.id === node.role);
-    if (!role) return { issue: `${node.title || node.id}：项目角色已被移除。` };
+    if (!role) return { issue: `${label}：项目角色已被移除。` };
     const rendered = renderGraphRole(plan, node, role, project);
-    if (rendered.issue !== undefined)
-      return { issue: `${node.title || node.id}：${rendered.issue}` };
+    if (rendered.issue !== undefined) return { issue: `${label}：${rendered.issue}` };
     prompts.push([node.id, rendered.text]);
   }
   return { digest: rolePromptDigest(prompts) };
@@ -186,6 +195,7 @@ export const graphNodeActions = (node: GraphAttempt) => ({
     "conflict",
     "awaiting_artifact",
   ].includes(node.state),
+  resume: Boolean(node.child) && ["failed", "interrupted", "cancelled"].includes(node.state),
   retry: ["failed", "interrupted", "cancelled", "conflict", "handoff_failed"].includes(node.state),
   capture: node.state === "awaiting_artifact",
 });
@@ -203,4 +213,124 @@ export function graphFinalResults(graph: GraphRecord) {
     const attempt = graph.attempts.find((a) => a.id === node.id && a.handoff);
     return attempt ? [{ node, attempt }] : [];
   });
+}
+
+const HUMAN_ATTENTION_STATES: ReadonlySet<GraphAttempt["state"]> = new Set([
+  "waiting",
+  "needs_report",
+  "awaiting_artifact",
+  "conflict",
+  "failed",
+  "handoff_failed",
+  "interrupted",
+]);
+
+export function graphAttemptNeedsHuman(attempt: Pick<GraphAttempt, "state">): boolean {
+  return HUMAN_ATTENTION_STATES.has(attempt.state);
+}
+
+export function graphNodeSummaryText(attempt: GraphAttempt): string {
+  if (attempt.question?.text.trim()) return attempt.question.text;
+  if (
+    ["needs_report", "handoff_failed", "failed", "interrupted", "conflict"].includes(
+      attempt.state,
+    ) &&
+    attempt.result?.trim()
+  )
+    return attempt.result;
+  return attempt.submission?.summary?.trim() || attempt.result?.trim() || "";
+}
+
+interface GraphAttentionSummary {
+  readonly tone: "idle" | "running" | "waiting" | "issue" | "done";
+  readonly label: string;
+  readonly doneCount: number;
+  readonly runningCount: number;
+  readonly needsHumanCount: number;
+  readonly totalCount: number;
+  readonly attentionNodes: readonly GraphAttempt[];
+  readonly pendingApplyNode: { readonly id: string; readonly sha: string } | null;
+}
+
+export function graphAttentionSummary(graph: GraphRecord): GraphAttentionSummary {
+  const totalCount = graph.plan.nodes.length;
+  if (graph.phase === "draft") {
+    return {
+      tone: "idle",
+      label: "草稿 · 未启动",
+      doneCount: 0,
+      runningCount: 0,
+      needsHumanCount: 0,
+      totalCount,
+      attentionNodes: [],
+      pendingApplyNode: null,
+    };
+  }
+  const doneCount = graph.attempts.filter((a) => a.state === "completed").length;
+  const runningCount = graph.attempts.filter((a) =>
+    ["starting", "running", "cancelling"].includes(a.state),
+  ).length;
+  const attentionNodes = graph.attempts.filter(graphAttemptNeedsHuman);
+  const issueCount = attentionNodes.filter((a) =>
+    ["failed", "interrupted", "conflict"].includes(a.state),
+  ).length;
+  const pendingApply =
+    graph.phase === "completed"
+      ? (graph.plan.nodes
+          .map((node) => {
+            if (node.workspace !== "integrated") return null;
+            const attempt = graph.attempts.find((a) => a.id === node.id);
+            if (attempt?.state !== "completed" || !attempt.sha || graph.applied === attempt.sha)
+              return null;
+            return { id: node.id, sha: attempt.sha };
+          })
+          .find((entry) => entry !== null) ?? null)
+      : null;
+
+  if (graph.phase === "completed") {
+    return {
+      tone: "done",
+      label: pendingApply ? "已完成 · 待批准应用" : graph.applied ? "已完成 · 已应用" : "已完成",
+      doneCount,
+      runningCount: 0,
+      needsHumanCount: pendingApply ? 1 : 0,
+      totalCount,
+      attentionNodes: [],
+      pendingApplyNode: pendingApply,
+    };
+  }
+  if (attentionNodes.length > 0 && runningCount === 0) {
+    return {
+      tone: issueCount > 0 ? "issue" : "waiting",
+      label: `需你处理 (${attentionNodes.length})`,
+      doneCount,
+      runningCount: 0,
+      needsHumanCount: attentionNodes.length,
+      totalCount,
+      attentionNodes,
+      pendingApplyNode: null,
+    };
+  }
+  if (attentionNodes.length > 0) {
+    return {
+      tone: "waiting",
+      label: `运行中 · ${attentionNodes.length} 项待处理`,
+      doneCount,
+      runningCount,
+      needsHumanCount: attentionNodes.length,
+      totalCount,
+      attentionNodes,
+      pendingApplyNode: null,
+    };
+  }
+  return {
+    tone: runningCount > 0 ? "running" : "idle",
+    label: runningCount > 0 ? `运行中 (${doneCount}/${totalCount})` : "待处理",
+    doneCount,
+    runningCount,
+    needsHumanCount: 0,
+    totalCount,
+    attentionNodes: [],
+    pendingApplyNode: null,
+  };
 }

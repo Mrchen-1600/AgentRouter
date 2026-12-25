@@ -8,6 +8,7 @@ import {
 } from "@agentrouter/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  AlertTriangleIcon,
   ArrowUpCircleIcon,
   ArrowUpRightIcon,
   BookOpenIcon,
@@ -84,14 +85,16 @@ export function ThreadKnowledgePanel({
   );
 
   const proposalsResult = useEnvironmentQuery(
-    knowledgeListProposalsQuery({
-      environmentId,
-      input: {
-        targetScope: "all",
-        projectId,
-        status: "pending",
-      },
-    }),
+    visible
+      ? knowledgeListProposalsQuery({
+          environmentId,
+          input: {
+            targetScope: "all",
+            projectId,
+            status: "pending",
+          },
+        })
+      : null,
   );
 
   const detailResult = useEnvironmentQuery(
@@ -305,9 +308,23 @@ export function ThreadKnowledgePanel({
                 {entry.summary}
               </p>
             ) : null}
+            {entry.staleSourceFiles && entry.staleSourceFiles.length > 0 ? (
+              <div className="mt-1.5 flex items-center gap-1 pl-5 text-3xs font-medium text-warning-foreground">
+                <AlertTriangleIcon className="size-3 shrink-0" />
+                <span className="truncate">
+                  关联代码已变更（{entry.staleSourceFiles.slice(0, 2).join("、")}
+                  {entry.staleSourceFiles.length > 2
+                    ? ` 等 ${entry.staleSourceFiles.length} 个`
+                    : ""}
+                  ）
+                </span>
+              </div>
+            ) : null}
           </div>
           <Badge size="sm" variant="secondary">
-            {entry.authorLabel || (entry.authorKind === "agent" ? "Agent" : "用户")}
+            {entry.kind === "mounted-file"
+              ? "实时挂载"
+              : entry.authorLabel || (entry.authorKind === "agent" ? "Agent" : "用户")}
           </Badge>
         </button>
 
@@ -336,7 +353,7 @@ export function ThreadKnowledgePanel({
                     <Button
                       size="xs"
                       variant="outline"
-                      disabled={busy || !projectId}
+                      disabled={busy || !projectId || expandedDetail?.id !== entry.id}
                       onClick={() => void handlePromoteEntry(entry, "project")}
                     >
                       <ArrowUpCircleIcon className="size-3" />
@@ -345,7 +362,7 @@ export function ThreadKnowledgePanel({
                     <Button
                       size="xs"
                       variant="outline"
-                      disabled={busy}
+                      disabled={busy || expandedDetail?.id !== entry.id}
                       onClick={() => void handlePromoteEntry(entry, "global")}
                     >
                       <ArrowUpCircleIcon className="size-3" />
@@ -509,6 +526,21 @@ export function ThreadKnowledgePanel({
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        {listResult.error ? (
+          <div
+            role="alert"
+            className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-xs"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-destructive">知识库连接异常，暂时无法同步</span>
+              <Button size="xs" variant="outline" onClick={refreshAll}>
+                重试
+              </Button>
+            </div>
+            <p className="mt-1 break-words text-2xs text-destructive/85">{listResult.error}</p>
+          </div>
+        ) : null}
+
         {pendingProposals.length > 0 ? (
           <div className="mb-3 rounded-lg border border-warning/30 bg-warning-surface p-2.5">
             <div className="mb-1.5 text-xs font-semibold text-warning-foreground">
@@ -560,14 +592,12 @@ export function ThreadKnowledgePanel({
               当前任务共享黑板 ({threadEntries.length})
             </span>
           </div>
-          {listResult.error ? (
-            <p role="alert" className="text-xs text-destructive">
-              {listResult.error}
-            </p>
-          ) : listResult.data === null ? (
-            <p role="status" className="text-xs text-muted-foreground">
-              正在读取任务黑板…
-            </p>
+          {listResult.data === null ? (
+            listResult.error ? null : (
+              <p role="status" className="text-xs text-muted-foreground">
+                正在读取任务黑板…
+              </p>
+            )
           ) : threadEntries.length === 0 ? (
             <p className="rounded-md border border-dashed border-border/60 px-2.5 py-3 text-2xs text-muted-foreground">
               主 Agent 或子 Agent 写入的任务级共享上下文会实时显示在这里，跨 worktree 共享。
@@ -583,7 +613,7 @@ export function ThreadKnowledgePanel({
               当前项目公共知识 ({projectEntries.length})
             </span>
           </div>
-          {projectEntries.length === 0 ? (
+          {listResult.data === null && listResult.error ? null : projectEntries.length === 0 ? (
             <p className="rounded-md border border-dashed border-border/60 px-2.5 py-3 text-2xs text-muted-foreground">
               暂无项目知识。可上传架构文档、代码地图，或从任务黑板提升沉淀。
             </p>

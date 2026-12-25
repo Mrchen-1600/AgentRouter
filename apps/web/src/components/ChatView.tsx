@@ -1,5 +1,6 @@
 import { ensureGitTreePanel } from "../rightPanelStore";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import { ThreadKnowledgeProposalBanner } from "./knowledge/ThreadKnowledgeProposalBanner";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@agentrouter/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@agentrouter/shared/usageLimits";
@@ -48,7 +49,6 @@ import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { useDomainI18n } from "../i18n";
 import { chatMessages } from "../i18n/domains/chat";
-import developmentReviewTemplate from "../../../../agentrouter-development-review-prompt.md?raw";
 import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
@@ -130,8 +130,13 @@ import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { assistantCitationFromLocation } from "../lib/assistantCitationNavigation";
+import { MessageSquareIcon, WorkflowIcon } from "lucide-react";
 import { ThreadTaskDeliveries } from "./chat/TaskDelivery";
-import { TaskGraphButton, TaskGraphProgress } from "./chat/TaskGraph";
+import { TaskGraphProgress, TaskGraphStatusBar, TaskGraphWorkbench } from "./chat/TaskGraph";
+import {
+  graphAttentionSummary,
+  graphFinalResults,
+} from "@agentrouter/client-runtime/state/task-graphs";
 import { useTaskGraphRecord } from "../state/taskGraph";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { useStore } from "zustand";
@@ -402,9 +407,6 @@ const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const EMPTY_TURN_ITEMS: ThreadStructure["turnItems"] = [];
 const EMPTY_AUTO_UPDATE_ENVIRONMENTS: ReadonlyArray<EnvironmentPresentation> = [];
 const EMPTY_COMPOSER_BANNER_ITEMS: ReadonlyArray<ComposerBannerStackItem> = [];
-const developmentReviewPrompt = /^```text\r?\n([\s\S]*?)\r?\n```[ \t]*$/m.exec(
-  developmentReviewTemplate,
-)?.[1];
 
 const EMPTY_PENDING_FILE_SURFACE_IDS: ReadonlySet<string> = new Set();
 
@@ -631,9 +633,6 @@ export default function ChatView(props: ChatViewProps) {
     const draft = store.getComposerDraft(composerDraftTarget);
     return draft ? composerDraftHasUserContent({ ...draft, prompt: "" }) : false;
   });
-  const composerHasPrompt = useComposerDraftStore((store) =>
-    Boolean(store.getComposerDraft(composerDraftTarget)?.prompt.trim()),
-  );
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const composerImagesRef = useRef<ComposerImageAttachment[]>([]);
@@ -3260,6 +3259,24 @@ export default function ChatView(props: ChatViewProps) {
         }
       : null,
   );
+  const [taskGraphViewState, setTaskGraphViewState] = useState<{
+    threadKey: string | null;
+    open: boolean;
+    nodeId?: string | undefined;
+  }>({ threadKey: activeThreadKey, open: false });
+  const taskGraphWorkbenchOpen =
+    !embedded &&
+    serverConfig?.environment.capabilities.taskGraphs === true &&
+    taskGraphViewState.threadKey === activeThreadKey &&
+    taskGraphViewState.open;
+  const taskGraphFocusNodeId =
+    taskGraphViewState.threadKey === activeThreadKey ? taskGraphViewState.nodeId : undefined;
+  const openTaskGraphWorkbench = (nodeId?: string) =>
+    setTaskGraphViewState({ threadKey: activeThreadKey, open: true, nodeId });
+  const closeTaskGraphWorkbench = () =>
+    setTaskGraphViewState({ threadKey: activeThreadKey, open: false });
+  const graphAttention = graph ? graphAttentionSummary(graph) : null;
+  const graphHasFinalResults = graph ? graphFinalResults(graph).length > 0 : false;
 
   if (!activeThread) {
     return embedded ? null : <NoActiveThreadState />;
@@ -3459,676 +3476,752 @@ export default function ChatView(props: ChatViewProps) {
                 ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                 : {})}
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
+              taskGraphViewToggle={
+                !embedded && serverConfig?.environment.capabilities.taskGraphs === true ? (
+                  <div
+                    role="tablist"
+                    aria-label="线程视图切换"
+                    className="inline-flex h-8 items-center gap-0.5 rounded-lg border border-border/75 bg-muted/45 p-0.5 text-xs"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={!taskGraphWorkbenchOpen}
+                      onClick={closeTaskGraphWorkbench}
+                      className={cn(
+                        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium transition-colors",
+                        !taskGraphWorkbenchOpen
+                          ? "bg-background text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <MessageSquareIcon className="size-3.5" aria-hidden="true" />
+                      <span>对话</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={taskGraphWorkbenchOpen}
+                      onClick={() => openTaskGraphWorkbench()}
+                      className={cn(
+                        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium transition-colors",
+                        taskGraphWorkbenchOpen
+                          ? "bg-background text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <WorkflowIcon className="size-3.5" aria-hidden="true" />
+                      <span>任务图</span>
+                      {graphAttention && graphAttention.needsHumanCount > 0 ? (
+                        <span className="rounded-full bg-warning/15 px-1.5 text-3xs font-semibold tabular-nums text-warning-foreground">
+                          {graphAttention.needsHumanCount} 待处理
+                        </span>
+                      ) : graphAttention && graph?.phase !== "draft" ? (
+                        <span className="rounded-full bg-muted px-1.5 text-3xs tabular-nums text-muted-foreground">
+                          {graphAttention.doneCount}/{graphAttention.totalCount}
+                        </span>
+                      ) : graph?.phase === "draft" ? (
+                        <span className="rounded-full bg-muted px-1.5 text-3xs text-muted-foreground">
+                          草稿
+                        </span>
+                      ) : null}
+                    </button>
+                  </div>
+                ) : null
+              }
             />
           </header>
         )}
 
-        <div className="relative flex min-h-0 min-w-0 flex-1">
-          <ThreadFindCanvas
-            findOptions={{
-              skills: timelineSkills,
-              progressive: serverConfig?.threadFindProgressive === true,
-              thread: activeThreadRef,
-              enabled: threadFindEnabled,
-            }}
-            store={chatCanvasStore}
-            threadRef={activeThreadRef}
-            preview={canvasPreview}
-            detailsCardTopInset={isThreadFindActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0}
-            composerOverlayElement={isDraftHeroState ? null : composerOverlayElement}
-            data-chat-workspace-drop-target="true"
-            onDragEnter={workspaceFileDropHandlers.onDragEnter}
-            onDragOver={workspaceFileDropHandlers.onDragOver}
-            onDragLeave={workspaceFileDropHandlers.onDragLeave}
-            onDrop={workspaceFileDropHandlers.onDrop}
-          >
-            <ThreadFind onClose={focusComposerStable} />
-            {isWorkspaceFileDragActive ? <WorkspaceFileDropOverlay /> : null}
-            <ChatBannerLane
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          {taskGraphWorkbenchOpen ? (
+            <TaskGraphWorkbench
+              key={`${activeThreadKey}:${taskGraphFocusNodeId ?? ""}`}
+              renderChild={renderGraphChild}
               environmentId={activeThread.environmentId}
-              providerStatus={visibleProviderStatus}
-              providerStatusBannerKey={providerStatusBannerKey}
-              setDismissedProviderStatusBannerKey={setDismissedProviderStatusBannerKey}
-              onOpenProviderSetup={openProviderSetupStable}
+              projectId={activeThread.projectId}
               threadId={activeThread.id}
-              threadError={timelineThreadError}
-              threadErrorClass={
-                threadErrorIsServerRuntimeError ? (serverRuntime?.lastErrorClass ?? null) : null
+              model={
+                composerSelectedModelSelection ??
+                draftModelResolution?.selection ??
+                activeThread.modelSelection
               }
-              threadErrorCode={
-                threadErrorIsServerRuntimeError ? (serverRuntime?.lastErrorCode ?? null) : null
-              }
-              threadErrorBannerKey={threadErrorBannerKey}
-              setThreadError={setThreadError}
-              setThreadErrorBannerDismissTick={setThreadErrorBannerDismissTick}
-            />
-            <div
-              {...conversationArea}
-              className={cn(
-                "relative flex min-h-0 flex-1 flex-col bg-background",
-                "has-[>[data-task-graph-results]]:has-[>[data-timeline-empty]]:pb-(--composer-inset)",
-                "[&:has(>[data-task-graph-results])>[data-timeline-empty]]:hidden",
-              )}
-              style={{ "--composer-inset": `${composerTimelineInset}px` } as CSSProperties}
-            >
-              <WorkspaceMutationIdContext value={workspaceMutationId}>
-                {graph && graph.phase !== "draft" && (
-                  <TaskGraphProgress
-                    key={displayedTimelineKey}
-                    record={graph}
-                    environmentId={activeThread.environmentId}
-                    defaultExpanded={timelineEmpty && timelineFooter === null && !isWorking}
-                    renderChild={renderGraphChild}
-                  />
-                )}
-                {activeThreadRef && isServerThread ? (
-                  <ThreadTaskDeliveries thread={activeThreadRef} />
-                ) : null}
-                <ThreadTimeline
-                  pendingApprovals={pendingApprovals}
-                  heldApprovalRequestIds={heldApprovalRequestIds}
-                  respondingRequestIds={respondingRequestIds}
-                  onRespondToApproval={onRespondToApprovalStable}
-                  canOperateThread={canOperateThread}
-                  threadDetailRef={routeThreadDetailRef}
-                  entriesInput={timelineEntriesInput}
-                  draftEntries={isServerThread ? null : draftTimelineEntries}
-                  activeThreadKey={activeThreadKey}
-                  syncing={threadSyncPhase !== null}
-                  detailLoading={threadDetailLoading}
-                  citationRequest={citationRequest}
-                  citationHistory={citationHistory}
-                  onCiteAssistantText={citeAssistantTextStable}
-                  {...(activeProject
-                    ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
-                    : {})}
-                  isWorking={isWorking}
-                  runlessWorkActive={runlessWorkStartedAt !== null}
-                  isCompacting={isCompacting}
-                  awaitingUser={
-                    activePendingApproval !== null
-                      ? "approval"
-                      : activePendingUserInput !== null ||
-                          // A secret request has no runtime request; the shell carries it.
-                          activeThreadShell?.hasPendingUserInput === true
-                        ? "input"
-                        : null
-                  }
-                  awaitingRequestId={
-                    activePendingApproval?.requestId ?? activePendingUserInput?.requestId ?? null
-                  }
-                  activeTurnStartedAt={activeWorkStartedAt}
-                  worktreeSetup={worktreeSetup}
-                  onCancelWorktreeSetup={onCancelWorktreeSetupStable}
-                  retryableWorkspacePreparationRunIds={retryableWorkspacePreparationRunIds}
-                  onRetryWorkspacePreparation={onRetryWorkspacePreparationStable}
-                  {...(draftId
-                    ? { onWorktreeSetupWorkLocally: onWorktreeSetupWorkLocallyStable }
-                    : {})}
-                  {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
-                  isPreparingWorktree={isPreparingWorktree}
-                  footer={timelineFooter}
-                  listRef={legendListRef}
-                  gitTreeNavigation={gitTreeNavigation}
-                  runs={serverProjection?.runs ?? []}
-                  latestRun={activeActivityRun}
-                  announcedRun={announcedRun(activeActivityRun, serverProjection?.runs ?? [])}
-                  detailBehindShell={isDetailBehindShell(
-                    activeLatestRun,
-                    activeThreadShell?.latestRun ?? null,
-                  )}
-                  runningRunId={activeRunningTurnId}
-                  turnDiffSummaries={turnDiffSummaries}
-                  activeThreadEnvironmentId={
-                    displayedThreadRef?.environmentId ?? activeThread.environmentId
-                  }
-                  routeThreadKey={displayedTimelineKey}
-                  displayThreadKey={displayedTimelineKey}
-                  announceTurnStatus={!isProviderSubagent}
-                  onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
-                  // Side chat runs keep no checkpoints to diff, and a fork would promote the side chat.
-                  {...(embedded
-                    ? {}
-                    : { onOpenTurnDiff: onOpenTurnDiffStable, onForkFromRun: onForkFromRunStable })}
-                  onOpenThread={onOpenRelatedThreadStable}
-                  parentThreadLink={parentThreadLink}
-                  workflowOpening={workflowOpening}
-                  supportsConversationRollback={supportsConversationRollback}
-                  threadStartCheckpointReady={threadStartCheckpointReady}
-                  allowConversationOnlyRollback={!serverThreadHistory.hasMoreHistory}
-                  availableRevertTurnCounts={availableRevertTurnCounts}
-                  onRevertToTurnCount={onRevertTimelineTurnStable}
-                  onEditUserMessage={onEditUserMessageStable}
-                  onUseArtifactTemplate={insertArtifactTemplateStable}
-                  onSendAppMessage={sendAppMessageStable}
-                  isRevertingCheckpoint={isRevertingCheckpoint}
-                  onImageExpand={onExpandTimelineImageStable}
-                  onFileOpen={openFileAttachmentStable}
-                  onFileDownload={downloadFileAttachmentStable}
-                  markdownCwd={gitCwd ?? undefined}
-                  resolvedTheme={resolvedTheme}
-                  timestampFormat={timestampFormat}
-                  workspaceRoot={activeWorkspaceRoot}
-                  skills={timelineSkills}
-                  anchorMessageId={timelineAnchorMessageId}
-                  onAnchorReady={onTimelineAnchorReadyStable}
-                  onAnchorSizeChanged={onTimelineAnchorSizeChangedStable}
-                  contentInsetEndAdjustment={composerTimelineInset}
-                  liveFollowEnabled={timelineLiveFollowEnabled}
-                  onIsAtEndChange={onIsAtEndChangeStable}
-                  onViewportAttach={attachTimelineViewport}
-                  onFooterGrow={onTimelineFooterGrowStable}
-                  hideEmptyPlaceholder={
-                    isDraftHeroState || threadDetailLoading || (!!graph && graph.phase !== "draft")
-                  }
-                  emptyPlaceholderInset={composerReservedHeight}
-                  topFadeEnabled={!hasTimelineTopBanner}
-                  {...(threadHistoryControls === undefined
-                    ? {}
-                    : { historyControls: threadHistoryControls })}
-                />
-              </WorkspaceMutationIdContext>
-
-              {showScrollToBottom && !isThreadFindActive && (
-                <ScrollToEndButton
-                  bottom={scrollToEndClearance + 8}
-                  summary={scrollToEndSummary}
-                  onScrollToEnd={() => scrollToEnd(true)}
-                />
-              )}
-            </div>
-
-            <div
-              {...composerArea}
-              ref={(overlay: HTMLDivElement | null) => {
-                setComposerOverlayElement(overlay);
-                attachFollowComposerOverlay(overlay);
+              mode={runtimeMode}
+              roles={settings.projectSettingsOverrides[activeThread.projectId]?.agentRoles ?? []}
+              providers={providersByEnvironment.get(activeThread.environmentId) ?? []}
+              initialNodeId={taskGraphFocusNodeId}
+              onBackToChat={closeTaskGraphWorkbench}
+              onOpenThread={(id) => {
+                closeTaskGraphWorkbench();
+                void navigate({
+                  to: "/$environmentId/$threadId",
+                  params: buildThreadRouteParams({
+                    environmentId: activeThread.environmentId,
+                    threadId: id,
+                  }),
+                });
               }}
-              inert={isRevertingCheckpoint}
-              data-chat-composer-overlay="true"
-              className={
-                isDraftHeroState
-                  ? "pointer-events-none absolute inset-0 z-20 flex items-center [@media(max-height:34rem)]:items-end"
-                  : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"
-              }
-            >
-              {!isDraftHeroState ? (
-                <div
-                  aria-hidden
-                  data-chat-composer-backdrop="true"
-                  className="pointer-events-none absolute inset-x-0 top-3 bottom-0 z-0 me-(--app-scrollbar-width) bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-7 before:bg-linear-to-t before:from-background before:via-background/75 before:to-transparent"
-                />
-              ) : null}
-              <div
-                ref={draftHeroTransitionGroupRef}
-                className="chat-composer-lane relative z-10 w-full"
-              >
-                <div
-                  data-chat-composer-stack="true"
-                  className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
+            />
+          ) : (
+            <>
+              {graph && <TaskGraphStatusBar record={graph} onOpenGraph={openTaskGraphWorkbench} />}
+              <div className="relative flex min-h-0 min-w-0 flex-1">
+                <ThreadFindCanvas
+                  findOptions={{
+                    skills: timelineSkills,
+                    progressive: serverConfig?.threadFindProgressive === true,
+                    thread: activeThreadRef,
+                    enabled: threadFindEnabled,
+                  }}
+                  store={chatCanvasStore}
+                  threadRef={activeThreadRef}
+                  preview={canvasPreview}
+                  detailsCardTopInset={isThreadFindActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0}
+                  composerOverlayElement={isDraftHeroState ? null : composerOverlayElement}
+                  data-chat-workspace-drop-target="true"
+                  onDragEnter={workspaceFileDropHandlers.onDragEnter}
+                  onDragOver={workspaceFileDropHandlers.onDragOver}
+                  onDragLeave={workspaceFileDropHandlers.onDragLeave}
+                  onDrop={workspaceFileDropHandlers.onDrop}
                 >
-                  {isDraftHeroState ? (
-                    <div className="absolute inset-x-0 bottom-full">
-                      <div
-                        className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0"
-                        style={
-                          forceExpandedMobileComposer
-                            ? { viewTransitionName: MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME }
-                            : undefined
-                        }
-                      >
-                        <DraftHeroHeadline
-                          draftId={draftId}
-                          activeProjectRef={activeProjectRef}
-                          activeProjectTitle={activeProject?.title ?? null}
-                        />
-                      </div>
-                    </div>
-                  ) : null}
+                  <ThreadFind onClose={focusComposerStable} />
+                  {isWorkspaceFileDragActive ? <WorkspaceFileDropOverlay /> : null}
+                  <ChatBannerLane
+                    environmentId={activeThread.environmentId}
+                    providerStatus={visibleProviderStatus}
+                    providerStatusBannerKey={providerStatusBannerKey}
+                    setDismissedProviderStatusBannerKey={setDismissedProviderStatusBannerKey}
+                    onOpenProviderSetup={openProviderSetupStable}
+                    threadId={activeThread.id}
+                    threadError={timelineThreadError}
+                    threadErrorClass={
+                      threadErrorIsServerRuntimeError
+                        ? (serverRuntime?.lastErrorClass ?? null)
+                        : null
+                    }
+                    threadErrorCode={
+                      threadErrorIsServerRuntimeError
+                        ? (serverRuntime?.lastErrorCode ?? null)
+                        : null
+                    }
+                    threadErrorBannerKey={threadErrorBannerKey}
+                    setThreadError={setThreadError}
+                    setThreadErrorBannerDismissTick={setThreadErrorBannerDismissTick}
+                  />
                   <div
-                    ref={draftHeroComposerAnchorRef}
-                    className="relative z-10"
-                    style={
-                      forceExpandedMobileComposer
-                        ? { viewTransitionName: MOBILE_COMPOSER_VIEW_TRANSITION_NAME }
-                        : undefined
+                    {...conversationArea}
+                    className={cn(
+                      "relative flex min-h-0 flex-1 flex-col bg-background",
+                      "has-[>[data-task-graph-results]]:has-[>[data-timeline-empty]]:pb-(--composer-inset)",
+                      "[&:has(>[data-task-graph-results])>[data-timeline-empty]]:hidden",
+                    )}
+                    style={{ "--composer-inset": `${composerTimelineInset}px` } as CSSProperties}
+                  >
+                    <WorkspaceMutationIdContext value={workspaceMutationId}>
+                      {graph && graphHasFinalResults && (
+                        <TaskGraphProgress
+                          key={displayedTimelineKey}
+                          record={graph}
+                          environmentId={activeThread.environmentId}
+                          defaultExpanded={timelineEmpty && timelineFooter === null && !isWorking}
+                          renderChild={renderGraphChild}
+                          onOpenGraph={openTaskGraphWorkbench}
+                        />
+                      )}
+                      {activeThreadRef && isServerThread ? (
+                        <ThreadTaskDeliveries thread={activeThreadRef} />
+                      ) : null}
+                      <ThreadTimeline
+                        pendingApprovals={pendingApprovals}
+                        heldApprovalRequestIds={heldApprovalRequestIds}
+                        respondingRequestIds={respondingRequestIds}
+                        onRespondToApproval={onRespondToApprovalStable}
+                        canOperateThread={canOperateThread}
+                        threadDetailRef={routeThreadDetailRef}
+                        entriesInput={timelineEntriesInput}
+                        draftEntries={isServerThread ? null : draftTimelineEntries}
+                        activeThreadKey={activeThreadKey}
+                        syncing={threadSyncPhase !== null}
+                        detailLoading={threadDetailLoading}
+                        citationRequest={citationRequest}
+                        citationHistory={citationHistory}
+                        onCiteAssistantText={citeAssistantTextStable}
+                        {...(activeProject
+                          ? {
+                              onRunShellCommand:
+                                parentPanel?.runShellCommand ?? runShellCommandStable,
+                            }
+                          : {})}
+                        isWorking={isWorking}
+                        runlessWorkActive={runlessWorkStartedAt !== null}
+                        isCompacting={isCompacting}
+                        awaitingUser={
+                          activePendingApproval !== null
+                            ? "approval"
+                            : activePendingUserInput !== null ||
+                                // A secret request has no runtime request; the shell carries it.
+                                activeThreadShell?.hasPendingUserInput === true
+                              ? "input"
+                              : null
+                        }
+                        awaitingRequestId={
+                          activePendingApproval?.requestId ??
+                          activePendingUserInput?.requestId ??
+                          null
+                        }
+                        activeTurnStartedAt={activeWorkStartedAt}
+                        worktreeSetup={worktreeSetup}
+                        onCancelWorktreeSetup={onCancelWorktreeSetupStable}
+                        retryableWorkspacePreparationRunIds={retryableWorkspacePreparationRunIds}
+                        onRetryWorkspacePreparation={onRetryWorkspacePreparationStable}
+                        {...(draftId
+                          ? { onWorktreeSetupWorkLocally: onWorktreeSetupWorkLocallyStable }
+                          : {})}
+                        {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
+                        isPreparingWorktree={isPreparingWorktree}
+                        footer={timelineFooter}
+                        listRef={legendListRef}
+                        gitTreeNavigation={gitTreeNavigation}
+                        runs={serverProjection?.runs ?? []}
+                        latestRun={activeActivityRun}
+                        announcedRun={announcedRun(activeActivityRun, serverProjection?.runs ?? [])}
+                        detailBehindShell={isDetailBehindShell(
+                          activeLatestRun,
+                          activeThreadShell?.latestRun ?? null,
+                        )}
+                        runningRunId={activeRunningTurnId}
+                        turnDiffSummaries={turnDiffSummaries}
+                        activeThreadEnvironmentId={
+                          displayedThreadRef?.environmentId ?? activeThread.environmentId
+                        }
+                        routeThreadKey={displayedTimelineKey}
+                        displayThreadKey={displayedTimelineKey}
+                        announceTurnStatus={!isProviderSubagent}
+                        onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
+                        // Side chat runs keep no checkpoints to diff, and a fork would promote the side chat.
+                        {...(embedded
+                          ? {}
+                          : {
+                              onOpenTurnDiff: onOpenTurnDiffStable,
+                              onForkFromRun: onForkFromRunStable,
+                            })}
+                        onOpenThread={onOpenRelatedThreadStable}
+                        parentThreadLink={parentThreadLink}
+                        workflowOpening={workflowOpening}
+                        supportsConversationRollback={supportsConversationRollback}
+                        threadStartCheckpointReady={threadStartCheckpointReady}
+                        allowConversationOnlyRollback={!serverThreadHistory.hasMoreHistory}
+                        availableRevertTurnCounts={availableRevertTurnCounts}
+                        onRevertToTurnCount={onRevertTimelineTurnStable}
+                        onEditUserMessage={onEditUserMessageStable}
+                        onUseArtifactTemplate={insertArtifactTemplateStable}
+                        onSendAppMessage={sendAppMessageStable}
+                        isRevertingCheckpoint={isRevertingCheckpoint}
+                        onImageExpand={onExpandTimelineImageStable}
+                        onFileOpen={openFileAttachmentStable}
+                        onFileDownload={downloadFileAttachmentStable}
+                        markdownCwd={gitCwd ?? undefined}
+                        resolvedTheme={resolvedTheme}
+                        timestampFormat={timestampFormat}
+                        workspaceRoot={activeWorkspaceRoot}
+                        skills={timelineSkills}
+                        anchorMessageId={timelineAnchorMessageId}
+                        onAnchorReady={onTimelineAnchorReadyStable}
+                        onAnchorSizeChanged={onTimelineAnchorSizeChangedStable}
+                        contentInsetEndAdjustment={composerTimelineInset}
+                        liveFollowEnabled={timelineLiveFollowEnabled}
+                        onIsAtEndChange={onIsAtEndChangeStable}
+                        onViewportAttach={attachTimelineViewport}
+                        onFooterGrow={onTimelineFooterGrowStable}
+                        hideEmptyPlaceholder={
+                          isDraftHeroState ||
+                          threadDetailLoading ||
+                          (!!graph && graph.phase !== "draft")
+                        }
+                        emptyPlaceholderInset={composerReservedHeight}
+                        topFadeEnabled={!hasTimelineTopBanner}
+                        {...(threadHistoryControls === undefined
+                          ? {}
+                          : { historyControls: threadHistoryControls })}
+                      />
+                    </WorkspaceMutationIdContext>
+
+                    {showScrollToBottom && !isThreadFindActive && (
+                      <ScrollToEndButton
+                        bottom={scrollToEndClearance + 8}
+                        summary={scrollToEndSummary}
+                        onScrollToEnd={() => scrollToEnd(true)}
+                      />
+                    )}
+                  </div>
+
+                  <div
+                    {...composerArea}
+                    ref={(overlay: HTMLDivElement | null) => {
+                      setComposerOverlayElement(overlay);
+                      attachFollowComposerOverlay(overlay);
+                    }}
+                    inert={isRevertingCheckpoint}
+                    data-chat-composer-overlay="true"
+                    className={
+                      isDraftHeroState
+                        ? "pointer-events-none absolute inset-0 z-20 flex items-center [@media(max-height:34rem)]:items-end"
+                        : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"
                     }
                   >
-                    <ChildThreadApprovals threadRef={activeThreadRef} />
-                    <div className="relative">
-                      <ComposerSurface.Shell contextRow={showComposerContextStrip}>
-                        <ComposerSurface.Host
-                          inert={queuedRunEdit.isSaving}
-                          aria-busy={queuedRunEdit.isSaving}
-                        >
-                          <div className="relative z-10">
-                            {showProviderSubagentBar ? (
-                              <ProviderSubagentBar
-                                provider={selectedProviderEntry ?? null}
-                                showInstanceBadge={
-                                  selectedProviderEntry !== undefined &&
-                                  shouldShowInstanceBadge(
-                                    selectedProviderEntry,
-                                    providerInstanceEntries,
-                                  )
-                                }
-                                modelLabel={providerSubagentModelLabel}
-                                effortLabel={providerSubagentEffortLabel}
-                                status={providerSubagentStatus}
-                                onOpenParent={parentThreadLink?.open ?? null}
-                                actions={
-                                  selectedProviderEntry?.driverKind === "antigravity" ? (
-                                    <NativeChildWorkDialog
-                                      environmentId={environmentId}
-                                      threadId={threadId}
-                                    />
-                                  ) : null
-                                }
-                              />
-                            ) : null}
-                            {!composerMounted ? null : (
-                              <ChatComposer
-                                canOperateThread={canOperateThread}
-                                reportedModelSelection={reportedModelSelection}
-                                multipleModelSelections={multipleModelSelections}
-                                supportsMultipleModels={
-                                  serverConfig?.environment.capabilities
-                                    .requiredWorktreeBootstrap === true
-                                }
-                                onMultipleModelSelectionsChange={setMultipleModelSelectionsStable}
-                                composerRef={composerRef}
-                                composerDraftTarget={composerDraftTarget}
-                                environmentId={environmentId}
-                                attachmentUploadsCapabilityKnown={attachmentUploadsCapabilityKnown}
-                                supportsAttachmentUploads={supportsAttachmentUploads}
-                                supportsQuestionAttachments={supportsQuestionAttachments}
-                                maxFileAttachmentBytes={maxFileAttachmentBytes}
-                                routeKind={routeKind}
-                                routeThreadRef={routeThreadRef}
-                                draftId={draftId}
-                                activeThreadId={activeThreadId}
-                                activeThread={activeThread}
-                                promptHistoryEntries={timelineEntries}
-                                forceExpandedOnMobile={
-                                  forceExpandedMobileComposer && isDraftHeroState
-                                }
-                                projectSelectionRequired={
-                                  isLocalDraftThread && activeProject === null
-                                }
-                                phase={phase}
-                                isCompacting={isCompacting}
-                                canInterrupt={canInterruptRunningThread}
-                                isSendBusy={
-                                  (isSendBusy && !sendQueuesBehindSetup) ||
-                                  (setupQueueSendThreadKey !== null &&
-                                    setupQueueSendThreadKey === activeThreadKey) ||
-                                  queuedRunEdit.isSaving ||
-                                  isResuming
-                                }
-                                canResume={resumableRunId !== null || hasHeldQueuedRuns}
-                                isRevertingCheckpoint={isRevertingCheckpoint}
-                                sendDisabledReason={
-                                  !canOperateThread
-                                    ? t("chatView.connectionCannotChangeThreads")
-                                    : isEnvironmentChanging
-                                      ? t("chatView.preparingMachine")
-                                      : isRevertingCheckpoint
-                                        ? t("chatView.rewindingConversation")
-                                        : feedbackUploading
-                                          ? t("chatView.sendingFeedback")
-                                          : threadDetailLoading
-                                            ? t("chatView.messagesLoading")
-                                            : worktreeSetupBlocksSend
-                                              ? t("chatView.preparingWorktree")
-                                              : projectCloneSendBlockReason
-                                }
-                                isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
-                                bannerItems={
-                                  isDraftHeroState || composerBannerItems.length === 0
-                                    ? EMPTY_COMPOSER_BANNER_ITEMS
-                                    : composerBannerItems
-                                }
-                                resumeCompactionTokens={resumeCompactionTokens}
-                                keepFullHistory={keepFullHistory}
-                                onToggleKeepFullHistory={toggleKeepFullHistoryStable}
-                                sideChatAvailable={sideChat.available}
-                                sideChatDisabledReason={sideChatDisabledReason}
-                                onFreshSession={
-                                  freshSessionCommandAvailable ? armFreshSessionStable : undefined
-                                }
-                                onUsageLimitsCommand={
-                                  usageLimitsOffered &&
-                                  usageLimitsKey !== null &&
-                                  !composerHasNonPromptContent
-                                    ? openUsageLimits
-                                    : undefined
-                                }
-                                environmentUnavailable={activeEnvironmentUnavailableState}
-                                activePendingApproval={activePendingApproval}
-                                pendingApprovals={pendingApprovals}
-                                onHeldRequestIdsChange={onHeldRequestIdsChange}
-                                pendingUserInputs={pendingUserInputs}
-                                activePendingProgress={activePendingProgress}
-                                activePendingResolvedAnswers={activePendingResolvedAnswers}
-                                activePendingIsResponding={activePendingIsResponding}
-                                activePendingDraftAnswers={activePendingDraftAnswers}
-                                activePendingQuestionIndex={activePendingQuestionIndex}
-                                respondingRequestIds={respondingRequestIds}
-                                runtimeMode={runtimeMode}
-                                defaultRuntimeMode={defaultRuntimeMode}
-                                lockedProvider={modelPickerLockedProvider}
-                                providerStatuses={providerStatuses as ServerProvider[]}
-                                providerCatalogKnown={serverConfig !== null}
-                                activeProjectDefaultModelSelection={
-                                  activeProjectDefaultModelSelection
-                                }
-                                activeThreadModelSelection={activeThread?.modelSelection}
-                                activeProjectId={activeProject?.id ?? null}
-                                taskGraphAction={
-                                  !embedded ? (
-                                    <TaskGraphButton
-                                      renderChild={renderGraphChild}
-                                      key={activeThreadKey}
-                                      environmentId={activeThread.environmentId}
-                                      projectId={activeThread.projectId}
-                                      threadId={activeThread.id}
-                                      model={
-                                        composerSelectedModelSelection ??
-                                        draftModelResolution?.selection ??
-                                        activeThread.modelSelection
-                                      }
-                                      mode={runtimeMode}
-                                      roles={
-                                        settings.projectSettingsOverrides[activeThread.projectId]
-                                          ?.agentRoles ?? []
-                                      }
-                                      providers={
-                                        providersByEnvironment.get(activeThread.environmentId) ?? []
-                                      }
-                                      onOpenThread={(id) => {
-                                        void navigate({
-                                          to: "/$environmentId/$threadId",
-                                          params: buildThreadRouteParams({
-                                            environmentId: activeThread.environmentId,
-                                            threadId: id,
-                                          }),
-                                        });
-                                      }}
-                                    />
-                                  ) : null
-                                }
-                                projectName={activeProject?.title}
-                                compactThreadUnavailable={compactThreadUnavailable}
-                                compactDisabled={compactDisabled}
-                                resolvedTheme={resolvedTheme}
-                                settings={settings}
-                                keybindings={keybindings}
-                                terminalOpen={Boolean(terminalUiState.terminalOpen)}
-                                gitCwd={gitCwd}
-                                pullRequestProjectId={
-                                  supportsPullRequests ? (activeProject?.id ?? null) : null
-                                }
-                                pullRequestRepository={
-                                  supportsPullRequests ? activeProjectRepository : null
-                                }
-                                threadPullRequests={
-                                  (activeThreadShell ?? activeThread)?.pullRequests
-                                }
-                                onComposerOverlayHeightChange={publishComposerOverlayHeightStable}
-                                permissionsShownInStrip={
-                                  showComposerContextStrip && !isServerThread
-                                }
-                                promptRef={promptRef}
-                                composerImagesRef={composerImagesRef}
-                                composerFilesRef={composerFilesRef}
-                                composerTerminalContextsRef={composerTerminalContextsRef}
-                                onPageScrollKeyDown={onComposerPageScrollKeyDownStable}
-                                onPageScrollKeyUp={onComposerPageScrollKeyUpStable}
-                                onPageScrollRelease={onComposerPageScrollReleaseStable}
-                                onCompactContext={onComposerCompactContextStable}
-                                onSend={onComposerSendStable}
-                                onResume={onComposerResumeStable}
-                                onInterrupt={onInterruptStable}
-                                onSelectActivePendingUserInputOption={
-                                  onSelectActivePendingUserInputOptionStable
-                                }
-                                onAdvanceActivePendingUserInput={
-                                  onAdvanceActivePendingUserInputStable
-                                }
-                                onDismissActivePendingUserInput={onDismissUserInputStable}
-                                onPreviousActivePendingUserInputQuestion={
-                                  onPreviousActivePendingUserInputQuestionStable
-                                }
-                                onChangeActivePendingUserInputCustomAnswer={
-                                  onChangeActivePendingUserInputCustomAnswer
-                                }
-                                onProviderModelSelect={onProviderModelSelectStable}
-                                onOpenProviderSetup={openProviderSetupStable}
-                                getModelDisabledReason={getModelDisabledReason}
-                                handleRuntimeModeChange={handleRuntimeModeChangeStable}
-                                focusComposer={focusComposerStable}
-                                scheduleComposerFocus={scheduleComposerFocusStable}
-                                setThreadError={setThreadError}
-                                onExpandImage={onExpandTimelineImageStable}
-                                onFileOpen={openFileAttachmentStable}
-                                editingQueuedAttachments={queuedRunEdit.editingAttachments}
-                                onRemoveEditingQueuedAttachment={
-                                  queuedRunEdit.removeEditingAttachment
-                                }
-                              />
-                            )}
-                          </div>
-                        </ComposerSurface.Host>
-                        <div className="min-h-0">
-                          <div
-                            data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
-                            className="relative z-0"
-                          >
-                            {showComposerContextStrip && (
-                              <div className="pointer-events-auto">
-                                <BranchToolbar
-                                  forceNewWorktree={multipleModelSelections !== null}
-                                  ref={branchToolbarRef}
-                                  environmentId={activeThread.environmentId}
-                                  threadId={activeThread.id}
-                                  projectId={activeThread.projectId}
-                                  worktreePath={activeThread.worktreePath}
-                                  isServerThread={isServerThread}
-                                  showGitControls={isGitRepo}
-                                  {...(routeKind === "draft" && draftId ? { draftId } : {})}
-                                  onEnvModeChange={onEnvModeChangeStable}
-                                  startFromOrigin={startFromOrigin}
-                                  onStartFromOriginChange={onStartFromOriginChange}
-                                  envMode={envMode}
-                                  {...(canOverrideServerThreadEnvMode
-                                    ? {
-                                        activeThreadBranchOverride: activeThreadBranch,
-                                        onActiveThreadBranchOverrideChange:
-                                          setPendingServerThreadBranch,
-                                      }
-                                    : {})}
-                                  envLocked={envLocked}
-                                  onComposerFocusRequest={scheduleComposerFocusStable}
-                                  {...(canCheckoutPullRequestIntoThread
-                                    ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
-                                    : {})}
-                                  {...(canChangeEnvironment
-                                    ? { onEnvironmentChange: onEnvironmentChangeStable }
-                                    : {})}
-                                  autoEnvironmentLabel={autoEnvironmentLabel}
-                                  onAutoEnvironment={
-                                    draftId &&
-                                    !envLocked &&
-                                    canAutoBalanceEnvironments &&
-                                    loadBalancingSettings.loadBalancingEnabled
-                                      ? onAutoEnvironmentStable
-                                      : undefined
-                                  }
-                                  availableEnvironments={logicalProjectEnvironments}
-                                  {...(isServerThread
-                                    ? {}
-                                    : {
-                                        trailing: (
-                                          <ComposerContextPermissions
-                                            environmentId={environmentId}
-                                            runtimeMode={runtimeMode}
-                                            supportedRuntimeModes={
-                                              activeProviderStatus?.supportedRuntimeModes
-                                            }
-                                            onRuntimeModeChange={handleRuntimeModeChangeStable}
-                                          />
-                                        ),
-                                      })}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </ComposerSurface.Shell>
-                      {isDraftHeroState && composerBannerItems.length > 0 ? (
-                        // Out of flow, like the headline, so a notice never moves the centered composer.
-                        // Short windows pin the composer to the bottom, where an out-of-flow notice
-                        // would fall off-screen, so there it takes space and lifts the composer.
-                        <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static">
-                          <ComposerBannerStack items={composerBannerItems} detached />
-                        </div>
-                      ) : isDraftHeroState &&
-                        !embedded &&
-                        !composerHasPrompt &&
-                        developmentReviewPrompt ? (
-                        <div className="absolute inset-x-0 top-full pt-3 [@media(max-height:38rem)]:static">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              promptRef.current = developmentReviewPrompt;
-                              setComposerDraftPrompt(composerDraftTarget, developmentReviewPrompt);
-                              composerRef.current?.resetCursorState({
-                                prompt: developmentReviewPrompt,
-                                cursor: 0,
-                              });
-                              composerRef.current?.focusAt(0);
-                            }}
-                            className="group flex w-full max-w-sm cursor-pointer flex-col gap-1 rounded-xl border border-border/80 bg-secondary/55 px-3 py-2.5 text-left shadow-2xs transition-[background-color,border-color,box-shadow] duration-150 hover:border-primary/35 hover:bg-card hover:shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                          >
-                            <span className="text-xs font-semibold text-foreground transition-colors group-hover:text-primary">
-                              {t("developmentReviewTemplate.title")}
-                            </span>
-                            <span className="text-2xs leading-relaxed text-muted-foreground">
-                              {t("developmentReviewTemplate.description")}
-                            </span>
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
+                    {!isDraftHeroState ? (
+                      <div
+                        aria-hidden
+                        data-chat-composer-backdrop="true"
+                        className="pointer-events-none absolute inset-x-0 top-3 bottom-0 z-0 me-(--app-scrollbar-width) bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-7 before:bg-linear-to-t before:from-background before:via-background/75 before:to-transparent"
+                      />
+                    ) : null}
                     <div
-                      aria-hidden
-                      className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
-                    />
+                      ref={draftHeroTransitionGroupRef}
+                      className="chat-composer-lane relative z-10 w-full"
+                    >
+                      <div
+                        data-chat-composer-stack="true"
+                        className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
+                      >
+                        {isDraftHeroState ? (
+                          <div className="absolute inset-x-0 bottom-full">
+                            <div
+                              className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0"
+                              style={
+                                forceExpandedMobileComposer
+                                  ? {
+                                      viewTransitionName:
+                                        MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME,
+                                    }
+                                  : undefined
+                              }
+                            >
+                              <DraftHeroHeadline
+                                draftId={draftId}
+                                activeProjectRef={activeProjectRef}
+                                activeProjectTitle={activeProject?.title ?? null}
+                              />
+                            </div>
+                          </div>
+                        ) : null}
+                        <div
+                          ref={draftHeroComposerAnchorRef}
+                          className="relative z-10"
+                          style={
+                            forceExpandedMobileComposer
+                              ? { viewTransitionName: MOBILE_COMPOSER_VIEW_TRANSITION_NAME }
+                              : undefined
+                          }
+                        >
+                          <ChildThreadApprovals threadRef={activeThreadRef} />
+                          {!embedded && !isDraftHeroState && activeThreadRef ? (
+                            <ThreadKnowledgeProposalBanner
+                              environmentId={activeThreadRef.environmentId}
+                              projectId={activeProject?.id ?? null}
+                              threadId={activeThreadRef.threadId}
+                            />
+                          ) : null}
+                          <div className="relative">
+                            <ComposerSurface.Shell contextRow={showComposerContextStrip}>
+                              <ComposerSurface.Host
+                                inert={queuedRunEdit.isSaving}
+                                aria-busy={queuedRunEdit.isSaving}
+                              >
+                                <div className="relative z-10">
+                                  {showProviderSubagentBar ? (
+                                    <ProviderSubagentBar
+                                      provider={selectedProviderEntry ?? null}
+                                      showInstanceBadge={
+                                        selectedProviderEntry !== undefined &&
+                                        shouldShowInstanceBadge(
+                                          selectedProviderEntry,
+                                          providerInstanceEntries,
+                                        )
+                                      }
+                                      modelLabel={providerSubagentModelLabel}
+                                      effortLabel={providerSubagentEffortLabel}
+                                      status={providerSubagentStatus}
+                                      onOpenParent={parentThreadLink?.open ?? null}
+                                      actions={
+                                        selectedProviderEntry?.driverKind === "antigravity" ? (
+                                          <NativeChildWorkDialog
+                                            environmentId={environmentId}
+                                            threadId={threadId}
+                                          />
+                                        ) : null
+                                      }
+                                    />
+                                  ) : null}
+                                  {!composerMounted ? null : (
+                                    <ChatComposer
+                                      canOperateThread={canOperateThread}
+                                      reportedModelSelection={reportedModelSelection}
+                                      multipleModelSelections={multipleModelSelections}
+                                      supportsMultipleModels={
+                                        serverConfig?.environment.capabilities
+                                          .requiredWorktreeBootstrap === true
+                                      }
+                                      onMultipleModelSelectionsChange={
+                                        setMultipleModelSelectionsStable
+                                      }
+                                      composerRef={composerRef}
+                                      composerDraftTarget={composerDraftTarget}
+                                      environmentId={environmentId}
+                                      attachmentUploadsCapabilityKnown={
+                                        attachmentUploadsCapabilityKnown
+                                      }
+                                      supportsAttachmentUploads={supportsAttachmentUploads}
+                                      supportsQuestionAttachments={supportsQuestionAttachments}
+                                      maxFileAttachmentBytes={maxFileAttachmentBytes}
+                                      routeKind={routeKind}
+                                      routeThreadRef={routeThreadRef}
+                                      draftId={draftId}
+                                      activeThreadId={activeThreadId}
+                                      activeThread={activeThread}
+                                      promptHistoryEntries={timelineEntries}
+                                      forceExpandedOnMobile={
+                                        forceExpandedMobileComposer && isDraftHeroState
+                                      }
+                                      projectSelectionRequired={
+                                        isLocalDraftThread && activeProject === null
+                                      }
+                                      phase={phase}
+                                      isCompacting={isCompacting}
+                                      canInterrupt={canInterruptRunningThread}
+                                      isSendBusy={
+                                        (isSendBusy && !sendQueuesBehindSetup) ||
+                                        (setupQueueSendThreadKey !== null &&
+                                          setupQueueSendThreadKey === activeThreadKey) ||
+                                        queuedRunEdit.isSaving ||
+                                        isResuming
+                                      }
+                                      canResume={resumableRunId !== null || hasHeldQueuedRuns}
+                                      isRevertingCheckpoint={isRevertingCheckpoint}
+                                      sendDisabledReason={
+                                        !canOperateThread
+                                          ? t("chatView.connectionCannotChangeThreads")
+                                          : isEnvironmentChanging
+                                            ? t("chatView.preparingMachine")
+                                            : isRevertingCheckpoint
+                                              ? t("chatView.rewindingConversation")
+                                              : feedbackUploading
+                                                ? t("chatView.sendingFeedback")
+                                                : threadDetailLoading
+                                                  ? t("chatView.messagesLoading")
+                                                  : worktreeSetupBlocksSend
+                                                    ? t("chatView.preparingWorktree")
+                                                    : projectCloneSendBlockReason
+                                      }
+                                      isPreparingWorktree={
+                                        isPreparingWorktree && !sendQueuesBehindSetup
+                                      }
+                                      bannerItems={
+                                        isDraftHeroState || composerBannerItems.length === 0
+                                          ? EMPTY_COMPOSER_BANNER_ITEMS
+                                          : composerBannerItems
+                                      }
+                                      resumeCompactionTokens={resumeCompactionTokens}
+                                      keepFullHistory={keepFullHistory}
+                                      onToggleKeepFullHistory={toggleKeepFullHistoryStable}
+                                      sideChatAvailable={sideChat.available}
+                                      sideChatDisabledReason={sideChatDisabledReason}
+                                      onFreshSession={
+                                        freshSessionCommandAvailable
+                                          ? armFreshSessionStable
+                                          : undefined
+                                      }
+                                      onUsageLimitsCommand={
+                                        usageLimitsOffered &&
+                                        usageLimitsKey !== null &&
+                                        !composerHasNonPromptContent
+                                          ? openUsageLimits
+                                          : undefined
+                                      }
+                                      environmentUnavailable={activeEnvironmentUnavailableState}
+                                      activePendingApproval={activePendingApproval}
+                                      pendingApprovals={pendingApprovals}
+                                      onHeldRequestIdsChange={onHeldRequestIdsChange}
+                                      pendingUserInputs={pendingUserInputs}
+                                      activePendingProgress={activePendingProgress}
+                                      activePendingResolvedAnswers={activePendingResolvedAnswers}
+                                      activePendingIsResponding={activePendingIsResponding}
+                                      activePendingDraftAnswers={activePendingDraftAnswers}
+                                      activePendingQuestionIndex={activePendingQuestionIndex}
+                                      respondingRequestIds={respondingRequestIds}
+                                      runtimeMode={runtimeMode}
+                                      defaultRuntimeMode={defaultRuntimeMode}
+                                      lockedProvider={modelPickerLockedProvider}
+                                      providerStatuses={providerStatuses as ServerProvider[]}
+                                      providerCatalogKnown={serverConfig !== null}
+                                      activeProjectDefaultModelSelection={
+                                        activeProjectDefaultModelSelection
+                                      }
+                                      activeThreadModelSelection={activeThread?.modelSelection}
+                                      activeProjectId={activeProject?.id ?? null}
+                                      projectName={activeProject?.title}
+                                      compactThreadUnavailable={compactThreadUnavailable}
+                                      compactDisabled={compactDisabled}
+                                      resolvedTheme={resolvedTheme}
+                                      settings={settings}
+                                      keybindings={keybindings}
+                                      terminalOpen={Boolean(terminalUiState.terminalOpen)}
+                                      gitCwd={gitCwd}
+                                      pullRequestProjectId={
+                                        supportsPullRequests ? (activeProject?.id ?? null) : null
+                                      }
+                                      pullRequestRepository={
+                                        supportsPullRequests ? activeProjectRepository : null
+                                      }
+                                      threadPullRequests={
+                                        (activeThreadShell ?? activeThread)?.pullRequests
+                                      }
+                                      onComposerOverlayHeightChange={
+                                        publishComposerOverlayHeightStable
+                                      }
+                                      permissionsShownInStrip={
+                                        showComposerContextStrip && !isServerThread
+                                      }
+                                      promptRef={promptRef}
+                                      composerImagesRef={composerImagesRef}
+                                      composerFilesRef={composerFilesRef}
+                                      composerTerminalContextsRef={composerTerminalContextsRef}
+                                      onPageScrollKeyDown={onComposerPageScrollKeyDownStable}
+                                      onPageScrollKeyUp={onComposerPageScrollKeyUpStable}
+                                      onPageScrollRelease={onComposerPageScrollReleaseStable}
+                                      onCompactContext={onComposerCompactContextStable}
+                                      onSend={onComposerSendStable}
+                                      onResume={onComposerResumeStable}
+                                      onInterrupt={onInterruptStable}
+                                      onSelectActivePendingUserInputOption={
+                                        onSelectActivePendingUserInputOptionStable
+                                      }
+                                      onAdvanceActivePendingUserInput={
+                                        onAdvanceActivePendingUserInputStable
+                                      }
+                                      onDismissActivePendingUserInput={onDismissUserInputStable}
+                                      onPreviousActivePendingUserInputQuestion={
+                                        onPreviousActivePendingUserInputQuestionStable
+                                      }
+                                      onChangeActivePendingUserInputCustomAnswer={
+                                        onChangeActivePendingUserInputCustomAnswer
+                                      }
+                                      onProviderModelSelect={onProviderModelSelectStable}
+                                      onOpenProviderSetup={openProviderSetupStable}
+                                      getModelDisabledReason={getModelDisabledReason}
+                                      handleRuntimeModeChange={handleRuntimeModeChangeStable}
+                                      focusComposer={focusComposerStable}
+                                      scheduleComposerFocus={scheduleComposerFocusStable}
+                                      setThreadError={setThreadError}
+                                      onExpandImage={onExpandTimelineImageStable}
+                                      onFileOpen={openFileAttachmentStable}
+                                      editingQueuedAttachments={queuedRunEdit.editingAttachments}
+                                      onRemoveEditingQueuedAttachment={
+                                        queuedRunEdit.removeEditingAttachment
+                                      }
+                                    />
+                                  )}
+                                </div>
+                              </ComposerSurface.Host>
+                              <div className="min-h-0">
+                                <div
+                                  data-terminal-open={
+                                    terminalUiState.terminalOpen ? "true" : undefined
+                                  }
+                                  className="relative z-0"
+                                >
+                                  {showComposerContextStrip && (
+                                    <div className="pointer-events-auto">
+                                      <BranchToolbar
+                                        forceNewWorktree={multipleModelSelections !== null}
+                                        ref={branchToolbarRef}
+                                        environmentId={activeThread.environmentId}
+                                        threadId={activeThread.id}
+                                        projectId={activeThread.projectId}
+                                        worktreePath={activeThread.worktreePath}
+                                        isServerThread={isServerThread}
+                                        showGitControls={isGitRepo}
+                                        {...(routeKind === "draft" && draftId ? { draftId } : {})}
+                                        onEnvModeChange={onEnvModeChangeStable}
+                                        startFromOrigin={startFromOrigin}
+                                        onStartFromOriginChange={onStartFromOriginChange}
+                                        envMode={envMode}
+                                        {...(canOverrideServerThreadEnvMode
+                                          ? {
+                                              activeThreadBranchOverride: activeThreadBranch,
+                                              onActiveThreadBranchOverrideChange:
+                                                setPendingServerThreadBranch,
+                                            }
+                                          : {})}
+                                        envLocked={envLocked}
+                                        onComposerFocusRequest={scheduleComposerFocusStable}
+                                        {...(canCheckoutPullRequestIntoThread
+                                          ? {
+                                              onCheckoutPullRequestRequest:
+                                                openPullRequestDialogStable,
+                                            }
+                                          : {})}
+                                        {...(canChangeEnvironment
+                                          ? { onEnvironmentChange: onEnvironmentChangeStable }
+                                          : {})}
+                                        autoEnvironmentLabel={autoEnvironmentLabel}
+                                        onAutoEnvironment={
+                                          draftId &&
+                                          !envLocked &&
+                                          canAutoBalanceEnvironments &&
+                                          loadBalancingSettings.loadBalancingEnabled
+                                            ? onAutoEnvironmentStable
+                                            : undefined
+                                        }
+                                        availableEnvironments={logicalProjectEnvironments}
+                                        {...(isServerThread
+                                          ? {}
+                                          : {
+                                              trailing: (
+                                                <ComposerContextPermissions
+                                                  environmentId={environmentId}
+                                                  runtimeMode={runtimeMode}
+                                                  supportedRuntimeModes={
+                                                    activeProviderStatus?.supportedRuntimeModes
+                                                  }
+                                                  onRuntimeModeChange={
+                                                    handleRuntimeModeChangeStable
+                                                  }
+                                                />
+                                              ),
+                                            })}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </ComposerSurface.Shell>
+                            {isDraftHeroState && composerBannerItems.length > 0 ? (
+                              // Out of flow, like the headline, so a notice never moves the centered composer.
+                              // Short windows pin the composer to the bottom, where an out-of-flow notice
+                              // would fall off-screen, so there it takes space and lifts the composer.
+                              <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static">
+                                <ComposerBannerStack items={composerBannerItems} detached />
+                              </div>
+                            ) : null}
+                          </div>
+                          <div
+                            aria-hidden
+                            className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+                          />
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                </div>
+
+                  {canOperatePreview &&
+                  activeThreadRef &&
+                  activeEnvironmentServerBrowser &&
+                  !embedded ? (
+                    <PreviewSessionSync threadRef={activeThreadRef} />
+                  ) : null}
+                  {activeThreadRef && shownPreviewMiniPlayer && !embedded ? (
+                    <ThreadPreviewMiniPlayer
+                      key={`${activeThreadKey}:${previewMiniPlayerSourceKey(shownPreviewMiniPlayer.source)}`}
+                      threadRef={activeThreadRef}
+                      miniPlayer={shownPreviewMiniPlayer}
+                    />
+                  ) : null}
+
+                  {embedded ? null : (
+                    <>
+                      <BranchRestoreConfirmHost
+                        threadKey={activeThreadKey}
+                        threadBranch={localCheckoutBranchMismatch?.threadBranch ?? ""}
+                        canWriteSourceControl={canWriteSourceControl}
+                        onConfirm={handleSwitchCheckoutToThreadStable}
+                      />
+
+                      <ThreadDetailsPanel
+                        anchor={threadPanelPopoverAnchorRef}
+                        handle={threadPanelPopoverHandle}
+                        forceNewWorktree={multipleModelSelections !== null}
+                        environmentId={activeThread.environmentId}
+                        threadId={activeThread.id}
+                        projectId={activeThread.projectId}
+                        worktreePath={activeThread.worktreePath}
+                        isServerThread={isServerThread}
+                        {...(draftId ? { draftId } : {})}
+                        activeProjectName={activeProject?.title}
+                        activeProjectScripts={activeProject ? activeProjectScripts : undefined}
+                        preferredScriptId={
+                          activeProject
+                            ? (lastInvokedScriptByProjectId[activeProject.id] ?? null)
+                            : null
+                        }
+                        keybindings={keybindings}
+                        availableEditors={availableEditors}
+                        showOpenInPicker={showOpenInPicker}
+                        openInShortcutEnabled={
+                          !(
+                            rightPanelOpen &&
+                            renderedRightPanelSurface?.kind === "file" &&
+                            renderedRightPanelSurface.attachment === undefined
+                          )
+                        }
+                        gitCwd={gitCwd}
+                        isGitRepo={isGitRepo}
+                        envLocked={envLocked}
+                        availableEnvironments={logicalProjectEnvironments}
+                        autoEnvironmentLabel={autoEnvironmentLabel}
+                        onAutoEnvironment={
+                          draftId &&
+                          !envLocked &&
+                          canAutoBalanceEnvironments &&
+                          loadBalancingSettings.loadBalancingEnabled
+                            ? onAutoEnvironmentStable
+                            : undefined
+                        }
+                        {...(canChangeEnvironment
+                          ? { onEnvironmentChange: onEnvironmentChangeStable }
+                          : {})}
+                        onEnvModeChange={onEnvModeChangeStable}
+                        envMode={envMode}
+                        {...(canOverrideServerThreadEnvMode
+                          ? {
+                              activeThreadBranchOverride: activeThreadBranch,
+                              onActiveThreadBranchOverrideChange: setPendingServerThreadBranch,
+                            }
+                          : {})}
+                        startFromOrigin={startFromOrigin}
+                        onStartFromOriginChange={onStartFromOriginChange}
+                        {...(canCheckoutPullRequestIntoThread
+                          ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
+                          : {})}
+                        onComposerFocusRequest={scheduleComposerFocusStable}
+                        {...(isServerThread && isGitRepo
+                          ? { onOpenChanges: openChangesFromThreadPanelStable }
+                          : {})}
+                        onRunProjectScript={runProjectScriptStable}
+                        onAddProjectScript={saveProjectScriptStable}
+                        onUpdateProjectScript={updateProjectScriptStable}
+                        onDeleteProjectScript={deleteProjectScriptStable}
+                        usage={{
+                          providerInstanceId: activeProviderInstanceId,
+                          providers: providerStatuses,
+                          sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
+                          contextWindow: activeContextWindow,
+                        }}
+                      />
+
+                      <PullRequestThreadDialogHost
+                        threadKey={activeThreadKey}
+                        environmentId={activeThread.environmentId}
+                        threadId={activeThread.id}
+                        cwd={activeProject?.workspaceRoot ?? null}
+                        onPrepared={handlePreparedPullRequestThreadStable}
+                      />
+                    </>
+                  )}
+                </ThreadFindCanvas>
               </div>
-            </div>
-
-            {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser && !embedded ? (
-              <PreviewSessionSync threadRef={activeThreadRef} />
-            ) : null}
-            {activeThreadRef && shownPreviewMiniPlayer && !embedded ? (
-              <ThreadPreviewMiniPlayer
-                key={`${activeThreadKey}:${previewMiniPlayerSourceKey(shownPreviewMiniPlayer.source)}`}
-                threadRef={activeThreadRef}
-                miniPlayer={shownPreviewMiniPlayer}
-              />
-            ) : null}
-
-            {embedded ? null : (
-              <>
-                <BranchRestoreConfirmHost
-                  threadKey={activeThreadKey}
-                  threadBranch={localCheckoutBranchMismatch?.threadBranch ?? ""}
-                  canWriteSourceControl={canWriteSourceControl}
-                  onConfirm={handleSwitchCheckoutToThreadStable}
-                />
-
-                <ThreadDetailsPanel
-                  anchor={threadPanelPopoverAnchorRef}
-                  handle={threadPanelPopoverHandle}
-                  forceNewWorktree={multipleModelSelections !== null}
-                  environmentId={activeThread.environmentId}
-                  threadId={activeThread.id}
-                  projectId={activeThread.projectId}
-                  worktreePath={activeThread.worktreePath}
-                  isServerThread={isServerThread}
-                  {...(draftId ? { draftId } : {})}
-                  activeProjectName={activeProject?.title}
-                  activeProjectScripts={activeProject ? activeProjectScripts : undefined}
-                  preferredScriptId={
-                    activeProject ? (lastInvokedScriptByProjectId[activeProject.id] ?? null) : null
-                  }
-                  keybindings={keybindings}
-                  availableEditors={availableEditors}
-                  showOpenInPicker={showOpenInPicker}
-                  openInShortcutEnabled={
-                    !(
-                      rightPanelOpen &&
-                      renderedRightPanelSurface?.kind === "file" &&
-                      renderedRightPanelSurface.attachment === undefined
-                    )
-                  }
-                  gitCwd={gitCwd}
-                  isGitRepo={isGitRepo}
-                  envLocked={envLocked}
-                  availableEnvironments={logicalProjectEnvironments}
-                  autoEnvironmentLabel={autoEnvironmentLabel}
-                  onAutoEnvironment={
-                    draftId &&
-                    !envLocked &&
-                    canAutoBalanceEnvironments &&
-                    loadBalancingSettings.loadBalancingEnabled
-                      ? onAutoEnvironmentStable
-                      : undefined
-                  }
-                  {...(canChangeEnvironment
-                    ? { onEnvironmentChange: onEnvironmentChangeStable }
-                    : {})}
-                  onEnvModeChange={onEnvModeChangeStable}
-                  envMode={envMode}
-                  {...(canOverrideServerThreadEnvMode
-                    ? {
-                        activeThreadBranchOverride: activeThreadBranch,
-                        onActiveThreadBranchOverrideChange: setPendingServerThreadBranch,
-                      }
-                    : {})}
-                  startFromOrigin={startFromOrigin}
-                  onStartFromOriginChange={onStartFromOriginChange}
-                  {...(canCheckoutPullRequestIntoThread
-                    ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
-                    : {})}
-                  onComposerFocusRequest={scheduleComposerFocusStable}
-                  {...(isServerThread && isGitRepo
-                    ? { onOpenChanges: openChangesFromThreadPanelStable }
-                    : {})}
-                  onRunProjectScript={runProjectScriptStable}
-                  onAddProjectScript={saveProjectScriptStable}
-                  onUpdateProjectScript={updateProjectScriptStable}
-                  onDeleteProjectScript={deleteProjectScriptStable}
-                  usage={{
-                    providerInstanceId: activeProviderInstanceId,
-                    providers: providerStatuses,
-                    sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
-                    contextWindow: activeContextWindow,
-                  }}
-                />
-
-                <PullRequestThreadDialogHost
-                  threadKey={activeThreadKey}
-                  environmentId={activeThread.environmentId}
-                  threadId={activeThread.id}
-                  cwd={activeProject?.workspaceRoot ?? null}
-                  onPrepared={handlePreparedPullRequestThreadStable}
-                />
-              </>
-            )}
-          </ThreadFindCanvas>
+            </>
+          )}
         </div>
 
         {embedded ? null : (

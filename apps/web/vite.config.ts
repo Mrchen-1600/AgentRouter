@@ -179,11 +179,16 @@ const renderScenariosProject = {
 
 function resolveDevProxyTarget(
   backendPort: string | undefined,
+  backendHost: string | undefined,
   wsUrl: string | undefined,
 ): string | undefined {
   const port = Number(backendPort?.trim());
   if (Number.isInteger(port) && port > 0) {
-    return `http://localhost:${port}/`;
+    // The server binds 127.0.0.1 by default; Windows resolves localhost to ::1 first, causing 502.
+    const normalizedHost = backendHost?.trim();
+    const targetHost =
+      normalizedHost === "::1" || normalizedHost === "[::1]" ? "[::1]" : "127.0.0.1";
+    return `http://${targetHost}:${port}/`;
   }
 
   // dev:desktop connects directly to the backend; derive its target from the explicit WebSocket URL.
@@ -207,7 +212,11 @@ function resolveDevProxyTarget(
   }
 }
 
-const devProxyTarget = resolveDevProxyTarget(process.env.AGENTROUTER_PORT, configuredWsUrl);
+const devProxyTarget = resolveDevProxyTarget(
+  process.env.AGENTROUTER_PORT,
+  process.env.AGENTROUTER_HOST,
+  configuredWsUrl,
+);
 
 // Brotli quality 5 encodes in hundreds of ms; default quality 11 would replace transfer stalls with encode stalls.
 function devCompressionPlugin(): Plugin {

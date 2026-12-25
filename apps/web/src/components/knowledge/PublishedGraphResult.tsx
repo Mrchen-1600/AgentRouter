@@ -53,29 +53,31 @@ export function PublishedGraphResult({
     : null;
   return report ? (
     <>
-      <Suspense fallback={<p role="status">正在显示成果…</p>}>
-        <ChatMarkdown
-          text={report.markdown}
-          cwd={undefined}
-          parseRawHtml={false}
-          renderContextReference={({ kind, contextId, label }) => {
-            const reference =
-              kind === GRAPH_RESULT_FILE_REFERENCE_KIND ? report.targets.get(contextId) : null;
-            return reference ? (
-              <button
-                type="button"
-                aria-label={`查看 ${reference.path} 第 ${reference.line} 行`}
-                className="cursor-pointer rounded-sm text-primary underline decoration-primary/50 underline-offset-2 hover:decoration-primary focus-visible:outline-2 focus-visible:outline-ring"
-                onClick={() => setTarget(reference)}
-              >
-                {label}
-              </button>
-            ) : (
-              <span>{label}</span>
-            );
-          }}
-        />
-      </Suspense>
+      <div className="min-w-0 overflow-x-auto">
+        <Suspense fallback={<p role="status">正在显示成果…</p>}>
+          <ChatMarkdown
+            text={report.markdown}
+            cwd={undefined}
+            parseRawHtml={false}
+            renderContextReference={({ kind, contextId, label }) => {
+              const reference =
+                kind === GRAPH_RESULT_FILE_REFERENCE_KIND ? report.targets.get(contextId) : null;
+              return reference ? (
+                <button
+                  type="button"
+                  aria-label={`查看 ${reference.path} 第 ${reference.line} 行`}
+                  className="cursor-pointer rounded-sm text-primary underline decoration-primary/50 underline-offset-2 hover:decoration-primary focus-visible:outline-2 focus-visible:outline-ring"
+                  onClick={() => setTarget(reference)}
+                >
+                  {label}
+                </button>
+              ) : (
+                <span>{label}</span>
+              );
+            }}
+          />
+        </Suspense>
+      </div>
       {report.hasReferences && !n.sha && (
         <p className="text-xs text-muted-foreground">该节点未固定代码版本。</p>
       )}

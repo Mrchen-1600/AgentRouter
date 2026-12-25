@@ -24,6 +24,7 @@ import { museModelCapabilities, resolveMuseReasoningEffort } from "./modelCatalo
 import type { ProviderTextGeneration } from "@agentrouter/provider-core/server/textGeneration";
 import {
   investigationUnsupported,
+  TaskGraphDraftOutput,
   TranscriptionPostProcessingOutput,
 } from "@agentrouter/provider-core/server/textGenerationOperations";
 import {
@@ -359,6 +360,16 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
         modelSelection: input.modelSelection,
       });
     });
+  const generateTaskGraphDraft: ProviderTextGeneration["generateTaskGraphDraft"] = Effect.fn(
+    "MuseTextGeneration.generateTaskGraphDraft",
+  )(function* (input) {
+    return yield* runMuseJson({
+      operation: "generateTaskGraphDraft",
+      prompt: input.prompt,
+      outputSchema: TaskGraphDraftOutput,
+      modelSelection: input.modelSelection,
+    });
+  });
   const generateReviewGuide: ProviderTextGeneration["generateReviewGuide"] = () =>
     Effect.fail(investigationUnsupported("generateReviewGuide", "Muse Code"));
   return {
@@ -368,5 +379,6 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     generateThreadTitle,
     generateReviewGuide,
     generateTranscriptionPostProcessing,
+    generateTaskGraphDraft,
   } satisfies ProviderTextGeneration;
 });

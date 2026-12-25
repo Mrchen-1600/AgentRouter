@@ -7,7 +7,7 @@ import type {
 } from "@agentrouter/contracts";
 import * as Schema from "effect/Schema";
 import { sanitizeNewRefName } from "@agentrouter/shared/git";
-import { workspaceRelativeFilePath } from "@agentrouter/shared/path";
+import { fileBasename, workspaceRelativeFilePath } from "@agentrouter/shared/path";
 import { toSortableTimestamp } from "@agentrouter/client-runtime/state/thread-sort";
 export { deriveLocalBranchNameFromRemoteRef, sanitizeNewRefName } from "@agentrouter/shared/git";
 
@@ -99,16 +99,33 @@ export const WORKTREE_SUBMODULES_LABELS: Record<WorktreeSubmodules, string> = {
   none: "Skip",
 };
 
-export function resolveCurrentWorkspaceLabel(activeWorktreePath: string | null): string {
-  return activeWorktreePath ? "Current worktree" : resolveEnvModeLabel("local");
+function resolveDirectoryDisplayName(path: string | null | undefined): string | null {
+  const trimmed = path?.trim();
+  if (!trimmed) return null;
+  const base = fileBasename(trimmed).trim();
+  if (!base || base === "/" || base === "\\") return null;
+  return base;
+}
+
+export function resolveCurrentWorkspaceLabel(
+  activeWorktreePath: string | null,
+  workspaceRoot?: string | null,
+): string {
+  if (activeWorktreePath) {
+    return resolveDirectoryDisplayName(activeWorktreePath) ?? "Current worktree";
+  }
+  return resolveDirectoryDisplayName(workspaceRoot) ?? resolveEnvModeLabel("local");
 }
 
 export function resolveLockedWorkspaceLabel(
   activeWorktreePath: string | null,
   effectiveEnvMode: EnvMode,
+  workspaceRoot?: string | null,
 ): string {
-  if (activeWorktreePath) return "Worktree";
-  return effectiveEnvMode === "worktree" ? resolveEnvModeLabel("worktree") : "Local checkout";
+  if (activeWorktreePath) return resolveDirectoryDisplayName(activeWorktreePath) ?? "Worktree";
+  return effectiveEnvMode === "worktree"
+    ? resolveEnvModeLabel("worktree")
+    : (resolveDirectoryDisplayName(workspaceRoot) ?? "Local checkout");
 }
 
 export interface PreviousWorktreeSeed {

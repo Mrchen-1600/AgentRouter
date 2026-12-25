@@ -13,8 +13,6 @@ import {
   ChevronRightIcon,
   FolderIcon,
   FolderOpenIcon,
-  FolderTreeIcon,
-  LayersIcon,
   PencilIcon,
   SparklesIcon,
   XIcon,
@@ -24,7 +22,6 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { useWorkspaceMutationRefresh } from "../../hooks/useWorkspaceMutationRefresh";
-import { cn } from "../../lib/utils";
 import {
   useQuietThreadProjection,
   useThreadShell,
@@ -47,7 +44,6 @@ import { RefreshIcon } from "../ui/refresh-icon";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { toastManager } from "../ui/toast";
 import {
-  buildSemanticFileGroups,
   extractThreadFileAttributions,
   formatAttributionBadge,
   mergeFileSemanticView,
@@ -127,8 +123,6 @@ function SavedNodeFiles({
 }
 
 const EMPTY_PROVIDERS: readonly ServerProvider[] = [];
-
-type ExplorerViewMode = "tree" | "grouped";
 
 interface TreeNode {
   readonly path: string;
@@ -224,10 +218,8 @@ export function SemanticFileExplorer({
   workspaceMutationId,
 }: SemanticFileExplorerProps) {
   const { resolvedTheme } = useTheme();
-  const [viewMode, setViewMode] = useState<ExplorerViewMode>("tree");
   const [query, setQuery] = useState("");
   const [expandedDirs, setExpandedDirs] = useState<ReadonlySet<string>>(() => new Set());
-  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [taskOutputsExpanded, setTaskOutputsExpanded] = useState(true);
   const [editingPath, setEditingPath] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
@@ -330,18 +322,6 @@ export function SemanticFileExplorer({
     (item) => item.entry.kind === "file" && item.isCurrentTaskOutput,
   );
   const treeNodes = buildFlattenedTree(mergedItems, expandedDirs, query);
-  const groups = buildSemanticFileGroups(
-    query.trim()
-      ? mergedItems.filter((item) => {
-          const needle = query.trim().toLowerCase();
-          return (
-            item.relativePath.toLowerCase().includes(needle) ||
-            (item.summary?.toLowerCase().includes(needle) ?? false) ||
-            (item.attribution?.agentLabel.toLowerCase().includes(needle) ?? false)
-          );
-        })
-      : mergedItems,
-  );
 
   const dispatchLazyGenerate = useEffectEvent((batch: readonly string[]) => {
     void runGenerate({
@@ -388,15 +368,6 @@ export function SemanticFileExplorer({
         next.add(dirPath);
         void load(dirPath);
       }
-      return next;
-    });
-  };
-
-  const toggleGroup = (groupId: string) => {
-    setCollapsedGroups((previous) => {
-      const next = new Set(previous);
-      if (next.has(groupId)) next.delete(groupId);
-      else next.add(groupId);
       return next;
     });
   };
@@ -622,37 +593,6 @@ export function SemanticFileExplorer({
             <TooltipPopup>生成/刷新当前目录文件一句话说明</TooltipPopup>
           </Tooltip>
         </div>
-
-        <div className="inline-flex w-fit items-center gap-0.5 rounded-lg border border-border/70 bg-muted/50 p-0.5 shadow-2xs">
-          <button
-            type="button"
-            aria-pressed={viewMode === "tree"}
-            onClick={() => setViewMode("tree")}
-            className={cn(
-              "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md px-2 text-2xs transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              viewMode === "tree"
-                ? "bg-background font-medium text-foreground shadow-xs ring-1 ring-inset ring-border/60"
-                : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
-            )}
-          >
-            <FolderTreeIcon className="size-3 shrink-0" />
-            <span>目录结构</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={viewMode === "grouped"}
-            onClick={() => setViewMode("grouped")}
-            className={cn(
-              "inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md px-2 text-2xs transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              viewMode === "grouped"
-                ? "bg-background font-medium text-foreground shadow-xs ring-1 ring-inset ring-border/60"
-                : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
-            )}
-          >
-            <LayersIcon className="size-3 shrink-0" />
-            <span>按 Agent 分组</span>
-          </button>
-        </div>
       </div>
 
       {error ? (
@@ -670,7 +610,7 @@ export function SemanticFileExplorer({
           <SavedNodeFiles threadRef={threadRef} projectId={projectId} />
         ) : !ready && error ? null : !ready && directoryEntries.length === 0 ? (
           <div className="px-2 py-4 text-xs text-muted-foreground">正在加载工作区文件...</div>
-        ) : viewMode === "tree" ? (
+        ) : (
           <>
             {currentTaskOutputs.length > 0 && !query.trim() ? (
               <div className="mb-3 rounded-xl border border-border/75 bg-muted/40 p-2.5 shadow-2xs">
@@ -742,58 +682,6 @@ export function SemanticFileExplorer({
               </div>
             )}
           </>
-        ) : groups.length === 0 ? (
-          <div className="px-2 py-4 text-xs text-muted-foreground">未找到匹配的文件</div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {groups.map((group) => {
-              const collapsed = collapsedGroups.has(group.id);
-              return (
-                <div
-                  key={group.id}
-                  className="rounded-lg border border-border/70 bg-muted/15 p-1.5"
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleGroup(group.id)}
-                    className="flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left hover:bg-muted/40"
-                  >
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      {collapsed ? (
-                        <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                      ) : (
-                        <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                      )}
-                      <span className="truncate text-xs font-semibold text-foreground">
-                        {group.title}
-                      </span>
-                      {group.subtitle ? (
-                        <span className="truncate text-2xs text-muted-foreground">
-                          {group.subtitle}
-                        </span>
-                      ) : null}
-                    </div>
-                    <Badge size="sm" variant="secondary">
-                      {group.items.length}
-                    </Badge>
-                  </button>
-                  {!collapsed ? (
-                    <div className="mt-1 flex flex-col gap-0.5">
-                      {group.items.map((item) =>
-                        renderFileRow(item, {
-                          displayLabel: item.relativePath.slice(
-                            item.relativePath.lastIndexOf("/") + 1,
-                          ),
-                          depth: 0,
-                          showDirHint: true,
-                        }),
-                      )}
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
         )}
       </div>
     </div>

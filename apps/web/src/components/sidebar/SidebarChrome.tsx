@@ -182,8 +182,14 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 function SidebarBrandMark() {
   return (
     <span className="inline-flex min-w-0 items-center gap-2 text-sm font-semibold tracking-tight">
-      <span className="nebula-brand-badge inline-flex size-6 shrink-0 items-center justify-center rounded-lg">
-        <img src="/favicon-32x32.png" alt="" width={14} height={14} className="rounded-xs" />
+      <span className="nebula-brand-badge inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+        <img
+          src="/apple-touch-icon.png"
+          alt=""
+          width={24}
+          height={24}
+          className="size-full object-cover"
+        />
       </span>
       <span className="truncate">AgentRouter</span>
     </span>

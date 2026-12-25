@@ -292,6 +292,7 @@ function createTextGeneration(
     generateReviewGuide: () => Effect.succeed({ stops: [] }),
     generateTranscriptionPostProcessing: () =>
       Effect.succeed({ transcription: "processed transcript" }),
+    generateTaskGraphDraft: () => Effect.succeed({ goal: "goal", projectContext: "", nodes: [] }),
     ...overrides,
   };
 
@@ -343,6 +344,7 @@ function createTextGeneration(
     generateReviewGuide: (input) => implementation.generateReviewGuide(input),
     generateTranscriptionPostProcessing: (input) =>
       implementation.generateTranscriptionPostProcessing(input),
+    generateTaskGraphDraft: (input) => implementation.generateTaskGraphDraft(input),
   };
 }
 

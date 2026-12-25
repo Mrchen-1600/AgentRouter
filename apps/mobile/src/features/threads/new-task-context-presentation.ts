@@ -1,4 +1,5 @@
 import { sanitizeNewRefName } from "@agentrouter/shared/git";
+import { fileBasename } from "@agentrouter/shared/path";
 import { sourceControlClients } from "@agentrouter/client-runtime/source-control-clients";
 import { resolveSendEnvMode } from "@agentrouter/shared/projectSettings";
 import type { ComposerDraftWorkspaceSelection } from "../../state/use-composer-drafts";
@@ -15,14 +16,26 @@ export function resolveNewTaskWorkspaceSelection(input: {
   return input.isGitRepo ? selection : { mode, branch: null, worktreePath: null };
 }
 
+function resolveDirectoryName(path: string | null | undefined): string | null {
+  const trimmed = path?.trim();
+  if (!trimmed) return null;
+  const base = fileBasename(trimmed).trim();
+  if (!base || base === "/" || base === "\\") return null;
+  return base;
+}
+
 export function resolveNewTaskWorkspaceLabel(input: {
   readonly workspaceMode: WorkspaceMode;
   readonly worktreePath: string | null;
-}): "Current checkout" | "Current worktree" | "New worktree" {
+  readonly workspaceRoot?: string | null;
+}): string {
   if (input.workspaceMode === "worktree") {
     return "New worktree";
   }
-  return input.worktreePath ? "Current worktree" : "Current checkout";
+  if (input.worktreePath) {
+    return resolveDirectoryName(input.worktreePath) ?? "Current worktree";
+  }
+  return resolveDirectoryName(input.workspaceRoot) ?? "Current checkout";
 }
 
 export function resolveNewTaskBranchWorktreePath(input: {

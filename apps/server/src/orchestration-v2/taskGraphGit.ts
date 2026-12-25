@@ -252,6 +252,20 @@ export const makeGraphGit = Effect.gen(function* () {
       Effect.mapError(() => fail("项目仓库不包含父工作区基线；不能创建独立 worktree。")),
       Effect.asVoid,
     );
+  const hasAncestors = Effect.fn("TaskGraphGit.hasAncestors")(function* (
+    cwd: string,
+    target: string,
+    ancestors: readonly string[],
+  ) {
+    for (const ancestor of ancestors) {
+      if (
+        (yield* run(cwd, ["merge-base", "--is-ancestor", ancestor, target], true)).exitCode !== 0
+      ) {
+        return false;
+      }
+    }
+    return true;
+  });
   return {
     head,
     branch,
@@ -263,5 +277,6 @@ export const makeGraphGit = Effect.gen(function* () {
     readResultFile,
     files,
     requireBase,
+    hasAncestors,
   };
 });

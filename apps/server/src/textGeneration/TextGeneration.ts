@@ -47,7 +47,8 @@ type TextGenerationOp =
   | "generateBranchName"
   | "generateThreadTitle"
   | "generateReviewGuide"
-  | "generateTranscriptionPostProcessing";
+  | "generateTranscriptionPostProcessing"
+  | "generateTaskGraphDraft";
 
 const resolveInstance = (
   registry: ProviderInstanceRegistry.ProviderInstanceRegistry["Service"],
@@ -160,6 +161,11 @@ export const make = Effect.gen(function* () {
         input.modelSelection,
         (service, modelSelection) =>
           service.generateTranscriptionPostProcessing({ ...input, modelSelection }),
+      );
+    }),
+    generateTaskGraphDraft: Effect.fn("TextGeneration.generateTaskGraphDraft")(function (input) {
+      return generate("generateTaskGraphDraft", input.modelSelection, (service, modelSelection) =>
+        service.generateTaskGraphDraft({ ...input, modelSelection }),
       );
     }),
     generateThreadTitle: Effect.fn("TextGeneration.generateThreadTitle")(function (input) {

@@ -3,6 +3,8 @@ import { fileBasename } from "@agentrouter/shared/path";
 import {
   ArrowRightIcon,
   BotIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   Clock3Icon,
   CpuIcon,
   FileCode2Icon,
@@ -59,6 +61,41 @@ const EVENT_KIND_KEYS: Readonly<Record<ProcessEvent["kind"], keyof typeof worksp
   error: "gittree.event.error",
   retry: "gittree.event.retry",
 };
+
+function mapGraphStateToStatusCode(state: string): string {
+  switch (state) {
+    case "completed":
+      return "completed";
+    case "running":
+    case "starting":
+      return "running";
+    case "waiting":
+    case "needs_report":
+    case "awaiting_artifact":
+    case "pending":
+      return "waiting";
+    case "failed":
+    case "conflict":
+    case "handoff_failed":
+      return "failed";
+    case "cancelling":
+    case "cancelled":
+    case "interrupted":
+      return "interrupted";
+    default:
+      return "idle";
+  }
+}
+
+function formatActivityTime(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const h = String(date.getHours()).padStart(2, "0");
+  const m = String(date.getMinutes()).padStart(2, "0");
+  const s = String(date.getSeconds()).padStart(2, "0");
+  return `${h}:${m}:${s}`;
+}
 
 function computeTotalDurationLabel(events: readonly ProcessEvent[]): string | null {
   let firstMs = Number.POSITIVE_INFINITY;
@@ -126,6 +163,7 @@ export default function AgentRouterGitTree({
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [unavailableEventId, setUnavailableEventId] = useState<string | null>(null);
   const [compact, setCompact] = useState(false);
+  const [graphActivityExpanded, setGraphActivityExpanded] = useState(true);
 
   const mainLane = data.lanes.find((lane) => !lane.isSubagent) ?? data.lanes[0] ?? null;
   const activeLane: ProcessLane | null =
@@ -192,33 +230,114 @@ export default function AgentRouterGitTree({
   };
 
   const activeLaneIds = new Set(data.lanes.map((lane) => lane.id));
+  const graphActivityItems = (() => {
+    const raw = graph?.activity;
+    if (!raw || raw.length === 0) return [];
+    const deduped: Array<(typeof raw)[number]> = [];
+    for (const item of [...raw].reverse()) {
+      const prev = deduped[deduped.length - 1];
+      if (
+        prev &&
+        prev.node === item.node &&
+        prev.state === item.state &&
+        prev.detail === item.detail
+      ) {
+        continue;
+      }
+      deduped.push(item);
+      if (deduped.length >= 16) break;
+    }
+    return deduped;
+  })();
+  const completedGraphNodes =
+    graph?.attempts.filter((attempt) => attempt.state === "completed").length ?? 0;
+  const totalGraphNodes = graph?.plan.nodes.length ?? 0;
 
   return (
     <section
       className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground"
       aria-label={t("gittree.ariaLabel")}
     >
-      {!!graph?.activity?.length && !graph.viewedAttempt && (
-        <details
-          className="max-h-64 shrink-0 overflow-y-auto border-b border-border px-4 py-2 text-xs"
-          open
-        >
-          <summary className="cursor-pointer font-medium">
-            任务图活动 · {graph.activity.length}
-          </summary>
-          <ol>
-            {graph.activity
-              .slice(-12)
-              .reverse()
-              .map((a) => (
-                <li key={a.revision} className="mt-1">
-                  {graph.plan.nodes.find((n) => n.id === a.node)?.title} ·{" "}
-                  {graphStateLabel[a.state]}
-                  {a.detail ? ` · ${a.detail}` : ""}
-                </li>
-              ))}
-          </ol>
-        </details>
+      {graph && graphActivityItems.length > 0 && !graph.viewedAttempt && (
+        <div className="shrink-0 border-b border-border/80 bg-muted/20">
+          <button
+            type="button"
+            aria-expanded={graphActivityExpanded}
+            onClick={() => setGraphActivityExpanded((prev) => !prev)}
+            className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/40"
+          >
+            <div className="flex min-w-0 items-center gap-1.5">
+              {graphActivityExpanded ? (
+                <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              ) : (
+                <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              )}
+              <span className="text-xs font-semibold tracking-tight text-foreground">
+                任务图活动
+              </span>
+              <span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-3xs tabular-nums text-muted-foreground">
+                {graph.activity?.length ?? 0}
+              </span>
+            </div>
+            {totalGraphNodes > 0 ? (
+              <span className="shrink-0 font-mono text-3xs tabular-nums text-muted-foreground">
+                {completedGraphNodes}/{totalGraphNodes} 已完成
+              </span>
+            ) : null}
+          </button>
+          {graphActivityExpanded ? (
+            <ol className="max-h-60 space-y-1.5 overflow-y-auto px-3 pb-3">
+              {graphActivityItems.map((a) => {
+                const nodeTitle = graph.plan.nodes.find((n) => n.id === a.node)?.title ?? a.node;
+                const statusCode = mapGraphStateToStatusCode(a.state);
+                const stateLabel = graphStateLabel[a.state];
+                const timeLabel = formatActivityTime(a.at);
+                const detailText = a.detail && a.detail !== stateLabel ? a.detail : null;
+                return (
+                  <li
+                    key={a.revision}
+                    className="rounded-lg border border-border/60 bg-background/85 px-2.5 py-2 shadow-2xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "mt-0.5 size-1.5 shrink-0 rounded-full",
+                            resolveStatusDotClass(statusCode),
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate text-xs font-medium text-foreground">
+                          {nodeTitle}
+                        </span>
+                      </div>
+                      <span
+                        className={cn(
+                          "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-3xs font-medium",
+                          resolveStatusPillClass(statusCode),
+                        )}
+                      >
+                        {stateLabel}
+                      </span>
+                    </div>
+                    {detailText || timeLabel ? (
+                      <div className="mt-1 flex items-baseline justify-between gap-2 pl-3">
+                        <span className="min-w-0 text-2xs leading-relaxed text-muted-foreground">
+                          {detailText ?? ""}
+                        </span>
+                        {timeLabel ? (
+                          <span className="shrink-0 font-mono text-3xs tabular-nums text-muted-foreground/75">
+                            {timeLabel}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+          ) : null}
+        </div>
       )}
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 px-4 py-3">
         <div className="min-w-0 flex-1">
@@ -398,8 +517,14 @@ export default function AgentRouterGitTree({
             <p>{t("gittree.loadingSubagent")}</p>
           </div>
         ) : visibleEvents.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-xs text-muted-foreground">
-            <p>{isSubagentView ? t("gittree.emptySubagentEvents") : t("gittree.noEvents")}</p>
+          <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center text-xs leading-relaxed text-muted-foreground">
+            <p>
+              {isSubagentView
+                ? t("gittree.emptySubagentEvents")
+                : graphActivityItems.length > 0
+                  ? t("gittree.noMainEventsWithGraph")
+                  : t("gittree.noEvents")}
+            </p>
           </div>
         ) : (
           <div className="relative space-y-1">
