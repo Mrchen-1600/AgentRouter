@@ -6,7 +6,12 @@ import {
   type GraphRecord,
 } from "@agentrouter/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { graphAttentionSummary, graphNodeSummaryText, newGraphNode } from "./taskGraphs.ts";
+import {
+  graphAttentionSummary,
+  graphNodeActions,
+  graphNodeSummaryText,
+  newGraphNode,
+} from "./taskGraphs.ts";
 
 const model = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6" };
 
@@ -77,5 +82,26 @@ describe("taskGraphs helpers", () => {
     expect(summary.runningCount).toBe(0);
     expect(summary.label).toBe("需你处理 (1)");
     expect(graphNodeSummaryText(record.attempts[0]!)).toBe("已提交成果摘要");
+  });
+
+  it("exposes checkpoint resume only when an interrupted/failed/cancelled node has an existing child thread", () => {
+    const base = {
+      id: "impl",
+      attempt: 1,
+      roleLabel: "开发",
+      rolePrompt: "实现",
+      model,
+      mode: "full-access" as const,
+    };
+    expect(
+      graphNodeActions({ ...base, state: "interrupted", child: ThreadId.make("child-1") }),
+    ).toMatchObject({ resume: true, retry: true });
+    expect(graphNodeActions({ ...base, state: "interrupted" })).toMatchObject({
+      resume: false,
+      retry: true,
+    });
+    expect(
+      graphNodeActions({ ...base, state: "conflict", child: ThreadId.make("child-1") }),
+    ).toMatchObject({ resume: false, retry: true });
   });
 });

@@ -105,6 +105,10 @@ const isReady = (g: GraphRecord, n: GraphNode) =>
   n.after.every((id) =>
     g.attempts.some((a) => a.id === id && a.state === "completed" && a.handoff),
   );
+const POST_SUBMIT_SETTLE_DELAY = "20 seconds";
+const GRAPH_RESUME_INSTRUCTIONS =
+  "上一轮任务中断，现在从当前检查点继续执行。请基于已有对话进度以及当前工作区/worktree 中已保留的改动继续完成剩余工作，不要从头重复已完成部分。全部完成后调用 task_graph_report（action=submit）提交最终成果；如需操作人补充信息请调用 task_graph_report（action=ask）。";
+
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient,
     threads = yield* Threads.ThreadManagementService,
@@ -118,6 +122,7 @@ const make = Effect.gen(function* () {
   const adapters = yield* ProviderAdapterRegistryV2;
   const knowledge = yield* KnowledgeService;
   const sessions = yield* ProviderSessionManagerV2;
+  const postSubmitTimers = new Set<string>();
   const folders = yield* ManagedProjectFolders;
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -570,6 +575,48 @@ const make = Effect.gen(function* () {
         !["completed", "failed", "cancelled", "rolled_back", "interrupted"].includes(run.status)
       ) {
         if (n.state !== "cancelling" && run) {
+          const submittedThisRun = n.submission?.runId === run.id;
+          if (submittedThisRun) {
+            const { turnItems } = yield* threads
+              .getThreadRecords(n.child, ["turnItems"], {
+                turnItemRunId: run.id,
+                turnItemTypes: ["run_interrupt_request"],
+              })
+              .pipe(Effect.mapError(storageError));
+            if (
+              turnItems.some((item) => item.type === "run_interrupt_request" && item.unresponsiveAt)
+            ) {
+              // The deliverable is already stored and the wedged provider refused to exit; settle now.
+              let settled: GraphAttempt = {
+                ...n,
+                state: "completed",
+                runId: run.id,
+                result: n.submission?.summary ?? n.result ?? "",
+                stage: "已收件，强制收尾完成",
+              };
+              if (node.workspace !== "shared") {
+                settled = yield* capture(g, settled);
+              }
+              if (settled.state === "completed") {
+                settled = yield* publish(g, settled).pipe(
+                  Effect.catch((e) =>
+                    Effect.succeed({
+                      ...settled,
+                      state: "handoff_failed" as const,
+                      result: e.message.slice(0, 8000),
+                    }),
+                  ),
+                );
+              }
+              g = yield* put(setNode(g, settled));
+              continue;
+            }
+            yield* schedulePostSubmitSettle(
+              { projectId: g.projectId, threadId: g.threadId },
+              n.child,
+              run.id,
+            );
+          }
           const shell =
             run.status === "waiting"
               ? undefined
@@ -588,13 +635,15 @@ const make = Effect.gen(function* () {
             ? "等你回答"
             : state === "waiting"
               ? "等待原请求处理"
-              : run.status === "preparing"
-                ? "准备工作区"
-                : run.status === "starting"
-                  ? "正在启动，尚无模型输出"
-                  : run.status === "queued"
-                    ? "已排队"
-                    : "模型运行中";
+              : submittedThisRun
+                ? "已收件，等待本轮结束"
+                : run.status === "preparing"
+                  ? "准备工作区"
+                  : run.status === "starting"
+                    ? "正在启动，尚无模型输出"
+                    : run.status === "queued"
+                      ? "已排队"
+                      : "模型运行中";
           if (n.state !== state || n.runId !== run.id || n.stage !== stage) {
             const { question, ...rest } = n;
             g = yield* put(
@@ -649,32 +698,34 @@ const make = Effect.gen(function* () {
         submitted = n.submission?.runId === run.id;
       const { question, ...rest } = n;
       const state =
-        run.status === "completed"
-          ? submitted && !stopped
-            ? "completed"
-            : stopped
+        submitted && !stopped
+          ? "completed"
+          : run.status === "completed"
+            ? stopped
               ? "cancelled"
               : question?.runId === run.id
                 ? "waiting"
                 : "needs_report"
-          : run.status === "cancelled" || (stopped && run.status === "interrupted")
-            ? "cancelled"
-            : run.status === "failed"
-              ? "failed"
-              : "interrupted";
+            : run.status === "cancelled" || (stopped && run.status === "interrupted")
+              ? "cancelled"
+              : run.status === "failed"
+                ? "failed"
+                : "interrupted";
       n = {
         ...rest,
         ...(question?.runId === run.id && state === "waiting" ? { question } : {}),
         state,
         runId: run.id,
-        result,
+        result: state === "completed" && !result ? (n.submission?.summary ?? "") : result,
         stage: stopped
           ? run.status === "completed"
             ? "回合先结束，已取消后续调度"
             : state === "cancelled"
               ? "已停止"
               : "停止期间运行失败"
-          : "本轮已结束",
+          : submitted && run.status !== "completed"
+            ? "已收件，自动收尾完成"
+            : "本轮已结束",
       };
       if (n.state === "completed" && node.workspace !== "shared") {
         n = yield* capture(g, n);
@@ -732,6 +783,59 @@ const make = Effect.gen(function* () {
   }
   const locked = <A, E, R>(a: GraphAddress, e: Effect.Effect<A, E, R>) =>
     withWorkspaceLease(ref(a), e);
+  // Antigravity/ACP turns can stay open after `task_graph_report(submit)` finishes; settle them after a grace window.
+  const schedulePostSubmitSettle = (
+    address: GraphAddress,
+    child: ThreadId,
+    runId: RunId,
+  ): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      const timerKey = `${child}:${runId}`;
+      if (postSubmitTimers.has(timerKey)) return Effect.void;
+      postSubmitTimers.add(timerKey);
+      return Effect.sleep(POST_SUBMIT_SETTLE_DELAY).pipe(
+        Effect.andThen(
+          locked(
+            address,
+            Effect.gen(function* () {
+              const g = yield* load(address);
+              const n = g?.attempts.find((candidate) => candidate.child === child);
+              if (!g || !n || n.state !== "running" || n.submission?.runId !== runId) {
+                return;
+              }
+              const records = yield* threads
+                .getThreadRecords(child, ["runs"])
+                .pipe(Effect.orElseSucceed(() => null));
+              const currentRun = records?.runs.find((candidate) => candidate.id === runId);
+              if (!currentRun || Threads.isTerminalRunStatus(currentRun.status)) return;
+              const shell = yield* threads
+                .getThreadShell(child)
+                .pipe(Effect.orElseSucceed(() => null));
+              if (
+                shell?.activeRunId === runId &&
+                shell.pendingRuntimeRequest !== null &&
+                shell.pendingRuntimeRequest.blocking !== false &&
+                shell.pendingRuntimeRequest.kind !== "dynamic_tool_call"
+              ) {
+                return;
+              }
+              yield* threads
+                .interruptThread({
+                  projectId: address.projectId,
+                  threadId: child,
+                  commandId: CommandId.make(`graph:settle-submit:${keyed(g, n)}:${runId}`),
+                  runId,
+                  reason: "任务图节点成果已收件，自动结束本轮。",
+                })
+                .pipe(Effect.ignore);
+            }),
+          ).pipe(Effect.ignore),
+        ),
+        Effect.ensuring(Effect.sync(() => postSubmitTimers.delete(timerKey))),
+        Effect.forkIn(scope),
+        Effect.asVoid,
+      );
+    });
   const acceptReport = Effect.fn("TaskGraph.acceptReport")(function* (
     child: ThreadId,
     runId: RunId,
@@ -801,6 +905,9 @@ const make = Effect.gen(function* () {
           )
           .pipe(Effect.mapError((e) => (e._tag === "GraphError" ? e : storageError())));
         yield* PubSub.publish(changes, g.threadId);
+        if (input.action === "submit") {
+          yield* schedulePostSubmitSettle(location.address, child, runId);
+        }
         return { key: input.key, status: "received" as const };
       }),
     );
@@ -974,6 +1081,68 @@ const make = Effect.gen(function* () {
               ? "cancelled"
               : "cancelling",
           };
+        } else if (
+          action.type === "resume" &&
+          n.child &&
+          ["failed", "interrupted", "cancelled"].includes(n.state)
+        ) {
+          const planNode = old.plan.nodes.find((candidate) => candidate.id === n.id);
+          const childShell = yield* threads
+            .getThreadShell(n.child)
+            .pipe(Effect.mapError(storageError));
+          if (!childShell || childShell.projectId !== old.projectId)
+            return yield* fail("原节点线程不可用，请点击「重新开始」发起新尝试。");
+          if (planNode && planNode.workspace !== "shared") {
+            const worktreeExists = childShell.worktreePath
+              ? yield* fs.exists(childShell.worktreePath).pipe(Effect.orElseSucceed(() => false))
+              : false;
+            if (!worktreeExists)
+              return yield* fail("原节点工作区目录不可用，请点击「重新开始」重建工作区。");
+          }
+          if (n.submission) {
+            let settled: GraphAttempt = {
+              ...n,
+              state: "completed",
+              result: n.submission.summary,
+              stage: "已沿用收件成果完成",
+            };
+            if (planNode && planNode.workspace !== "shared") {
+              settled = yield* capture(old, settled);
+            }
+            if (settled.state === "completed") {
+              settled = yield* publish(old, settled).pipe(
+                Effect.catch((e) =>
+                  Effect.succeed({
+                    ...settled,
+                    state: "handoff_failed" as const,
+                    result: e.message.slice(0, 8000),
+                  }),
+                ),
+              );
+            }
+            updated = settled;
+          } else {
+            const sent = yield* threads
+              .sendToThread({
+                projectId: old.projectId,
+                threadId: n.child,
+                commandId: CommandId.make(`graph:resume:${keyed(old, n)}:${old.generation + 1}`),
+                messageId: MessageId.make(`graph-resume:${keyed(old, n)}:${old.generation + 1}`),
+                mode: "queue",
+                createdBy: "user",
+                creationSource: "server",
+                attachments: [],
+                text: GRAPH_RESUME_INSTRUCTIONS,
+              })
+              .pipe(Effect.mapError((e) => fail(e.message)));
+            const { question: _question, stopRequest: _stopRequest, ...rest } = n;
+            updated = {
+              ...rest,
+              state: "running",
+              stage: "已从断点继续执行",
+              runId: sent.run.id,
+            };
+          }
         } else if (action.type === "retry" && n.state === "handoff_failed")
           updated = { ...(yield* publish(old, n)), state: "completed" };
         else if (

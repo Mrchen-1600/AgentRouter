@@ -900,6 +900,117 @@ it.effect(
           .message,
         "不在此报告的引用",
       );
+
+      // Verify checkpoint resume in the same child thread and post-submit completion on interrupt.
+      const resumeAddr = { projectId, threadId: ThreadId.make("synthetic-graph-resume") };
+      const resumePlan: GraphPlan = {
+        model: modelSelection,
+        mode: "approval-required",
+        goal: "断点续跑与收件收尾验证",
+        projectContext: "断点续跑测试背景",
+        nodes: [
+          {
+            id: "R",
+            role: "backend",
+            title: "后端调研",
+            task: "分析后端架构",
+            after: [],
+            workspace: "shared",
+          },
+        ],
+      };
+      const resumeDraft = yield* graphs.change({
+        ...resumeAddr,
+        revision: 0,
+        action: { type: "save", plan: resumePlan },
+      });
+      const resumeStarted = yield* graphs.change({
+        ...resumeAddr,
+        revision: resumeDraft.revision,
+        action: {
+          type: "start",
+          plan: resumePlan,
+          promptDigest: rolePromptDigest([
+            [
+              "R",
+              renderAgentRole(projectAgentRole("backend")!, {
+                projectContext: resumePlan.projectContext,
+                graphGoal: resumePlan.goal,
+                task: "分析后端架构",
+              }).text!,
+            ],
+          ]),
+        },
+      });
+      const resumeChild = resumeStarted.attempts[0]!.child!;
+      const initialRun = (yield* threads.getThreadProjection(resumeChild)).runs[0]!;
+      const interruptAt = yield* DateTime.now;
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make(`interrupt:${initialRun.id}`),
+            type: "run.updated",
+            threadId: resumeChild,
+            runId: initialRun.id,
+            occurredAt: interruptAt,
+            payload: { ...initialRun, status: "interrupted", completedAt: interruptAt },
+          },
+        ],
+      });
+      const interruptedGraph = Option.getOrThrow(
+        yield* graphs.watch(resumeAddr).pipe(
+          Stream.filter(
+            (g) =>
+              g?.attempts[0]?.state === "interrupted" &&
+              g.phase === "blocked" &&
+              g.notified === `${g.generation}:blocked`,
+          ),
+          Stream.runHead,
+        ),
+      );
+      const resumedGraph = yield* graphs.change({
+        ...resumeAddr,
+        revision: interruptedGraph!.revision,
+        action: { type: "resume", node: "R" },
+      });
+      assert.equal(resumedGraph.attempts[0]?.child, resumeChild);
+      assert.equal(resumedGraph.attempts[0]?.attempt, 1);
+      assert.isTrue(["starting", "running"].includes(resumedGraph.attempts[0]!.state));
+      const resumedRunId = resumedGraph.attempts[0]!.runId!;
+      assert.notEqual(resumedRunId, initialRun.id);
+      yield* graphs.acceptReport(resumeChild, resumedRunId, {
+        action: "submit",
+        key: "resumed-submit",
+        summary: "断点续跑完成",
+        body: "完整的后端架构调研报告",
+      });
+      const resumedRun = (yield* threads.getThreadProjection(resumeChild)).runs.find(
+        (candidate) => candidate.id === resumedRunId,
+      )!;
+      const settleAt = yield* DateTime.now;
+      yield* sink.write({
+        events: [
+          {
+            id: EventId.make(`post-submit-interrupt:${resumedRunId}`),
+            type: "run.updated",
+            threadId: resumeChild,
+            runId: resumedRunId,
+            occurredAt: settleAt,
+            payload: { ...resumedRun, status: "interrupted", completedAt: settleAt },
+          },
+        ],
+      });
+      const resumedDone = Option.getOrThrow(
+        yield* graphs.watch(resumeAddr).pipe(
+          Stream.filter((g) => g?.phase === "completed"),
+          Stream.runHead,
+        ),
+      );
+      assert.equal(resumedDone!.attempts[0]?.state, "completed");
+      assert.include(
+        (yield* board.read(resumedDone!.attempts[0]!.handoff!, resumeAddr.threadId)).content,
+        "完整的后端架构调研报告",
+      );
     }).pipe(Effect.provide(layer));
   },
 );

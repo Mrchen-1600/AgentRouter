@@ -195,6 +195,7 @@ export const graphNodeActions = (node: GraphAttempt) => ({
     "conflict",
     "awaiting_artifact",
   ].includes(node.state),
+  resume: Boolean(node.child) && ["failed", "interrupted", "cancelled"].includes(node.state),
   retry: ["failed", "interrupted", "cancelled", "conflict", "handoff_failed"].includes(node.state),
   capture: node.state === "awaiting_artifact",
 });

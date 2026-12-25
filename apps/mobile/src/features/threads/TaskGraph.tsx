@@ -968,42 +968,48 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                           {diff.data?.truncated ? "（预览已截断）" : ""}
                         </Text>
                       )}
-                      {(["cancel", "retry", "capture"] as const)
+                      {(["cancel", "resume", "retry", "capture"] as const)
                         .filter(
                           (k) =>
                             graphNodeActions(n)[k] &&
                             r.attempts.some((v) => v.id === n.id && v.attempt === n.attempt),
                         )
-                        .map((k) => (
-                          <Action
-                            key={k}
-                            label={
-                              {
-                                cancel: "取消节点",
-                                retry: "继续或重试",
-                                capture: n.files?.length ? "确认取舍并固定版本" : "重新检查工作区",
-                              }[k]
-                            }
-                            disabled={!can || busy}
-                            click={() =>
-                              void send(
-                                k === "capture"
-                                  ? {
-                                      type: k,
-                                      node: n.id,
-                                      ...(n.files?.length
-                                        ? {
-                                            include: n.files.filter(
-                                              (f) => !(excluded[n.id] ?? []).includes(f),
-                                            ),
-                                          }
-                                        : {}),
-                                    }
-                                  : { type: k, node: n.id },
-                              )
-                            }
-                          />
-                        ))}
+                        .map((k) => {
+                          const nodeActions = graphNodeActions(n);
+                          return (
+                            <Action
+                              key={k}
+                              label={
+                                {
+                                  cancel: "取消节点",
+                                  resume: "从断点继续",
+                                  retry: nodeActions.resume ? "重新开始" : "重试",
+                                  capture: n.files?.length
+                                    ? "确认取舍并固定版本"
+                                    : "重新检查工作区",
+                                }[k]
+                              }
+                              disabled={!can || busy}
+                              click={() =>
+                                void send(
+                                  k === "capture"
+                                    ? {
+                                        type: k,
+                                        node: n.id,
+                                        ...(n.files?.length
+                                          ? {
+                                              include: n.files.filter(
+                                                (f) => !(excluded[n.id] ?? []).includes(f),
+                                              ),
+                                            }
+                                          : {}),
+                                      }
+                                    : { type: k, node: n.id },
+                                )
+                              }
+                            />
+                          );
+                        })}
                       {node.workspace === "integrated" && n.state === "completed" && n.sha && (
                         <Action
                           label={`${r.applied === n.sha ? "已应用" : "批准并应用到父工作区"} · ${n.sha.slice(0, 9)}`}

@@ -1963,6 +1963,15 @@ function RunNode(
                 {attempt.state === "cancelling" ? "再次请求停止" : "取消节点"}
               </Button>
             )}
+            {actions.resume && (
+              <Button
+                size="sm"
+                disabled={!p.operate || p.busy}
+                onClick={() => void p.send({ type: "resume", node: node.id })}
+              >
+                从断点继续
+              </Button>
+            )}
             {actions.retry && (
               <Button
                 variant="outline"
@@ -1970,7 +1979,7 @@ function RunNode(
                 disabled={!p.operate || p.busy}
                 onClick={() => void p.send({ type: "retry", node: node.id })}
               >
-                继续或重试
+                {actions.resume ? "重新开始" : "重试"}
               </Button>
             )}
             {actions.capture && (

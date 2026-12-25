@@ -131,7 +131,7 @@ export const GraphChange = Schema.Struct({
       plan: GraphPlan,
       promptDigest: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))),
     }),
-    Schema.Struct({ type: Schema.Literals(["cancel", "retry"]), node: Id }),
+    Schema.Struct({ type: Schema.Literals(["cancel", "retry", "resume"]), node: Id }),
     Schema.Struct({
       type: Schema.Literal("answer"),
       node: Id,
