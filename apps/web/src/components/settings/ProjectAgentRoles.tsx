@@ -189,14 +189,16 @@ export function ProjectAgentRoles({
               恢复不限制
             </Button>
           </details>
-          <label>
-            <input
-              type="checkbox"
-              checked={draft.readOnly ?? false}
-              onChange={(e) => setDraft({ ...draft, readOnly: e.target.checked })}
-            />{" "}
-            要求强制只读（环境无法保证时禁止派发）
-          </label>
+          {draft.readOnly ? (
+            <label>
+              <input
+                type="checkbox"
+                checked
+                onChange={(e) => setDraft({ ...draft, readOnly: e.target.checked })}
+              />{" "}
+              要求强制只读（当前环境暂不支持强制只读，取消勾选后才可派发）
+            </label>
+          ) : null}
           <div className="flex gap-2">
             <Button
               size="sm"

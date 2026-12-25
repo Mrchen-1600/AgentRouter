@@ -41,4 +41,8 @@ it("uses project and node inputs once and reports missing referenced values", ()
     maxRuntimeMode: "approval-required",
     readOnly: true,
   });
+  expect(projectAgentRole("debugger")?.label).toBe("问题排查与修复");
+  expect(projectAgentRole("review")?.prompt).toContain("NO_ISSUES");
+  expect(projectAgentRole("review")?.prompt).toContain("REVIEW_BLOCKED");
+  expect(projectAgentRole("review")?.prompt).toContain("path/to/file.ts:42");
 });

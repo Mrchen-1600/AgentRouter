@@ -107,10 +107,37 @@ export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
 
+export interface TaskGraphDraftGenerationInput {
+  cwd: string;
+  prompt: string;
+  modelSelection: ModelSelection;
+}
+
+interface TaskGraphDraftGeneratedNode {
+  readonly id: string;
+  readonly title: string;
+  readonly task: string;
+  readonly role: string;
+  readonly after: ReadonlyArray<string>;
+  readonly workspace: "shared" | "worktree" | "integrated";
+  readonly modelInstanceId: string;
+  readonly modelSlug: string;
+}
+
+export interface TaskGraphDraftGenerationResult {
+  readonly goal: string;
+  readonly projectContext: string;
+  readonly nodes: ReadonlyArray<TaskGraphDraftGeneratedNode>;
+}
+
 export interface ProviderTextGeneration {
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
   ) => Effect.Effect<TranscriptionPostProcessingResult, TextGenerationError>;
+
+  readonly generateTaskGraphDraft: (
+    input: TaskGraphDraftGenerationInput,
+  ) => Effect.Effect<TaskGraphDraftGenerationResult, TextGenerationError>;
 
   readonly generateCommitMessage: (
     input: CommitMessageGenerationInput,

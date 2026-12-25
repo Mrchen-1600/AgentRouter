@@ -1,17 +1,18 @@
 import type { GraphNode } from "@agentrouter/contracts";
 
-const NODE_WIDTH = 164;
-const NODE_HEIGHT = 108;
-const COLUMN_GAP = 32;
+const NODE_WIDTH = 236;
+const NODE_HEIGHT = 122;
+const COLUMN_GAP = 56;
 const ROW_GAP = 24;
-const INSET = 12;
-const BYPASS_SPACE = 40;
+const INSET = 24;
+const BYPASS_LANE_STEP = 12;
 
 export function taskGraphLayout(nodes: readonly GraphNode[]) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const levels = new Map<string, number>();
   const remaining = new Set(byId.keys());
   const columns: GraphNode[][] = [];
+
   while (remaining.size) {
     const ready = Array.from(remaining).filter((id) =>
       byId.get(id)!.after.every((parent) => !byId.has(parent) || levels.has(parent)),
@@ -27,14 +28,35 @@ export function taskGraphLayout(nodes: readonly GraphNode[]) {
   }
   if (remaining.size) columns.push(nodes.filter((node) => remaining.has(node.id)));
 
+  // Order each column by average parent row index to minimize edge crossings.
+  const rowIndex = new Map<string, number>();
+  columns[0]?.forEach((node, idx) => rowIndex.set(node.id, idx));
+  for (let level = 1; level < columns.length; level += 1) {
+    const column = columns[level]!;
+    column.sort((left, right) => {
+      const barycenter = (node: GraphNode) => {
+        const parents = node.after.filter((id) => rowIndex.has(id));
+        if (!parents.length) return Number.MAX_SAFE_INTEGER;
+        return parents.reduce((sum, id) => sum + (rowIndex.get(id) ?? 0), 0) / parents.length;
+      };
+      return barycenter(left) - barycenter(right);
+    });
+    column.forEach((node, idx) => rowIndex.set(node.id, idx));
+  }
+
+  const bypassCount = nodes.reduce(
+    (count, node) =>
+      count +
+      node.after.filter(
+        (parent) => levels.has(parent) && (levels.get(node.id) ?? 0) - levels.get(parent)! > 1,
+      ).length,
+    0,
+  );
+  const bypassSpace = bypassCount > 0 ? Math.max(32, bypassCount * BYPASS_LANE_STEP + 16) : 0;
   const rows = Math.max(1, ...columns.map((column) => column.length));
   const bodyHeight = rows * NODE_HEIGHT + (rows - 1) * ROW_GAP;
-  const hasBypass = nodes.some((node) =>
-    node.after.some(
-      (parent) => levels.has(parent) && (levels.get(node.id) ?? 0) - levels.get(parent)! > 1,
-    ),
-  );
-  const top = INSET + (hasBypass ? BYPASS_SPACE : 0);
+  const top = INSET + bypassSpace;
+
   const placed = columns.flatMap((column, level) =>
     column.map((node, row) => ({
       node,
@@ -43,6 +65,7 @@ export function taskGraphLayout(nodes: readonly GraphNode[]) {
       y: top + (row + (rows - column.length) / 2) * (NODE_HEIGHT + ROW_GAP),
     })),
   );
+
   const cards = new Map(placed.map((card) => [card.node.id, card]));
   let bypass = 0;
   const edges = placed.flatMap((target) =>
@@ -53,22 +76,23 @@ export function taskGraphLayout(nodes: readonly GraphNode[]) {
       const y1 = source.y + NODE_HEIGHT / 2;
       const x2 = target.x;
       const y2 = target.y + NODE_HEIGHT / 2;
-      const mid = (x1 + x2) / 2;
-      const lane = INSET + (bypass % 4) * 8;
       const adjacent = target.level === source.level + 1;
+      const dx = Math.max(36, (x2 - x1) * 0.48);
+      const lane = INSET + bypass * BYPASS_LANE_STEP;
       if (!adjacent) bypass += 1;
       return [
         {
           from: id,
           to: target.node.id,
           d: adjacent
-            ? `M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2 - 3} ${y2}`
-            : `M${x1} ${y1} H${x1 + 12} V${lane} H${x2 - 12} V${y2} H${x2 - 3}`,
-          arrow: `M${x2 - 8} ${y2 - 4} L${x2 - 2} ${y2} L${x2 - 8} ${y2 + 4} Z`,
+            ? `M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2 - 4} ${y2}`
+            : `M${x1} ${y1} H${x1 + 18} V${lane} H${x2 - 18} V${y2} H${x2 - 4}`,
+          arrow: `M${x2 - 9} ${y2 - 4.5} L${x2 - 1} ${y2} L${x2 - 9} ${y2 + 4.5} Z`,
         },
       ];
     }),
   );
+
   return {
     width: INSET * 2 + NODE_WIDTH + Math.max(0, columns.length - 1) * (NODE_WIDTH + COLUMN_GAP),
     height: top + bodyHeight + INSET,
@@ -85,4 +109,13 @@ export function graphDependents(nodes: readonly GraphNode[], source: string) {
   for (const id of found) for (const node of nodes) if (node.after.includes(id)) found.add(node.id);
   found.delete(source);
   return found;
+}
+
+export function wouldCreateGraphCycle(
+  nodes: readonly GraphNode[],
+  fromId: string,
+  toId: string,
+): boolean {
+  if (fromId === toId) return true;
+  return graphDependents(nodes, toId).has(fromId);
 }

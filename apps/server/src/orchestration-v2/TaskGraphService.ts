@@ -17,6 +17,7 @@ import {
   GraphAttempt,
   GraphChange,
   type GraphDiffInput,
+  type GraphGenerateDraftInput,
   type GraphResultFileInput,
   type GraphNode,
   type GraphPlan,
@@ -31,8 +32,10 @@ import {
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -60,6 +63,14 @@ import { makeGraphGit } from "./taskGraphGit.ts";
 import { KnowledgeService } from "../knowledge/KnowledgeService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import type { McpThreadCaller } from "../mcp/McpInvocationContext.ts";
+import { TextGeneration } from "../textGeneration/TextGeneration.ts";
+import {
+  availableGraphRoles,
+  buildTaskGraphDraftPrompt,
+  collectProjectSnapshot,
+  normalizeGeneratedTaskGraphPlan,
+  type AvailablePlannerModel,
+} from "./taskGraphDraftPlanner.ts";
 
 const fail = (message: string) => new GraphError({ message });
 const storageError = () => new GraphError({ reason: "storage", message: "无法读写任务图记录。" });
@@ -108,6 +119,9 @@ const make = Effect.gen(function* () {
   const knowledge = yield* KnowledgeService;
   const sessions = yield* ProviderSessionManagerV2;
   const folders = yield* ManagedProjectFolders;
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const textGeneration = yield* Effect.serviceOption(TextGeneration);
   const orchestrator = yield* OrchestratorV2,
     scope = yield* Effect.scope;
   const resuming = new Set<string>();
@@ -132,7 +146,10 @@ const make = Effect.gen(function* () {
       prior: row.prior_json ? yield* decodeAttempt(row.prior_json) : null,
     };
   }, Effect.mapError(storageError));
-  const put = Effect.fn("TaskGraph.put")(function* (g: GraphRecord, previous?: GraphAttempt) {
+  const writeRecord = Effect.fn("TaskGraph.writeRecord")(function* (
+    g: GraphRecord,
+    previous?: GraphAttempt,
+  ) {
     const now = DateTime.formatIso(yield* DateTime.now);
     const next = {
       ...g,
@@ -140,19 +157,25 @@ const make = Effect.gen(function* () {
       ...(g.activity ? { activity: g.activity.map((a) => (a.at ? a : { ...a, at: now })) } : {}),
     };
     const body = yield* encode(next).pipe(Effect.mapError(storageError));
-    yield* sql
-      .withTransaction(
-        Effect.gen(function* () {
-          const rows =
-            yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${g.threadId},${g.projectId},${next.revision},${g.phase},${body}) ON CONFLICT(thread_id) DO UPDATE SET revision=excluded.revision,phase=excluded.phase,body=excluded.body WHERE project_id=excluded.project_id AND revision=${g.revision} RETURNING revision`;
-          if (!rows.length) return yield* fail("任务图已更新，请重新打开。");
-          for (const n of g.attempts)
-            if (n.child && n.state === "starting")
-              yield* sql`INSERT OR IGNORE INTO task_graph_children(child_id,thread_id,node_id,attempt) VALUES(${n.child},${g.threadId},${n.id},${n.attempt})`;
-          if (previous?.child)
-            yield* sql`UPDATE task_graph_children SET prior_json=${yield* encodeAttempt(previous)} WHERE child_id=${previous.child}`;
-        }),
-      )
+    const rows =
+      yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${g.threadId},${g.projectId},${next.revision},${g.phase},${body}) ON CONFLICT(thread_id) DO UPDATE SET revision=excluded.revision,phase=excluded.phase,body=excluded.body WHERE project_id=excluded.project_id AND revision=${g.revision} RETURNING revision`.pipe(
+        Effect.mapError(storageError),
+      );
+    if (!rows.length) return yield* fail("任务图已更新，请重新打开。");
+    for (const n of g.attempts)
+      if (n.child && n.state === "starting")
+        yield* sql`INSERT OR IGNORE INTO task_graph_children(child_id,thread_id,node_id,attempt) VALUES(${n.child},${g.threadId},${n.id},${n.attempt})`.pipe(
+          Effect.mapError(storageError),
+        );
+    if (previous?.child)
+      yield* sql`UPDATE task_graph_children SET prior_json=${yield* encodeAttempt(previous).pipe(Effect.mapError(storageError))} WHERE child_id=${previous.child}`.pipe(
+        Effect.mapError(storageError),
+      );
+    return next;
+  });
+  const put = Effect.fn("TaskGraph.put")(function* (g: GraphRecord, previous?: GraphAttempt) {
+    const next = yield* sql
+      .withTransaction(writeRecord(g, previous))
       .pipe(Effect.mapError((e) => (e._tag === "GraphError" ? e : storageError())));
     yield* PubSub.publish(changes, g.threadId);
     return next;
@@ -312,7 +335,7 @@ const make = Effect.gen(function* () {
         },
         ...(parent.linkOrigin ? { linkOrigin: parent.linkOrigin } : {}),
         workspaceStrategy:
-          integrated && node.workspace === "integrated"
+          integrated && (node.workspace === "integrated" || node.workspace === "worktree")
             ? { type: "existing_worktree", worktreePath: integrated.cwd }
             : inputSha
               ? { type: "worktree", baseRef: inputSha, startFromOrigin: false }
@@ -339,17 +362,22 @@ const make = Effect.gen(function* () {
         return yield* fail("节点工作区不可用。");
       if (!g.parentCheckout) return yield* fail("缺少父工作区。");
       yield* git.verifyCheckout(g.parentCheckout, shell.worktreePath);
-      const integrated = g.plan.nodes.find((node) => node.id === n.id)?.workspace === "integrated";
+      const planNode = g.plan.nodes.find((node) => node.id === n.id);
+      const integrated = planNode?.workspace === "integrated";
       const files = yield* git.files(shell.worktreePath);
       if (integrated && (files.length || (yield* git.head(shell.worktreePath)) !== n.inputSha))
         return yield* fail("审查工作区已改变，请恢复已审版本或重新集成。");
       if (files.length > 200)
         return yield* fail("候选文件超过 200 个，请在节点工作区整理后重新检查。");
+      const effectiveInclude =
+        include === undefined && planNode?.autoCapture === true && files.length > 0
+          ? files
+          : include;
       if (
         files.length &&
-        (include === undefined ||
-          files.length !== n.files?.length ||
-          files.some((f) => !n.files?.includes(f)))
+        (effectiveInclude === undefined ||
+          (include !== undefined &&
+            (files.length !== n.files?.length || files.some((f) => !n.files?.includes(f)))))
       )
         return {
           ...n,
@@ -358,7 +386,7 @@ const make = Effect.gen(function* () {
           result: n.submission?.summary ?? n.result ?? "",
           files,
         } satisfies GraphAttempt;
-      const sha = yield* git.capture(shell.worktreePath, n.inputSha, keyed(g, n), include);
+      const sha = yield* git.capture(shell.worktreePath, n.inputSha, keyed(g, n), effectiveInclude);
       const { files: _files, ...rest } = n;
       return { ...rest, sha, stage: "已固定代码版本", state: "completed" } satisfies GraphAttempt;
     },
@@ -765,11 +793,14 @@ const make = Effect.gen(function* () {
         yield* sql
           .withTransaction(
             Effect.gen(function* () {
-              yield* sql`INSERT INTO task_graph_reports(child_id,report_key,run_id,body) VALUES(${child},${input.key},${runId},${body})`;
-              yield* put(setNode(g, updated));
+              yield* sql`INSERT INTO task_graph_reports(child_id,report_key,run_id,body) VALUES(${child},${input.key},${runId},${body})`.pipe(
+                Effect.mapError(storageError),
+              );
+              yield* writeRecord(setNode(g, updated));
             }),
           )
-          .pipe(Effect.mapError(storageError));
+          .pipe(Effect.mapError((e) => (e._tag === "GraphError" ? e : storageError())));
+        yield* PubSub.publish(changes, g.threadId);
         return { key: input.key, status: "received" as const };
       }),
     );
@@ -1087,7 +1118,7 @@ const make = Effect.gen(function* () {
             const [row] = yield* sql<{
               project_id: string;
               thread_id: string;
-            }>`SELECT g.project_id,g.thread_id FROM task_graph_children c JOIN task_graphs g ON g.thread_id=c.thread_id WHERE c.child_id=${event.threadId} AND c.prior_json IS NULL AND g.phase='active'`;
+            }>`SELECT g.project_id,g.thread_id FROM task_graph_children c JOIN task_graphs g ON g.thread_id=c.thread_id WHERE c.child_id=${event.threadId} AND c.prior_json IS NULL AND g.phase IN ('active','blocked')`;
             if (row)
               yield* recover({
                 projectId: yield* decodeProject(row.project_id),
@@ -1151,7 +1182,130 @@ const make = Effect.gen(function* () {
       text: yield* git.readResultFile(graph.parentCheckout, attempt.sha, input.path),
     };
   });
-  return { change, apply, watch, start, diff, readResultFile, load, acceptReport, reportAsAgent };
+  const generateDraft = Effect.fn("TaskGraph.generateDraft")(function* (
+    input: GraphGenerateDraftInput,
+  ) {
+    if (Option.isNone(textGeneration)) {
+      return yield* fail("当前环境未启用模型文本生成服务。");
+    }
+    const ctx = yield* rootContext(input);
+    const project = Option.getOrUndefined(
+      yield* projects.getById(input.projectId).pipe(Effect.mapError(storageError)),
+    );
+    if (!project) return yield* fail("项目不存在。");
+    const entry = (yield* settings.getSettings.pipe(Effect.mapError(storageError)))
+      .projectSettingsOverrides[input.projectId];
+    const roles = availableGraphRoles(entry?.agentRoles);
+    const allProviders = yield* providers.getProviders;
+    const availableModels: AvailablePlannerModel[] = [];
+    for (const provider of allProviders) {
+      const enabled = yield* threads.isProviderInstanceEnabledForProject({
+        projectId: input.projectId,
+        instanceId: provider.instanceId,
+      });
+      if (!enabled) continue;
+      const adapterOption = yield* Effect.option(adapters.get(provider.instanceId));
+      if (Option.isNone(adapterOption)) continue;
+      if (delegationConstraints({ ...provider, enabled: true }, true).length > 0) continue;
+      const capabilities = yield* adapterOption.value
+        .getCapabilities()
+        .pipe(Effect.orElseSucceed(() => null));
+      if (!capabilities?.tools.supportsMcpTools) continue;
+      for (const model of provider.models) {
+        availableModels.push({
+          instanceId: provider.instanceId,
+          providerName: provider.displayName ?? provider.instanceId,
+          slug: model.slug,
+          name: model.name,
+        });
+      }
+    }
+    const requestedProvider = allProviders.find((p) => p.instanceId === input.model.instanceId);
+    const requestedEnabled =
+      requestedProvider !== undefined &&
+      (yield* threads.isProviderInstanceEnabledForProject({
+        projectId: input.projectId,
+        instanceId: requestedProvider.instanceId,
+      }));
+    if (
+      !requestedProvider ||
+      !requestedEnabled ||
+      !requestedProvider.models.some((m) => m.slug === input.model.model) ||
+      delegationConstraints({ ...requestedProvider, enabled: true }, true).length > 0
+    ) {
+      return yield* fail(`所选规划模型 ${input.model.model} 在当前项目中不可用。`);
+    }
+    const defaultModel: ModelSelection = availableModels.some(
+      (m) => m.instanceId === input.model.instanceId && m.slug === input.model.model,
+    )
+      ? input.model
+      : availableModels[0]
+        ? { instanceId: availableModels[0].instanceId, model: availableModels[0].slug }
+        : input.model;
+    const isScratchProject = yield* folders.isScratchProject(input.projectId);
+    const projectSnapshot = yield* collectProjectSnapshot(ctx.root).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, pathService),
+    );
+    const prompt = buildTaskGraphDraftPrompt({
+      userPrompt: input.prompt,
+      projectTitle: project.title,
+      projectSnapshot,
+      savedProjectContext: entry?.agentRoleInputs?.context,
+      roles,
+      models: availableModels,
+      defaultModel,
+      isScratchProject,
+    });
+    const generated = yield* textGeneration.value
+      .generateTaskGraphDraft({
+        cwd: ctx.root,
+        prompt,
+        modelSelection: input.model,
+      })
+      .pipe(
+        Effect.mapError((cause) =>
+          fail(cause.detail || "模型生成任务图草稿失败，请检查所选模型是否可用。"),
+        ),
+      );
+    return yield* normalizeGeneratedTaskGraphPlan(generated, {
+      userPrompt: input.prompt,
+      defaultModel,
+      mode: input.mode,
+      roles,
+      models: availableModels,
+      isScratchProject,
+    });
+  });
+  const clearDraft = Effect.fn("TaskGraph.clearDraft")(function* (address: GraphAddress) {
+    return yield* locked(
+      address,
+      Effect.gen(function* () {
+        const existing = yield* load(address);
+        if (!existing) return;
+        if (existing.phase !== "draft") {
+          return yield* fail("已启动的任务图不能清空。");
+        }
+        yield* sql`DELETE FROM task_graphs WHERE thread_id=${address.threadId} AND project_id=${address.projectId} AND phase='draft'`.pipe(
+          Effect.mapError(storageError),
+        );
+        yield* PubSub.publish(changes, address.threadId);
+      }),
+    );
+  });
+  return {
+    change,
+    apply,
+    watch,
+    start,
+    diff,
+    readResultFile,
+    load,
+    acceptReport,
+    reportAsAgent,
+    generateDraft,
+    clearDraft,
+  };
 });
 export class TaskGraphService extends Context.Service<
   TaskGraphService,

@@ -477,7 +477,7 @@ function Editor(p: Props & { record: GraphRecord | null }) {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [advanced, setAdvanced] = useState("");
-  const [included, setIncluded] = useState<Record<string, string[]>>({}),
+  const [excluded, setExcluded] = useState<Record<string, string[]>>({}),
     [diffNode, setDiffNode] = useState("");
   const diff = useEnvironmentQuery(
     diffNode
@@ -939,20 +939,23 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                         </Text>
                       )}
                       {n.state === "awaiting_artifact" &&
-                        n.files?.map((f) => (
-                          <Action
-                            key={f}
-                            label={`${included[n.id]?.includes(f) ? "✓ " : ""}${f}`}
-                            click={() =>
-                              setIncluded((old) => ({
-                                ...old,
-                                [n.id]: old[n.id]?.includes(f)
-                                  ? (old[n.id] ?? []).filter((x) => x !== f)
-                                  : [...(old[n.id] ?? []), f],
-                              }))
-                            }
-                          />
-                        ))}
+                        n.files?.map((f) => {
+                          const checked = !(excluded[n.id] ?? []).includes(f);
+                          return (
+                            <Action
+                              key={f}
+                              label={`${checked ? "✓ " : ""}${f}`}
+                              click={() =>
+                                setExcluded((old) => ({
+                                  ...old,
+                                  [n.id]: (old[n.id] ?? []).includes(f)
+                                    ? (old[n.id] ?? []).filter((x) => x !== f)
+                                    : [...(old[n.id] ?? []), f],
+                                }))
+                              }
+                            />
+                          );
+                        })}
                       {(n.sha || (node.workspace === "integrated" && n.inputSha)) && (
                         <Action
                           label="查看版本差异"
@@ -990,8 +993,8 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                                       node: n.id,
                                       ...(n.files?.length
                                         ? {
-                                            include: (included[n.id] ?? []).filter((f) =>
-                                              n.files?.includes(f),
+                                            include: n.files.filter(
+                                              (f) => !(excluded[n.id] ?? []).includes(f),
                                             ),
                                           }
                                         : {}),

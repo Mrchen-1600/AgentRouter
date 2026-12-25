@@ -73,6 +73,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.taskDeliverySubmit]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskGraphChange]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskGraphApply]: AuthSourceControlWriteScope,
+  [WS_METHODS.taskGraphGenerateDraft]: AuthOrchestrationOperateScope,
+  [WS_METHODS.taskGraphClearDraft]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskDeliveryDecide]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeUploadFile]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeMountProjectFile]: AuthOrchestrationOperateScope,
@@ -106,6 +108,8 @@ export function clientRpcRequiredScopes(
 ): readonly AuthEnvironmentScope[] {
   if (method === WS_METHODS.taskGraphApply)
     return [AuthSourceControlWriteScope, AuthOrchestrationOperateScope];
+  if (method === WS_METHODS.taskGraphGenerateDraft)
+    return [AuthOrchestrationOperateScope, AuthFilesystemReadScope];
   if (method === WS_METHODS.taskGraphChange && input !== undefined) {
     const { action } = decodeGraphChange(input);
     if (

@@ -1,17 +1,19 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  graphAttentionSummary,
+  graphAttemptLabel,
   graphDependencies,
   graphFinalResults,
   graphLaunchIssue,
   graphNodeActions,
+  graphNodeSummaryText,
   graphPromptReview,
-  graphRolePreview,
   graphRoleOptions,
-  graphAttemptLabel,
+  graphRolePreview,
   newGraphNode,
-  roleTemplateUpdate,
   roleTemplateConfigChanged,
+  roleTemplateUpdate,
 } from "@agentrouter/client-runtime/state/task-graphs";
 import { squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
 import {
@@ -42,9 +44,9 @@ import {
 import {
   ArrowRightIcon,
   ChevronDownIcon,
-  GitForkIcon,
-  PlusIcon,
   Settings2Icon,
+  SparklesIcon,
+  Trash2Icon,
   WorkflowIcon,
 } from "lucide-react";
 import { graphs } from "../../state/taskGraph";
@@ -61,6 +63,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { RoleTemplateFields } from "../settings/RoleTemplateFields";
 import { Checkbox } from "../ui/checkbox";
 import { TaskGraphCanvas, graphStateTone } from "./TaskGraphCanvas";
+import { TaskGraphDiffView } from "./TaskGraphDiffView";
 import { graphDependents } from "./taskGraphLayout";
 import { getRuntimeModeConfig } from "./runtimeModeConfig";
 import {
@@ -90,6 +93,14 @@ const providerUnavailable = (provider: ServerProvider) =>
   provider.status === "error" ||
   provider.status === "disabled" ||
   provider.auth.status === "unauthenticated";
+
+const ATTENTION_TONE_CLASS = {
+  idle: "bg-muted text-muted-foreground",
+  running: "bg-primary/10 text-primary",
+  waiting: "bg-warning/12 text-warning-foreground",
+  issue: "bg-destructive/10 text-destructive",
+  done: "bg-success/12 text-success-foreground",
+} as const;
 
 function executionConfig(
   node: GraphNode,
@@ -133,10 +144,14 @@ interface Props extends GraphAddress {
   roles: readonly ProjectAgentRole[];
   providers: readonly ServerProvider[];
   onOpenThread: (id: GraphAddress["threadId"]) => void;
+  onOpenWorkbench?: ((nodeId?: string) => void) | undefined;
 }
 type TemplateProps = {
   templatesEnabled: boolean;
   projectSettings?: ProjectSettingsOverrides | undefined;
+  presentation: "dialog" | "workbench";
+  initialNodeId?: string | undefined;
+  onBackToChat?: (() => void) | undefined;
 };
 
 function GraphAnswer({
@@ -198,16 +213,66 @@ function GraphAnswer({
   );
 }
 
+export function TaskGraphStatusBar({
+  record: g,
+  onOpenGraph,
+}: {
+  record: GraphRecord;
+  onOpenGraph: (nodeId?: string) => void;
+}) {
+  const attention = graphAttentionSummary(g);
+  const nextFocusId = attention.attentionNodes[0]?.id ?? attention.pendingApplyNode?.id;
+  return (
+    <div
+      role="region"
+      aria-label="任务图状态栏"
+      className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/75 bg-card/70 px-4 py-2 text-xs"
+    >
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 font-medium",
+            ATTENTION_TONE_CLASS[attention.tone],
+          )}
+        >
+          <WorkflowIcon className="size-3" aria-hidden="true" />
+          {attention.label}
+        </span>
+        <span className="truncate font-medium text-foreground">
+          {g.plan.goal.trim() || "任务图"}
+        </span>
+        <span className="hidden shrink-0 tabular-nums text-muted-foreground sm:inline">
+          {g.phase === "draft"
+            ? `${attention.totalCount} 个节点`
+            : `${attention.doneCount}/${attention.totalCount} 已完成`}
+        </span>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {nextFocusId && (
+          <Button size="xs" onClick={() => onOpenGraph(nextFocusId)}>
+            {attention.pendingApplyNode ? "审查并应用" : `去处理 (${attention.needsHumanCount})`}
+          </Button>
+        )}
+        <Button size="xs" variant="outline" onClick={() => onOpenGraph()}>
+          打开任务图
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function TaskGraphProgress({
   record: g,
   environmentId,
   renderChild,
   defaultExpanded = true,
+  onOpenGraph,
 }: {
   record: GraphRecord;
   environmentId: EnvironmentId;
   renderChild: (id: ThreadId) => ReactNode;
   defaultExpanded?: boolean;
+  onOpenGraph?: ((nodeId?: string) => void) | undefined;
 }) {
   const [selected, setSelected] = useState("");
   const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null);
@@ -242,9 +307,16 @@ export function TaskGraphProgress({
       <div id={bodyId} hidden={!expanded} className="min-h-0 space-y-2 overflow-y-auto">
         {expanded && (
           <>
-            <p role="status" className="font-medium">
-              {g.plan.goal} · {PHASES[g.phase]}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="status" className="font-medium">
+                {g.plan.goal} · {PHASES[g.phase]}
+              </p>
+              {onOpenGraph && (
+                <Button size="xs" variant="outline" onClick={() => onOpenGraph()}>
+                  在任务图中查看
+                </Button>
+              )}
+            </div>
             {!g.completionRule && <p>历史运行，未记录显式成果。需要重新执行时请复制为新草稿。</p>}
             {results.length > 0 && (
               <section
@@ -263,6 +335,7 @@ export function TaskGraphProgress({
             {attempts.map((n) => {
               const open = selected === n.id;
               const node = g.plan.nodes.find((v) => v.id === n.id)!;
+              const summaryText = graphNodeSummaryText(n);
               return (
                 <div key={n.id} className="rounded-lg border border-border p-2">
                   <button
@@ -279,16 +352,7 @@ export function TaskGraphProgress({
                       ? `等待 ${graphDependencies(g, node).join("、")}`
                       : n.stage}
                   </p>
-                  {(n.question?.text ||
-                    (["needs_report", "handoff_failed", "failed", "interrupted"].includes(
-                      n.state,
-                    ) &&
-                      n.result) ||
-                    n.submission?.summary) && (
-                    <p className="whitespace-pre-wrap">
-                      {n.question?.text ?? n.result ?? n.submission?.summary}
-                    </p>
-                  )}
+                  {summaryText && <p className="whitespace-pre-wrap">{summaryText}</p>}
                   {!g.viewedAttempt && (
                     <GraphAnswer
                       key={`${n.attempt}:${n.runId}`}
@@ -315,10 +379,71 @@ export function TaskGraphProgress({
   );
 }
 
+export function TaskGraphWorkbench(
+  p: Omit<Props, "onOpenWorkbench"> & {
+    initialNodeId?: string | undefined;
+    onBackToChat?: (() => void) | undefined;
+  },
+) {
+  const config = useAtomValue(serverEnvironment.configValueAtom(p.environmentId));
+  if (!config?.environment.capabilities.taskGraphs) return null;
+  const resolvedProviders = p.providers.map((provider) => {
+    const settings = config.settings;
+    return settings?.providerInstances
+      ? {
+          ...provider,
+          enabled: resolveProjectProviderInstanceEnabled(
+            settings,
+            p.projectId,
+            provider.instanceId,
+          ),
+        }
+      : provider;
+  });
+  return (
+    <section
+      aria-label="任务图工作台"
+      data-task-graph-workbench=""
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+    >
+      <GraphBody
+        {...p}
+        providers={resolvedProviders}
+        templatesEnabled={config.environment.capabilities.agentRoleTemplates === true}
+        projectSettings={config.settings?.projectSettingsOverrides[p.projectId]}
+        presentation="workbench"
+        initialNodeId={p.initialNodeId}
+        onBackToChat={p.onBackToChat}
+      />
+    </section>
+  );
+}
+
 export function TaskGraphButton(p: Props) {
   const [open, setOpen] = useState(false);
   const config = useAtomValue(serverEnvironment.configValueAtom(p.environmentId));
   if (!config?.environment.capabilities.taskGraphs) return null;
+  if (p.onOpenWorkbench) {
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              aria-label="任务图"
+              data-task-graph-trigger=""
+              size="icon-sm"
+              variant="ghost-muted"
+              onClick={() => p.onOpenWorkbench?.()}
+            />
+          }
+        >
+          <WorkflowIcon aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipPopup>任务图</TooltipPopup>
+      </Tooltip>
+    );
+  }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <Tooltip>
@@ -378,6 +503,7 @@ export function TaskGraphButton(p: Props) {
             })}
             templatesEnabled={config.environment.capabilities.agentRoleTemplates === true}
             projectSettings={config.settings?.projectSettingsOverrides[p.projectId]}
+            presentation="dialog"
             onOpenThread={(id) => {
               setOpen(false);
               p.onOpenThread(id);
@@ -397,12 +523,18 @@ function GraphBody(p: Props & TemplateProps) {
     }),
   );
   if (!watch.isSuccess) {
-    return (
+    return p.presentation === "dialog" ? (
       <DialogPanel>
         <p role={watch.error ? "alert" : "status"} className="text-sm text-muted-foreground">
           {watch.error ?? "正在读取任务图…"}
         </p>
       </DialogPanel>
+    ) : (
+      <div className="p-6">
+        <p role={watch.error ? "alert" : "status"} className="text-sm text-muted-foreground">
+          {watch.error ?? "正在读取任务图…"}
+        </p>
+      </div>
     );
   }
   return <GraphForm {...p} threadId={watch.data?.threadId ?? p.threadId} record={watch.data} />;
@@ -410,22 +542,30 @@ function GraphBody(p: Props & TemplateProps) {
 
 function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
   const { record } = p;
-  const [plan, setPlan] = useState<GraphPlan>(
-    () =>
-      record?.plan ?? {
-        goal: "",
-        model: p.model,
-        mode: p.mode,
-        nodes: [newGraphNode(randomUUID())],
-      },
-  );
-  const [selected, setSelected] = useState(record?.viewedAttempt?.id ?? "");
+  const [draftState, setDraftState] = useState<{
+    baseRevision: number;
+    dirty: boolean;
+    plan: GraphPlan;
+  }>(() => ({
+    baseRevision: record?.revision ?? 0,
+    dirty: false,
+    plan: record?.plan ?? {
+      goal: "",
+      model: p.model,
+      mode: p.mode,
+      nodes: [newGraphNode(randomUUID())],
+    },
+  }));
+  const [quickPrompt, setQuickPrompt] = useState("");
+  const [plannerModelKey, setPlannerModelKey] = useState("");
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [savedHint, setSavedHint] = useState("");
+  const [selected, setSelected] = useState(p.initialNodeId ?? record?.viewedAttempt?.id ?? "");
   const canvasSection = useRef<HTMLElement>(null);
   const inspector = useRef<HTMLDivElement>(null);
-  const [editRevision, setEditRevision] = useState(record?.revision ?? 0);
-  const [action, setAction] = useState<GraphChange["action"]["type"] | "copy" | "apply" | null>(
-    null,
-  );
+  const [action, setAction] = useState<
+    GraphChange["action"]["type"] | "copy" | "apply" | "generate" | "clear" | null
+  >(null);
   const [error, setError] = useState("");
   const [templates, setTemplates] = useState({
     entry: p.projectSettings,
@@ -435,11 +575,44 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
   const [editing, setEditing] = useState(false);
   const change = useAtomCommand(graphs.change, { reportFailure: false });
   const apply = useAtomCommand(graphs.apply, { reportFailure: false });
+  const generateDraft = useAtomCommand(graphs.generateDraft, { reportFailure: false });
+  const clearDraft = useAtomCommand(graphs.clearDraft, { reportFailure: false });
   const operate = useAtomValue(graphs.change.permissionAtom(p.environmentId));
   const write = useAtomValue(graphs.apply.permissionAtom(p.environmentId));
+  const canGenerate = useAtomValue(graphs.generateDraft.permissionAtom(p.environmentId));
+  const canClear = useAtomValue(graphs.clearDraft.permissionAtom(p.environmentId));
   const roles = graphRoleOptions(p.templatesEnabled ? (templateEntry?.agentRoles ?? []) : p.roles);
   const address = { threadId: p.threadId, projectId: p.projectId };
   const draft = !record || record.phase === "draft";
+  const serverDraftRevision = record?.revision ?? 0;
+  const plan =
+    draft && !draftState.dirty && record && record.revision !== draftState.baseRevision
+      ? record.plan
+      : draftState.plan;
+  const editRevision =
+    draft && !draftState.dirty && record ? record.revision : draftState.baseRevision;
+  const draftOutdated =
+    draft && draftState.dirty && record !== null && record.revision !== draftState.baseRevision;
+  const updatePlan = (updater: GraphPlan | ((old: GraphPlan) => GraphPlan)) => {
+    setSavedHint("");
+    setDraftState((prev) => {
+      const currentPlan =
+        !prev.dirty && record && record.revision !== prev.baseRevision ? record.plan : prev.plan;
+      const baseRevision = !prev.dirty && record ? record.revision : prev.baseRevision;
+      return {
+        baseRevision,
+        dirty: true,
+        plan: typeof updater === "function" ? updater(currentPlan) : updater,
+      };
+    });
+  };
+  const syncDraftFromServer = () => {
+    if (!record) return;
+    setDraftState({ baseRevision: record.revision, dirty: false, plan: record.plan });
+    setError("");
+    setSavedHint("");
+  };
+
   const shown = draft ? plan : record.plan;
   const current = shown.nodes.find((node) => node.id === selected) ?? shown.nodes[0];
   const attempt =
@@ -454,17 +627,18 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
       : undefined;
   const roleById = new Map(roles.map((role) => [role.id, role]));
   const configurationIssue = draft
-    ? plan.nodes.flatMap((node) => {
+    ? plan.nodes.flatMap((node, index) => {
         const target = executionConfig(node, plan, roleById.get(node.role), p.providers);
+        const label = node.title.trim() || `Agent ${index + 1}`;
         if (
           (target.provider && providerUnavailable(target.provider)) ||
-          (node.model &&
-            p.providers.length &&
-            !target.provider?.models.some((model) => model.slug === node.model?.model))
+          (p.providers.length > 0 &&
+            (!target.provider ||
+              !target.provider.models.some((model) => model.slug === target.selection.model)))
         )
-          return [`${node.title}：所选模型在当前项目中不可用。`];
+          return [`${label}：所选模型在当前项目中不可用。`];
         return node.mode && !target.allowsMode(node.mode)
-          ? [`${node.title}：所选模型的 Provider 不支持该运行模式。`]
+          ? [`${label}：所选模型的 Provider 不支持该运行模式。`]
           : [];
       })[0]
     : undefined;
@@ -480,6 +654,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
     setTemplates({ entry: p.projectSettings, baseline: p.projectSettings });
     setError("");
   };
+  const attention = !draft ? graphAttentionSummary(record) : null;
   const completed = !draft
     ? record.attempts.filter((node) => node.state === "completed").length
     : 0;
@@ -487,7 +662,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
   const links = shown.nodes.reduce((sum, node) => sum + node.after.length, 0);
   const title = (node: GraphNode) => node.title.trim() || `Agent ${shown.nodes.indexOf(node) + 1}`;
   const replace = (node: GraphNode) =>
-    setPlan((old) => ({
+    updatePlan((old) => ({
       ...old,
       nodes: old.nodes.map((v) => (v.id === node.id ? node : v)),
     }));
@@ -502,6 +677,95 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
       panel.scrollIntoView({ block: "start" });
     }
   };
+  const availableModels = p.providers.flatMap((provider) =>
+    providerUnavailable(provider)
+      ? []
+      : provider.models.map((model) => ({
+          selection: { instanceId: provider.instanceId, model: model.slug },
+          provider: provider.displayName ?? provider.instanceId,
+          label: model.name,
+        })),
+  );
+  const resolveDefaultPlannerModel = (): GraphPlan["model"] => {
+    const currentProvider = p.providers.find((item) => item.instanceId === p.model.instanceId);
+    if (
+      currentProvider &&
+      !providerUnavailable(currentProvider) &&
+      currentProvider.models.some((model) => model.slug === p.model.model)
+    ) {
+      return p.model;
+    }
+    return availableModels[0]?.selection ?? p.model;
+  };
+  const selectedPlannerModel =
+    availableModels.find((item) => modelKey(item.selection) === plannerModelKey)?.selection ??
+    resolveDefaultPlannerModel();
+  const hasClearableContent =
+    record?.phase === "draft" ||
+    Boolean(plan.goal.trim()) ||
+    Boolean(plan.projectContext?.trim()) ||
+    Boolean(quickPrompt.trim()) ||
+    plan.nodes.length > 1 ||
+    plan.nodes.some((node) => Boolean(node.title.trim() || node.task.trim()));
+
+  const handleGenerateDraft = async () => {
+    const prompt = quickPrompt.trim();
+    if (!prompt || !canGenerate || busy) return;
+    setAction("generate");
+    setError("");
+    setSavedHint("");
+    const res = await generateDraft({
+      environmentId: p.environmentId,
+      input: {
+        ...address,
+        prompt,
+        model: selectedPlannerModel,
+        mode: plan.mode,
+      },
+    });
+    setAction(null);
+    if (res._tag === "Failure") {
+      setError(String(squashAtomCommandFailure(res)));
+      return;
+    }
+    updatePlan(res.value);
+    setSelected(res.value.nodes[0]?.id ?? "");
+    setSavedHint("已由模型生成草稿，可自由微调");
+  };
+
+  const handleConfirmClear = async () => {
+    if (busy) return;
+    setAction("clear");
+    setError("");
+    if (record?.phase === "draft") {
+      const res = await clearDraft({
+        environmentId: p.environmentId,
+        input: address,
+      });
+      if (res._tag === "Failure") {
+        setAction(null);
+        setConfirmClearOpen(false);
+        setError(String(squashAtomCommandFailure(res)));
+        return;
+      }
+    }
+    const freshNode = newGraphNode(randomUUID());
+    setDraftState({
+      baseRevision: 0,
+      dirty: false,
+      plan: {
+        goal: "",
+        model: resolveDefaultPlannerModel(),
+        mode: p.mode,
+        nodes: [freshNode],
+      },
+    });
+    setSelected(freshNode.id);
+    setQuickPrompt("");
+    setSavedHint("");
+    setAction(null);
+    setConfirmClearOpen(false);
+  };
   const send = async (operation: GraphChange["action"], copy = false) => {
     setAction(copy ? "copy" : operation.type);
     setError("");
@@ -512,7 +776,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
         ...address,
         threadId,
         action: operation,
-        revision: copy ? 0 : "plan" in operation ? editRevision : (record?.revision ?? 0),
+        revision: copy ? 0 : "plan" in operation ? editRevision : serverDraftRevision,
       },
     });
     setAction(null);
@@ -520,8 +784,27 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
       setError(String(squashAtomCommandFailure(res)));
       return;
     }
-    setEditRevision(res.value.revision);
-    if ("plan" in operation) p.onOpenThread(threadId);
+    if (operation.type === "save" && !copy) {
+      setDraftState({
+        baseRevision: res.value.revision,
+        dirty: false,
+        plan: operation.plan,
+      });
+      setSavedHint("草稿已保存");
+      return;
+    }
+    if (copy) {
+      p.onOpenThread(threadId);
+      return;
+    }
+    if (operation.type === "start") {
+      setDraftState({
+        baseRevision: res.value.revision,
+        dirty: false,
+        plan: operation.plan,
+      });
+      if (p.presentation === "dialog") p.onOpenThread(threadId);
+    }
   };
   const applyResult = async (node: string, sha: string) => {
     if (!record) return;
@@ -534,6 +817,69 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
     setAction(null);
     if (res._tag === "Failure") setError(String(squashAtomCommandFailure(res)));
   };
+
+  const footerContent = (
+    <>
+      <div
+        aria-live="polite"
+        className="min-w-0 self-center text-xs text-muted-foreground sm:me-auto"
+      >
+        {draft
+          ? (issue ??
+            (savedHint ? `${savedHint} · 不会自动启动 Agent` : "保存草稿不会启动 Agent。"))
+          : `${completed} / ${shown.nodes.length} 个节点已完成${
+              attention && attention.needsHumanCount > 0
+                ? ` · ${attention.needsHumanCount} 项待你处理`
+                : ""
+            }`}
+      </div>
+      {draft ? (
+        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:[&>button]:flex-1">
+          {savedHint && (
+            <span role="status" className="text-xs font-medium text-success-foreground">
+              {savedHint}
+            </span>
+          )}
+          <Button
+            variant="outline"
+            disabled={!operate || busy || editing}
+            onClick={() => void send({ type: "save", plan })}
+          >
+            {action === "save" ? "保存中…" : "保存草稿"}
+          </Button>
+          <Button
+            disabled={!operate || busy || editing || stale || !!issue}
+            onClick={() =>
+              void send({
+                type: "start",
+                plan,
+                ...(review?.digest ? { promptDigest: review.digest } : {}),
+              })
+            }
+          >
+            {action === "start" ? "启动中…" : "启动任务图"}
+            <ArrowRightIcon />
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap justify-end gap-2">
+          {p.onBackToChat && (
+            <Button variant="outline" onClick={p.onBackToChat}>
+              返回对话
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            disabled={!operate || busy}
+            onClick={() => void send({ type: "save", plan: shown }, true)}
+          >
+            复制为新草稿
+          </Button>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
@@ -548,93 +894,167 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
             </Button>
           </div>
         )}
-        {draft ? (
+        {draftOutdated && (
           <div
-            className={cn(
-              "grid shrink-0 gap-3 border-b border-border/70 px-4 py-3 sm:px-6",
-              p.templatesEnabled && "sm:grid-cols-2 sm:gap-4",
-            )}
+            role="status"
+            className="mx-4 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground sm:mx-6"
           >
-            <Field label="任务目标">
-              <Textarea
-                value={plan.goal}
-                maxLength={8000}
-                rows={2}
-                placeholder="例如：上线登录功能，并审查前后端改动"
-                disabled={!operate || busy}
-                onChange={(event) => setPlan({ ...plan, goal: event.target.value })}
+            <span>其他窗口已更新了此任务图草稿。你可以载入最新版本，或同步版本后继续保存。</span>
+            <div className="flex items-center gap-2">
+              <Button size="xs" variant="outline" onClick={syncDraftFromServer}>
+                载入最新草稿
+              </Button>
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() =>
+                  setDraftState((prev) => ({ ...prev, baseRevision: serverDraftRevision }))
+                }
+              >
+                保留当前编辑
+              </Button>
+            </div>
+          </div>
+        )}
+        {draft ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/70 bg-background px-4 py-2.5 sm:px-5">
+            <div className="min-w-56 flex-1">
+              <Input
+                aria-label="一句话生成任务图草稿"
+                value={quickPrompt}
+                maxLength={4000}
+                placeholder="用一句话描述你想实现的功能，AI 将结合当前项目生成任务图草稿…"
+                disabled={!canGenerate || busy || editing}
+                onChange={(event) => setQuickPrompt(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void handleGenerateDraft();
+                  }
+                }}
               />
-            </Field>
-            {p.templatesEnabled && (
-              <Field label="项目背景">
-                <Textarea
-                  aria-label="项目背景"
-                  value={plan.projectContext ?? templateEntry?.agentRoleInputs?.context ?? ""}
-                  maxLength={8000}
-                  rows={2}
-                  placeholder="可选，默认沿用项目设置，修改仅用于本图"
-                  disabled={!operate || busy}
-                  onChange={(event) => setPlan({ ...plan, projectContext: event.target.value })}
-                />
-              </Field>
-            )}
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <div className="w-48">
+                <SelectField
+                  aria-label="生成草稿所用模型"
+                  value={plannerModelKey}
+                  disabled={!canGenerate || busy || editing}
+                  onChange={(event) => setPlannerModelKey(event.target.value)}
+                >
+                  <option value="">
+                    当前对话模型 · {modelName(resolveDefaultPlannerModel(), p.providers)}
+                  </option>
+                  {availableModels.map((item) => (
+                    <option key={modelKey(item.selection)} value={modelKey(item.selection)}>
+                      {item.provider} · {item.label}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                disabled={!canGenerate || busy || editing || !quickPrompt.trim()}
+                onClick={() => void handleGenerateDraft()}
+              >
+                <SparklesIcon aria-hidden="true" />
+                {action === "generate" ? "AI 生成中…" : "生成草稿"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!canClear || busy || editing || !hasClearableContent}
+                onClick={() => setConfirmClearOpen(true)}
+              >
+                <Trash2Icon aria-hidden="true" />
+                清空草稿
+              </Button>
+            </div>
           </div>
         ) : (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-6">
-            <div className="min-w-0">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5 sm:px-5">
+            <div className="min-w-0 flex-1">
               <span className="text-xs text-muted-foreground">任务目标</span>
-              <p className="max-h-24 overflow-y-auto text-sm font-medium whitespace-pre-wrap wrap-anywhere">
+              <p className="max-h-16 overflow-y-auto text-sm font-medium whitespace-pre-wrap wrap-anywhere">
                 {shown.goal}
               </p>
             </div>
-            <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-              {PHASES[record.phase]}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {attention && attention.attentionNodes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-warning/12 px-2.5 py-1 text-xs text-warning-foreground">
+                  <span className="font-medium">
+                    需你介入 ({attention.attentionNodes.length})：
+                  </span>
+                  {attention.attentionNodes.map((item) => {
+                    const node = shown.nodes.find((candidate) => candidate.id === item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => selectNode(item.id)}
+                        className="cursor-pointer font-semibold underline underline-offset-2"
+                      >
+                        {node ? title(node) : item.id}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {attention?.pendingApplyNode && (
+                <Button size="xs" onClick={() => selectNode(attention.pendingApplyNode!.id)}>
+                  前往审查并应用
+                </Button>
+              )}
+              <span
+                className={cn(
+                  "shrink-0 rounded-md px-2 py-1 text-xs font-medium",
+                  attention
+                    ? ATTENTION_TONE_CLASS[attention.tone]
+                    : "bg-muted text-muted-foreground",
+                )}
+              >
+                {attention?.label ?? PHASES[record.phase]}
+              </span>
+            </div>
           </div>
         )}
-        <div className="grid min-w-0 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(23rem,38%)]">
+        <div className="grid min-w-0 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,38%)]">
           <section
             ref={canvasSection}
             tabIndex={-1}
             aria-label="执行关系"
             className="flex min-h-0 min-w-0 flex-col border-b border-border/70 lg:border-e lg:border-b-0"
           >
-            <div className="flex shrink-0 items-center justify-between gap-2 px-4 py-3 sm:px-6">
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold">执行关系</h3>
-                <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                  {shown.nodes.length} 个 Agent ·{" "}
-                  {draft ? `${ready} 个可先启动` : `${completed} 个已完成`} · {links} 条依赖
-                </p>
-              </div>
-              {draft && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!operate || busy || editing || plan.nodes.length >= 32}
-                  onClick={() => {
-                    const node = newGraphNode(randomUUID());
-                    setPlan((old) => ({ ...old, nodes: [...old.nodes, node] }));
-                    selectNode(node.id);
-                  }}
-                >
-                  <PlusIcon />
-                  添加 Agent
-                </Button>
-              )}
-            </div>
             <TaskGraphCanvas
               nodes={shown.nodes}
               attempts={record?.attempts ?? []}
               selected={current?.id}
               title={title}
+              headerSummary={`${shown.nodes.length} 个 Agent · ${draft ? `${ready} 个可先启动` : `${completed} 个已完成`} · ${links} 条依赖`}
+              onAddNode={
+                draft && operate && !busy
+                  ? () => {
+                      const node = newGraphNode(randomUUID());
+                      updatePlan((old) => ({ ...old, nodes: [...old.nodes, node] }));
+                      selectNode(node.id);
+                    }
+                  : undefined
+              }
               caption={(node, run) => {
                 const role = roleById.get(node.role);
                 const target = run ?? executionConfig(node, shown, role, p.providers);
                 const model = "selection" in target ? target.selection : target.model;
+                const detail = run
+                  ? run.state === "pending"
+                    ? `等待 ${graphDependencies(record!, node).join("、")}`
+                    : run.stage || graphNodeSummaryText(run)
+                  : node.task.trim();
                 return {
                   role: run?.roleLabel ?? role?.label ?? "角色已移除",
                   execution: `${modelName(model, p.providers)} · ${modeLabel(target.mode)}`,
+                  detail,
                 };
               }}
               onSelect={selectNode}
@@ -643,7 +1063,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 draft && operate && !busy
                   ? (id) => {
                       const index = shown.nodes.findIndex((node) => node.id === id);
-                      setPlan((old) => ({
+                      updatePlan((old) => ({
                         ...old,
                         nodes: old.nodes.filter((item) => item.id !== id),
                       }));
@@ -652,11 +1072,44 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                     }
                   : undefined
               }
+              onAddDownstream={
+                draft && operate && !busy
+                  ? (afterId) => {
+                      const node: GraphNode = { ...newGraphNode(randomUUID()), after: [afterId] };
+                      updatePlan((old) => ({ ...old, nodes: [...old.nodes, node] }));
+                      selectNode(node.id);
+                    }
+                  : undefined
+              }
+              onConnect={
+                draft && operate && !busy
+                  ? (fromId, toId) => {
+                      updatePlan((old) => ({
+                        ...old,
+                        nodes: old.nodes.map((node) =>
+                          node.id === toId && !node.after.includes(fromId)
+                            ? { ...node, after: [...node.after, fromId] }
+                            : node,
+                        ),
+                      }));
+                    }
+                  : undefined
+              }
+              onDisconnect={
+                draft && operate && !busy
+                  ? (fromId, toId) => {
+                      updatePlan((old) => ({
+                        ...old,
+                        nodes: old.nodes.map((node) =>
+                          node.id === toId
+                            ? { ...node, after: node.after.filter((id) => id !== fromId) }
+                            : node,
+                        ),
+                      }));
+                    }
+                  : undefined
+              }
             />
-            <p className="flex shrink-0 items-center gap-2 px-4 py-2.5 text-xs text-muted-foreground sm:px-6">
-              <GitForkIcon className="size-3.5 shrink-0" aria-hidden="true" />
-              有箭头连接时，下游等待前置完成。
-            </p>
           </section>
           <div
             ref={inspector}
@@ -677,6 +1130,36 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 返回执行关系
               </Button>
             </div>
+            {draft && !editing && (
+              <section className="mb-5 space-y-3 border-b border-border/75 pb-4">
+                <p className="text-xs font-medium text-muted-foreground">整图信息</p>
+                <Field label="任务目标">
+                  <Textarea
+                    value={plan.goal}
+                    maxLength={8000}
+                    rows={2}
+                    placeholder="例如：上线登录功能，并审查前后端改动"
+                    disabled={!operate || busy}
+                    onChange={(event) => updatePlan({ ...plan, goal: event.target.value })}
+                  />
+                </Field>
+                {p.templatesEnabled && (
+                  <Field label="项目背景">
+                    <Textarea
+                      aria-label="项目背景"
+                      value={plan.projectContext ?? templateEntry?.agentRoleInputs?.context ?? ""}
+                      maxLength={8000}
+                      rows={2}
+                      placeholder="可选，默认沿用项目设置，修改仅用于本图"
+                      disabled={!operate || busy}
+                      onChange={(event) =>
+                        updatePlan({ ...plan, projectContext: event.target.value })
+                      }
+                    />
+                  </Field>
+                )}
+              </section>
+            )}
             {draft && current ? (
               editing && roles.some((role) => role.id === current.role) ? (
                 <GraphTemplateEditor
@@ -754,48 +1237,42 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
           </p>
         )}
       </div>
-      <DialogFooter className="shrink-0">
-        <div
-          aria-live="polite"
-          className="min-w-0 self-center text-xs text-muted-foreground sm:me-auto"
-        >
-          {draft
-            ? (issue ?? "保存草稿不会启动 Agent。")
-            : `${completed} / ${shown.nodes.length} 个节点已完成`}
+      {p.presentation === "dialog" ? (
+        <DialogFooter className="shrink-0">{footerContent}</DialogFooter>
+      ) : (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-background px-4 py-2.5 sm:px-6">
+          {footerContent}
         </div>
-        {draft ? (
-          <div className="flex flex-wrap justify-end gap-2 max-sm:[&>button]:flex-1">
+      )}
+      <Dialog open={confirmClearOpen} onOpenChange={setConfirmClearOpen}>
+        <DialogPopup className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>清空任务图草稿</DialogTitle>
+            <DialogDescription>
+              确定要清空当前任务图草稿吗？这会重置任务目标、项目背景以及所有节点配置
+              {record?.phase === "draft" ? "，并删除已保存的草稿记录" : ""}。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
             <Button
+              type="button"
               variant="outline"
-              disabled={!operate || busy || editing}
-              onClick={() => void send({ type: "save", plan })}
+              disabled={busy}
+              onClick={() => setConfirmClearOpen(false)}
             >
-              {action === "save" ? "保存中…" : "保存草稿"}
+              取消
             </Button>
             <Button
-              disabled={!operate || busy || editing || stale || !!issue}
-              onClick={() =>
-                void send({
-                  type: "start",
-                  plan,
-                  ...(review?.digest ? { promptDigest: review.digest } : {}),
-                })
-              }
+              type="button"
+              variant="destructive"
+              disabled={busy}
+              onClick={() => void handleConfirmClear()}
             >
-              {action === "start" ? "启动中…" : "启动任务图"}
-              <ArrowRightIcon />
+              {action === "clear" ? "清空中…" : "确认清空"}
             </Button>
-          </div>
-        ) : (
-          <Button
-            variant="outline"
-            disabled={!operate || busy}
-            onClick={() => void send({ type: "save", plan: shown }, true)}
-          >
-            复制为新草稿
-          </Button>
-        )}
-      </DialogFooter>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
     </>
   );
 }
@@ -992,7 +1469,7 @@ function NodeEditor({
       <Field label="具体任务">
         <Textarea
           value={node.task}
-          rows={2}
+          rows={3}
           maxLength={8000}
           placeholder="这个 Agent 负责什么？"
           onChange={(event) => replace({ ...node, task: event.target.value })}
@@ -1113,13 +1590,19 @@ function NodeEditor({
             <span className="text-destructive"> · 请重选运行模式</span>
           )}
         </p>
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-2.5">
           <Field label="工作区">
             <SelectField
               value={node.workspace}
-              onChange={(event) =>
-                replace({ ...node, workspace: event.target.value as GraphNode["workspace"] })
-              }
+              onChange={(event) => {
+                const workspace = event.target.value as GraphNode["workspace"];
+                if (workspace === "worktree") {
+                  replace({ ...node, workspace, autoCapture: node.autoCapture ?? true });
+                } else {
+                  const { autoCapture: _, ...rest } = node;
+                  replace({ ...rest, workspace });
+                }
+              }}
             >
               {Object.entries(WORKSPACES).map(([id, text]) => (
                 <option value={id} key={id}>
@@ -1128,6 +1611,20 @@ function NodeEditor({
               ))}
             </SelectField>
           </Field>
+          {node.workspace === "worktree" && (
+            <label className="flex items-start gap-2.5 rounded-lg border border-border/75 bg-muted/20 p-2.5 text-xs">
+              <Checkbox
+                checked={node.autoCapture === true}
+                onCheckedChange={(checked) => replace({ ...node, autoCapture: checked === true })}
+              />
+              <span className="grid gap-0.5">
+                <span className="font-medium text-foreground">提交报告后自动固定未提交改动</span>
+                <span className="text-muted-foreground">
+                  开启后自动固定工作区文件并放行下游；关闭则交接前暂停让你逐个挑选文件。
+                </span>
+              </span>
+            </label>
+          )}
         </div>
       </section>
       {role && (
@@ -1210,6 +1707,8 @@ function NodeEditor({
   );
 }
 
+type RunInspectorTab = "overview" | "activity" | "diff" | "report";
+
 function RunNode(
   p: Props & {
     record: GraphRecord;
@@ -1223,11 +1722,15 @@ function RunNode(
   },
 ) {
   const { record, node, attempt } = p;
-  const [included, setIncluded] = useState<readonly string[]>([]);
-  const [showDiff, setShowDiff] = useState(false);
-  const [showActivity, setShowActivity] = useState(false);
+  // Store excluded paths so all pending files start checked by default, avoiding accidental empty captures.
+  const [excluded, setExcluded] = useState<readonly string[]>([]);
+  const [confirmDropAll, setConfirmDropAll] = useState(false);
+  const [tab, setTab] = useState<RunInspectorTab>("overview");
+  const hasDiffTarget = Boolean(
+    attempt.sha || (node.workspace === "integrated" && attempt.inputSha),
+  );
   const diff = useEnvironmentQuery(
-    showDiff
+    tab === "diff" && hasDiffTarget
       ? graphs.diff({
           environmentId: p.environmentId,
           input: { threadId: p.threadId, projectId: p.projectId, node: node.id },
@@ -1237,12 +1740,15 @@ function RunNode(
   const actions = graphNodeActions(attempt);
   const waits = graphDependencies(record, node);
   const files = attempt.files ?? [];
+  const included = files.filter((file) => !excluded.includes(file));
+  const allSelected = files.length > 0 && included.length === files.length;
   const child = attempt.dispatched && attempt.child;
   const sha = attempt.state === "completed" && node.workspace === "integrated" && attempt.sha;
   const tone = graphStateTone(attempt.state);
   const StatusIcon = tone.icon;
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div>
         <p className="mb-1 text-xs font-medium text-muted-foreground">
           运行详情 / 第 {attempt.attempt} 次
@@ -1260,163 +1766,242 @@ function RunNode(
             {graphAttemptLabel(attempt)}
           </span>
         </div>
-        <dl className="mt-4 grid gap-x-4 gap-y-3 rounded-lg border border-border/75 bg-muted/25 p-3 text-xs sm:grid-cols-2">
-          {[
-            ["角色", attempt.roleLabel],
-            ["实际模型", modelName(attempt.model, p.providers)],
-            ["运行模式", modeLabel(attempt.mode)],
-            ["工作区", WORKSPACES[node.workspace]],
-          ].map(([label, value]) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="mt-0.5 font-medium wrap-anywhere">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      {attempt.state === "pending" && waits.length > 0 && (
-        <p className="rounded-lg border border-border/75 px-3 py-2 text-sm wrap-anywhere">
-          等待 {waits.join("、")} 完成
-        </p>
-      )}
-      {attempt.state === "waiting" && child && (
-        <p className={cn("rounded-lg px-3 py-2 text-xs", tone.surface, tone.color)}>
-          {attempt.question?.text ?? "打开节点线程，查看需要回答或批准的请求。"}
-        </p>
-      )}
-      {attempt.stage && <p role="status">{attempt.stage}</p>}
-      {actions.capture && !files.length && (
-        <p role="status">
-          尚未取得文件清单。请先恢复或检查原节点工作区，再重新检查；本次报告已收件，下游尚未放行。
-        </p>
-      )}
-      {record.viewedAttempt?.child !== attempt.child ||
-      record.attempts.some((v) => v.child === attempt.child) ? (
-        <GraphAnswer g={record} n={attempt} environmentId={p.environmentId} />
-      ) : null}
-      {attempt.handoff && (
-        <PublishedGraphResult address={record} n={attempt} environmentId={p.environmentId} />
-      )}
-      {p.renderChild && child && (
-        <>
-          <Button size="sm" variant="outline" onClick={() => setShowActivity(!showActivity)}>
-            {showActivity ? "收起执行详情" : "展开执行详情"}
-          </Button>
-          {showActivity && p.renderChild(child)}
-        </>
-      )}
-      {attempt.result && (
-        <details className="rounded-lg bg-muted/50 p-3 text-sm">
-          <summary className="cursor-pointer font-medium">结果与说明</summary>
-          <p className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
-            {attempt.result}
-          </p>
-        </details>
-      )}
-      {attempt.state === "awaiting_artifact" && files.length > 0 && (
-        <fieldset className="min-w-0">
-          <legend className="text-sm font-medium">纳入成果的文件</legend>
-          <div className="mt-2 grid max-h-40 gap-1.5 overflow-y-auto">
-            {files.map((file) => (
-              <label
-                key={file}
-                className="flex min-w-0 items-center gap-2 rounded-md bg-muted/40 px-2.5 py-1.5 text-xs"
+        <div className="mt-3 flex items-center gap-1 rounded-lg border border-border/75 bg-muted/30 p-0.5 text-xs">
+          {(
+            [
+              ["overview", "概览与操作", true],
+              ["activity", "执行详情", Boolean(p.renderChild && child)],
+              ["diff", "版本差异", hasDiffTarget],
+              ["report", "交接成果", Boolean(attempt.handoff)],
+            ] as const
+          )
+            .filter(([, , visible]) => visible)
+            .map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={tab === id}
+                onClick={() => setTab(id)}
+                className={cn(
+                  "flex-1 cursor-pointer rounded-md px-2 py-1 font-medium",
+                  tab === id
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
               >
-                <Checkbox
-                  checked={included.includes(file)}
-                  onCheckedChange={(checked) =>
-                    setIncluded((old) =>
-                      checked ? [...old, file] : old.filter((value) => value !== file),
-                    )
-                  }
-                />
-                <span className="wrap-anywhere">{file}</span>
-              </label>
+                {label}
+              </button>
             ))}
-          </div>
-        </fieldset>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {child && (
-          <Button
-            size="sm"
-            variant={attempt.state === "waiting" ? "default" : "outline"}
-            onClick={() => p.onOpenThread(child)}
-          >
-            打开节点线程
-          </Button>
-        )}
-        {(attempt.sha || (node.workspace === "integrated" && attempt.inputSha)) && (
-          <Button
-            size="sm"
-            variant="outline"
-            aria-expanded={showDiff}
-            onClick={() => setShowDiff(!showDiff)}
-          >
-            {showDiff ? "收起版本差异" : "查看版本差异"}
-          </Button>
-        )}
-        {actions.cancel && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!p.operate || p.busy}
-            onClick={() => void p.send({ type: "cancel", node: node.id })}
-          >
-            {attempt.state === "cancelling" ? "再次请求停止" : "取消节点"}
-          </Button>
-        )}
-        {actions.retry && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!p.operate || p.busy}
-            onClick={() => void p.send({ type: "retry", node: node.id })}
-          >
-            继续或重试
-          </Button>
-        )}
-        {actions.capture && (
-          <Button
-            size="sm"
-            disabled={!p.operate || p.busy}
-            onClick={() =>
-              void p.send({
-                type: "capture",
-                node: node.id,
-                ...(files.length
-                  ? { include: included.filter((file) => files.includes(file)) }
-                  : {}),
-              })
-            }
-          >
-            {files.length ? "确认取舍并固定版本" : "重新检查工作区"}
-          </Button>
-        )}
-        {sha && (
-          <Button
-            size="sm"
-            disabled={!p.write || p.busy || record.applied === sha}
-            onClick={() => void p.applyResult(node.id, sha)}
-          >
-            {record.applied === sha ? "已应用" : "批准并应用"} · {sha.slice(0, 9)}
-          </Button>
-        )}
+        </div>
       </div>
-      {showDiff && (
-        <div className="min-w-0 rounded-lg bg-muted/60 p-3 text-xs">
-          {diff.error ||
-            (diff.data ? (
-              <>
-                <span className="text-muted-foreground">
-                  {diff.data.base.slice(0, 9)} → {diff.data.sha.slice(0, 9)}
-                  {diff.data.truncated ? " · 预览已截断" : ""}
-                </span>
-                <pre className="mt-2 max-h-72 overflow-auto">{diff.data.text || "无文件差异"}</pre>
-              </>
-            ) : (
-              "正在读取差异…"
+
+      {tab === "activity" && p.renderChild && child ? (
+        <div className="space-y-2">{p.renderChild(child)}</div>
+      ) : tab === "diff" && hasDiffTarget ? (
+        <div className="space-y-3">
+          {sha && (
+            <div className="flex justify-end">
+              <Button
+                size="sm"
+                disabled={!p.write || p.busy || record.applied === sha}
+                onClick={() => void p.applyResult(node.id, sha)}
+              >
+                {record.applied === sha ? "已应用" : "批准并应用"} · {sha.slice(0, 9)}
+              </Button>
+            </div>
+          )}
+          {diff.error ? (
+            <p role="alert" className="text-xs text-destructive">
+              {diff.error}
+            </p>
+          ) : diff.data ? (
+            <TaskGraphDiffView {...diff.data} />
+          ) : (
+            <p role="status" className="text-xs text-muted-foreground">
+              正在读取差异…
+            </p>
+          )}
+        </div>
+      ) : tab === "report" && attempt.handoff ? (
+        <PublishedGraphResult address={record} n={attempt} environmentId={p.environmentId} />
+      ) : (
+        <div className="space-y-4">
+          <dl className="grid gap-x-4 gap-y-3 rounded-lg border border-border/75 bg-muted/25 p-3 text-xs sm:grid-cols-2">
+            {[
+              ["角色", attempt.roleLabel],
+              ["实际模型", modelName(attempt.model, p.providers)],
+              ["运行模式", modeLabel(attempt.mode)],
+              ["工作区", WORKSPACES[node.workspace]],
+            ].map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="mt-0.5 font-medium wrap-anywhere">{value}</dd>
+              </div>
             ))}
+          </dl>
+          {attempt.state === "pending" && waits.length > 0 && (
+            <p className="rounded-lg border border-border/75 px-3 py-2 text-sm wrap-anywhere">
+              等待 {waits.join("、")} 完成
+            </p>
+          )}
+          {attempt.state === "waiting" && child && (
+            <p className={cn("rounded-lg px-3 py-2 text-xs", tone.surface, tone.color)}>
+              {attempt.question?.text ?? "打开节点线程，查看需要回答或批准的请求。"}
+            </p>
+          )}
+          {attempt.stage && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {attempt.stage}
+            </p>
+          )}
+          {actions.capture && !files.length && (
+            <p role="status" className="text-xs">
+              尚未取得文件清单。请先恢复或检查原节点工作区，再重新检查；本次报告已收件，下游尚未放行。
+            </p>
+          )}
+          {record.viewedAttempt?.child !== attempt.child ||
+          record.attempts.some((v) => v.child === attempt.child) ? (
+            <GraphAnswer g={record} n={attempt} environmentId={p.environmentId} />
+          ) : null}
+          {attempt.state === "awaiting_artifact" && files.length > 0 && (
+            <fieldset className="min-w-0 space-y-2 rounded-lg border border-warning/35 bg-warning/8 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <legend className="text-sm font-medium">
+                  纳入成果的文件（已选 {included.length}/{files.length}）
+                </legend>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost-muted"
+                  onClick={() => {
+                    setConfirmDropAll(false);
+                    setExcluded(allSelected ? [...files] : []);
+                  }}
+                >
+                  {allSelected ? "取消全选" : "全选"}
+                </Button>
+              </div>
+              <div className="grid max-h-44 gap-1.5 overflow-y-auto">
+                {files.map((file) => {
+                  const checked = !excluded.includes(file);
+                  return (
+                    <label
+                      key={file}
+                      className="flex min-w-0 items-center gap-2 rounded-md bg-background/85 px-2.5 py-1.5 text-xs"
+                    >
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={(next) => {
+                          setConfirmDropAll(false);
+                          setExcluded((old) =>
+                            next
+                              ? old.filter((value) => value !== file)
+                              : old.includes(file)
+                                ? old
+                                : [...old, file],
+                          );
+                        }}
+                      />
+                      <span className="font-mono wrap-anywhere">{file}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {included.length === 0 && (
+                <label className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/8 px-2.5 py-2 text-xs text-destructive">
+                  <Checkbox
+                    checked={confirmDropAll}
+                    onCheckedChange={(next) => setConfirmDropAll(next === true)}
+                  />
+                  <span>确认不纳入任何未提交文件（固定原始 HEAD，未提交改动将不会传给下游）</span>
+                </label>
+              )}
+            </fieldset>
+          )}
+          {attempt.handoff && (
+            <details className="rounded-lg border border-border/75 bg-muted/20 p-3 text-sm" open>
+              <summary className="cursor-pointer font-medium">交接成果摘要</summary>
+              <div className="mt-2">
+                <PublishedGraphResult
+                  address={record}
+                  n={attempt}
+                  environmentId={p.environmentId}
+                />
+              </div>
+            </details>
+          )}
+          {attempt.result && !attempt.handoff && (
+            <details className="rounded-lg bg-muted/50 p-3 text-sm" open>
+              <summary className="cursor-pointer font-medium">结果与说明</summary>
+              <p className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
+                {attempt.result}
+              </p>
+            </details>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {child && (
+              <Button
+                size="sm"
+                variant={attempt.state === "waiting" ? "default" : "outline"}
+                onClick={() => p.onOpenThread(child)}
+              >
+                打开节点线程
+              </Button>
+            )}
+            {hasDiffTarget && (
+              <Button size="sm" variant="outline" onClick={() => setTab("diff")}>
+                查看版本差异
+              </Button>
+            )}
+            {actions.cancel && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!p.operate || p.busy}
+                onClick={() => void p.send({ type: "cancel", node: node.id })}
+              >
+                {attempt.state === "cancelling" ? "再次请求停止" : "取消节点"}
+              </Button>
+            )}
+            {actions.retry && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!p.operate || p.busy}
+                onClick={() => void p.send({ type: "retry", node: node.id })}
+              >
+                继续或重试
+              </Button>
+            )}
+            {actions.capture && (
+              <Button
+                size="sm"
+                disabled={
+                  !p.operate ||
+                  p.busy ||
+                  (files.length > 0 && included.length === 0 && !confirmDropAll)
+                }
+                onClick={() =>
+                  void p.send({
+                    type: "capture",
+                    node: node.id,
+                    ...(files.length ? { include: included } : {}),
+                  })
+                }
+              >
+                {files.length ? "确认取舍并固定版本" : "重新检查工作区"}
+              </Button>
+            )}
+            {sha && (
+              <Button
+                size="sm"
+                disabled={!p.write || p.busy || record.applied === sha}
+                onClick={() => void p.applyResult(node.id, sha)}
+              >
+                {record.applied === sha ? "已应用" : "批准并应用"} · {sha.slice(0, 9)}
+              </Button>
+            )}
+          </div>
         </div>
       )}
     </div>

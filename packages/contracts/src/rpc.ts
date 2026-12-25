@@ -285,6 +285,8 @@ import {
   GraphApply,
   GraphDiffInput,
   GraphDiff,
+  GraphGenerateDraftInput,
+  GraphPlan,
   GraphResultFileInput,
   GraphResultFile,
 } from "./taskGraph.ts";
@@ -616,6 +618,8 @@ export const WS_METHODS = {
   taskGraphApply: "taskGraph.apply",
   taskGraphDiff: "taskGraph.diff",
   taskGraphReadResultFile: "taskGraph.readResultFile",
+  taskGraphGenerateDraft: "taskGraph.generateDraft",
+  taskGraphClearDraft: "taskGraph.clearDraft",
   taskDeliverySubscribe: "taskDelivery.subscribe",
   taskDeliveryScheduledRuns: "taskDelivery.scheduledRuns",
   taskDeliveryRead: "taskDelivery.read",
@@ -2498,6 +2502,16 @@ export const WsRpcGroup = RpcGroup.make(
   Rpc.make(WS_METHODS.taskGraphReadResultFile, {
     payload: GraphResultFileInput,
     success: GraphResultFile,
+    error: Schema.Union([GraphError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.taskGraphGenerateDraft, {
+    payload: GraphGenerateDraftInput,
+    success: GraphPlan,
+    error: Schema.Union([GraphError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.taskGraphClearDraft, {
+    payload: GraphAddress,
+    success: Schema.Void,
     error: Schema.Union([GraphError, EnvironmentAuthorizationError]),
   }),
   WsTaskDeliverySubscribeRpc,
