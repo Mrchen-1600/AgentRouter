@@ -71,9 +71,6 @@ import { isLocalSshDeviceHost, remoteSshDeviceHosts } from "./localSshDeviceHost
 
 import { readDeviceDetail, runDeviceAction } from "./DeviceActions.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import * as SecretResolver from "@agentrouter/secret-provider-core/server/SecretResolver";
-import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
-import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import * as DeviceHost from "./DeviceHost.ts";
 import * as SshDeviceHost from "./SshDeviceHost.ts";
 import * as EasDeviceHost from "./EasDeviceHost.ts";
@@ -1259,7 +1256,6 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const runner = yield* ProcessRunner.ProcessRunner;
   const settings = yield* ServerSettings.ServerSettingsService;
-  const secrets = yield* SecretResolver.SecretResolver;
   const scope = yield* Scope.Scope;
   const hosts = new Map<DeviceHostId, DeviceHost.DeviceHost["Service"]>([
     [localHost.id, localHost],
@@ -1584,7 +1580,6 @@ export const make = Effect.gen(function* () {
           : ((yield* settings.getSettings).easDeviceHosts.find((host) => host.id === input.hostId)
               ?.accessToken ?? "");
       const credential = yield* EasDeviceHost.resolveSavedExpoCredential(
-        secrets,
         input.accessToken ?? saved,
       );
       const viewer = yield* makeExpoApi(yield* HttpClient.HttpClient, credential).viewer;
@@ -1628,10 +1623,10 @@ export const make = Effect.gen(function* () {
             );
       const token = input.agentToken
         ? {
-            agentToken: yield* requireSettingsSecret(secrets, input.agentToken),
+            agentToken: input.agentToken,
             source: "entered" as const,
           }
-        : yield* SimlockDeviceHost.resolveSimlockToken(secrets, gatewayUrl, savedHost, environment);
+        : SimlockDeviceHost.resolveSimlockToken(gatewayUrl, savedHost, environment);
       if (!token)
         return yield* new DeviceSimlockIdentityError({
           reason: savedHost?.agentToken
@@ -1659,8 +1654,6 @@ export const make = Effect.gen(function* () {
     Effect.catchTags({
       ServerSettingsError: () =>
         Effect.fail(new DeviceSimlockIdentityError({ reason: "Could not read the saved token." })),
-      SettingsSecretUnresolvedError: (error) =>
-        Effect.fail(new DeviceSimlockIdentityError({ reason: error.message })),
     }),
     Effect.provide(simlockContext),
   );
@@ -1672,10 +1665,7 @@ export const make = Effect.gen(function* () {
   };
 });
 
-export const layer = Layer.effect(DeviceService, make).pipe(
-  Layer.provide(LocalDeviceHost.layer),
-  Layer.provide(SecretResolverLayer.layer),
-);
+export const layer = Layer.effect(DeviceService, make).pipe(Layer.provide(LocalDeviceHost.layer));
 
 export const stateStream = (service: DeviceService["Service"]): Stream.Stream<DeviceServiceState> =>
   Stream.unwrap(

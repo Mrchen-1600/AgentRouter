@@ -6,31 +6,21 @@ import {
   secretRequestFailureMessage,
   secretRequestLink,
   secretRequestPrivacyNote,
-  secretRequestReference,
-  secretRequestSources,
   type SecretRequestItem,
   type SecretRequestReply,
-  type SecretRequestSource,
 } from "@agentrouter/client-runtime/secret-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@agentrouter/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  OrchestrationV2ProjectedTurnItem,
-  SecretProviderId,
-} from "@agentrouter/contracts";
-import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId, OrchestrationV2ProjectedTurnItem } from "@agentrouter/contracts";
 import { CheckIcon, ExternalLinkIcon, LockIcon, MinusIcon, ShieldCheckIcon } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 
-import { isSecretsFeatureEnabled } from "../../env";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-import { SecretSourceSelect } from "../settings/SecretSourceInput";
 import { WorkLogRow } from "./WorkLog";
 
 export function SecretRequestCard(props: {
@@ -62,15 +52,6 @@ export function SecretRequestCard(props: {
   return <PendingSecretRequestForm environmentId={props.environmentId} item={item} />;
 }
 
-const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
-
-function useSecretRequestSources(environmentId: EnvironmentId) {
-  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
-  return isSecretsFeatureEnabled
-    ? secretRequestSources(config, config?.settings.secretProviders ?? {})
-    : NO_SOURCES;
-}
-
 function PendingSecretRequestForm(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
@@ -85,11 +66,7 @@ function PendingSecretRequestForm(props: {
     reportFailure: false,
     reportDefect: false,
   });
-  const sources = useSecretRequestSources(props.environmentId);
-  const [sourceId, setSourceId] = useState<SecretProviderId | null>(null);
-  const source = sources.find((candidate) => candidate.id === sourceId) ?? null;
   const [secret, setSecret] = useState("");
-  const [reference, setReference] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Enter and click can both submit before a render.
@@ -107,7 +84,6 @@ function PendingSecretRequestForm(props: {
     });
     if (result._tag === "Success") {
       setSecret("");
-      setReference("");
       return;
     }
     if (!isAtomCommandInterrupted(result)) {
@@ -117,15 +93,8 @@ function PendingSecretRequestForm(props: {
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (source === null) {
-      void send({ type: "save", secret });
-    } else if (secretRequestReference(source, reference) === undefined) {
-      setError(source.invalidReferenceMessage);
-    } else {
-      void send({ type: "reference", source, reference });
-    }
+    void send({ type: "save", secret });
   };
-  const draft = source === null ? secret : reference;
   const link = secretRequestLink(item);
   const describedBy = error !== null ? `${privacyId} ${errorId}` : privacyId;
 
@@ -170,59 +139,27 @@ function PendingSecretRequestForm(props: {
         </div>
       ) : null}
       <div className="flex min-w-0 items-center gap-2">
-        {sources.length > 0 ? (
-          <SecretSourceSelect
-            value={source?.id ?? null}
-            sources={sources}
-            label={item.label}
-            disabled={submitting}
-            onValueChange={(next) => {
-              setSourceId(next);
-              setError(null);
-            }}
-          />
-        ) : null}
         <div className="min-w-0 flex-1">
-          {source === null ? (
-            <Input
-              id={inputId}
-              // A CSS-masked text field still exposes its value to screen readers.
-              type="password"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              data-1p-ignore
-              data-lpignore="true"
-              data-bwignore
-              placeholder={item.placeholder ?? SECRET_REQUEST_DEFAULT_PLACEHOLDER}
-              value={secret}
-              disabled={submitting}
-              aria-invalid={error !== null || undefined}
-              aria-describedby={describedBy}
-              onChange={(event) => setSecret(event.currentTarget.value)}
-            />
-          ) : (
-            <Input
-              id={inputId}
-              font="mono"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder={source.referencePlaceholder}
-              value={reference}
-              disabled={submitting}
-              aria-invalid={error !== null || undefined}
-              aria-describedby={describedBy}
-              onChange={(event) => {
-                setReference(event.currentTarget.value);
-                setError(null);
-              }}
-            />
-          )}
+          <Input
+            id={inputId}
+            // A CSS-masked text field still exposes its value to screen readers.
+            type="password"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
+            placeholder={item.placeholder ?? SECRET_REQUEST_DEFAULT_PLACEHOLDER}
+            value={secret}
+            disabled={submitting}
+            aria-invalid={error !== null || undefined}
+            aria-describedby={describedBy}
+            onChange={(event) => setSecret(event.currentTarget.value)}
+          />
         </div>
-        <Button type="submit" disabled={submitting || draft.trim().length === 0}>
+        <Button type="submit" disabled={submitting || secret.trim().length === 0}>
           Save securely
         </Button>
       </div>

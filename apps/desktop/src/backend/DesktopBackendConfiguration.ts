@@ -86,7 +86,6 @@ const DESKTOP_BACKEND_ENV_NAMES = [
 const WSL_FORWARDED_ENV_NAMES = [
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
-  "AGENTROUTER_TELEMETRY_ENABLED",
   "AGENTROUTER_GITHUB_APP_CLIENT_ID",
   // Otherwise the WSL server keeps exporting to endpoints from the bootstrap.
   "AGENTROUTER_OTEL_SDK_DISABLED",

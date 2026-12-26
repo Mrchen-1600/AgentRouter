@@ -14,9 +14,7 @@ This app has three variants:
 - `preview`: persistent internal preview build, installable side-by-side as `AgentRouter Preview`
 - `production`: release build as `AgentRouter`
 
-Run commands from `apps/mobile`.
-
-T3 Connect is optional and disabled in a fresh clone. Public configuration belongs in the
+Run commands from `apps/mobile`. Public configuration belongs in the
 repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
 [`../../.env.example`](../../.env.example).
 
@@ -37,9 +35,8 @@ and reuses a matching client. Otherwise it installs the build for that fingerpri
 `~/.cache/agentrouter/native-clients/artifacts`, then the shared task cache, and builds only when
 neither has it. One iOS simulator build serves every iPhone and iPad simulator, and one APK per
 ABI (x86_64 or arm64-v8a) serves every emulator and phone of that ABI. Build output goes to the
-log file it prints (`T3_NATIVE_CLIENT_VERBOSE=1` streams it instead). Builds are shared back when
-your task-cache login (`bash infra/task-cache/install.sh`) can write. `T3_NATIVE_CLIENT_CACHE=read`
-skips the upload and `off` skips the shared cache. Physical iPhones still use `vp run ios:dev`.
+log file it prints (`T3_NATIVE_CLIENT_VERBOSE=1` streams it instead). `T3_NATIVE_CLIENT_CACHE=read`
+skips uploads and `off` skips the shared cache. Physical iPhones still use `vp run ios:dev`.
 
 `--session <name>` installs into an agent-device session opened elsewhere, such as a device pool
 or a cloud simulator, instead of a local device: `vp run mobile:install android --session pool-1
@@ -129,10 +126,6 @@ The native lint task runs SwiftLint for Swift plus ktlint and detekt for Kotlin.
 Preview and production variants use Expo fingerprinting so OTA updates only reach binaries with matching native dependencies, config plugins, and patches. CI uses the `preview:dev` profile to reuse a compatible native build when possible.
 
 The development variant uses `appVersion` to avoid recalculating the native fingerprint for each Metro launch manifest. `MOBILE_VERSION_POLICY` can override either default. If you distribute a custom Release build with the development identity and publish OTA updates to it, set `MOBILE_VERSION_POLICY=fingerprint` for both its build and updates. Changing the runtime policy requires a native rebuild for OTA matching; an existing dev client can still load local Metro bundles.
-
-For preview or production EAS environments, set `AGENTROUTER_CLERK_PUBLISHABLE_KEY`,
-`AGENTROUTER_CLERK_JWT_TEMPLATE`, and `AGENTROUTER_RELAY_URL`
-as EAS environment variables. Expo config maps the canonical values into the mobile build.
 
 Create a PR preview dev-client build manually:
 

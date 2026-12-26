@@ -1,8 +1,4 @@
-import {
-  type DesktopBridge,
-  type DesktopUpdateState,
-  managedUpdatesDenial,
-} from "@agentrouter/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@agentrouter/contracts";
 import { TriangleAlertIcon } from "lucide-react";
 import { type ComponentProps, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -14,7 +10,6 @@ import { sidebarMessages } from "../../i18n/domains/sidebar";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
-import { usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   canCheckForUpdate,
@@ -259,8 +254,6 @@ export function SidebarUpdatePill() {
 function SidebarUpdateControl() {
   const { locale, t } = useDomainI18n(sidebarMessages);
   const state = useDesktopUpdateState();
-  // The desktop updates this machine, whose policy the primary environment reports.
-  const updatesDenial = managedUpdatesDenial(usePrimaryManagedPolicy());
   const [isActionPending, setIsActionPending] = useState(false);
   const [isConfirmingEverything, setIsConfirmingEverything] = useState(false);
   const [checkAnimationKey, setCheckAnimationKey] = useState(0);
@@ -308,7 +301,7 @@ function SidebarUpdateControl() {
     showCheckIcon,
   });
   const rawIdleTooltip =
-    !showUpdateDetails && !showCheckIcon ? getDesktopUpdateIdleTooltip(state, updatesDenial) : null;
+    !showUpdateDetails && !showCheckIcon ? getDesktopUpdateIdleTooltip(state) : null;
   const idleTooltip = rawIdleTooltip
     ? {
         title:
@@ -409,7 +402,7 @@ function SidebarUpdateControl() {
       .checkForUpdate()
       .then((result) => {
         if (result.checked) return;
-        const reason = updatesDenial ?? result.state.message;
+        const reason = result.state.message;
         toastManager.add(
           stackedThreadToast({
             type: "error",

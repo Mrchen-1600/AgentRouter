@@ -21,8 +21,6 @@ const workspaceFiles = [
   "apps/mobile/modules/agentrouter-source-text/package.json",
   "apps/mobile/modules/agentrouter-review-diff/package.json",
   "apps/mobile/modules/agentrouter-terminal/package.json",
-  "apps/marketing/package.json",
-  "infra/relay/package.json",
   "oxlint-plugin-agentrouter/package.json",
   "packages/client-runtime/package.json",
   "packages/contracts/package.json",
@@ -40,15 +38,8 @@ const workspaceFiles = [
   "packages/provider-kiro/package.json",
   "packages/provider-muse/package.json",
   "packages/provider-opencode/package.json",
-  "packages/secret-provider-core/package.json",
-  "packages/secret-provider-definitions/package.json",
-  "packages/secret-provider-onepassword/package.json",
-  "packages/source-control-azure-devops/package.json",
-  "packages/source-control-bitbucket/package.json",
   "packages/source-control-core/package.json",
   "packages/source-control-definitions/package.json",
-  "packages/source-control-forgejo/package.json",
-  "packages/source-control-gitcafe/package.json",
   "packages/source-control-github/package.json",
   "packages/source-control-gitlab/package.json",
   "packages/source-control-testing/package.json",
@@ -218,12 +209,6 @@ function assertMissing(path: string, message: string): void {
 const tempRoot = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "agentrouter-release-smoke-"));
 
 try {
-  NodeChildProcess.execFileSync(
-    process.execPath,
-    ["--test", NodePath.resolve(repoRoot, ".github/scripts/relay-state-output.test.cjs")],
-    { stdio: "inherit" },
-  );
-
   copyWorkspaceManifestFixture(tempRoot);
 
   NodeChildProcess.execFileSync(

@@ -116,58 +116,6 @@ export const p2ChatExt3Messages = {
     "zh-CN": "添加项目以开始",
   },
 
-  "guestShare.createFailed": {
-    en: "Could not create a guest link.",
-    "zh-CN": "无法创建访客链接。",
-  },
-  "guestShare.dialogTitle": { en: "Share with guest", "zh-CN": "与访客共享" },
-  "guestShare.dialogDescription": {
-    en: "The guest sees the thread as you do, including command output and the agent's reasoning. Each message they send waits for you.",
-    "zh-CN":
-      "访客将看到与你相同的会话内容，包括命令输出和 Agent 的推理过程。他们发送的每条消息都需要等你确认后再发出。",
-  },
-  "guestShare.guestLinkAria": { en: "Guest link", "zh-CN": "访客链接" },
-  "guestShare.copied": { en: "Copied", "zh-CN": "已复制" },
-  "guestShare.copy": { en: "Copy", "zh-CN": "复制" },
-  "guestShare.replacesCurrentLink": {
-    en: "A new link ends the current one.",
-    "zh-CN": "创建新链接会使当前链接失效。",
-  },
-  "guestShare.linkExpiryNotice": {
-    en: "The link works once and expires in 24 hours.",
-    "zh-CN": "该链接仅可使用一次，并将在 24 小时后过期。",
-  },
-  "guestShare.done": { en: "Done", "zh-CN": "完成" },
-  "guestShare.cancel": { en: "Cancel", "zh-CN": "取消" },
-  "guestShare.creating": { en: "Creating...", "zh-CN": "创建中..." },
-  "guestShare.createLink": { en: "Create link", "zh-CN": "创建链接" },
-  "guestShare.stopSharing": { en: "Stop sharing", "zh-CN": "停止共享" },
-  "guestShare.linkExpired": { en: "Guest link expired", "zh-CN": "访客链接已过期" },
-  "guestShare.namedGuestStatus": {
-    en: "{name} is a guest",
-    "zh-CN": "{name} 正在以访客身份查看",
-  },
-  "guestShare.linkActive": { en: "Guest link active", "zh-CN": "访客链接有效" },
-  "guestShare.defaultGuestName": { en: "Guest", "zh-CN": "访客" },
-  "guestShare.pendingMessagesAriaSingular": {
-    en: "{count} guest message waiting",
-    "zh-CN": "{count} 条访客消息等待处理",
-  },
-  "guestShare.pendingMessagesAriaPlural": {
-    en: "{count} guest messages waiting",
-    "zh-CN": "{count} 条访客消息等待处理",
-  },
-  "guestShare.dismissMessageAria": {
-    en: "Dismiss message from {name}",
-    "zh-CN": "忽略来自 {name} 的消息",
-  },
-  "guestShare.dismiss": { en: "Dismiss", "zh-CN": "忽略" },
-  "guestShare.sendMessageAria": {
-    en: "Send message from {name}",
-    "zh-CN": "发送来自 {name} 的消息",
-  },
-  "guestShare.send": { en: "Send", "zh-CN": "发送" },
-
   "htmlRender.openFullScreen": { en: "Open full screen", "zh-CN": "全屏打开" },
   "htmlRender.pageUnavailableTitle": { en: "Page unavailable", "zh-CN": "页面不可用" },
   "htmlRender.pageUnavailableDescription": {

@@ -7,9 +7,7 @@ import {
   CommandId,
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
-  ProviderDriverKind,
   ProviderInstanceId,
-  SecretProviderId,
   ThreadId,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
@@ -268,44 +266,17 @@ describe("settings mutation authorization", () => {
       );
       yield* client[WS_METHODS.serverUpdateSettings]({ patch: {}, providerInstanceMutation });
       expect(handled).toBe(1);
-      yield* client[WS_METHODS.serverUpdateSettings]({
-        patch: {},
-        providerInstanceMutation: {
-          operation: "upsert",
-          instanceId: ProviderInstanceId.make("codex_work"),
-          instance: {
-            driver: ProviderDriverKind.make("codex"),
-            environment: [
-              {
-                name: "OPENAI_API_KEY",
-                sensitive: true,
-                value: {
-                  provider: SecretProviderId.make("personal"),
-                  reference: "op://Private/OpenAI/credential",
-                },
-              },
-            ],
-          },
-        },
-      });
-      expect(handled).toBe(2);
       expect(
         yield* client[WS_METHODS.serverUpdateSettings]({
           patch: { defaultRuntimeMode: "full-access" },
           providerInstanceMutation,
         }).pipe(Effect.flip),
       ).toMatchObject({ requiredPermission: AuthSettingsWriteScope });
-      // Removing a secret provider clears settings fields that read from it.
-      expect(
-        yield* client[WS_METHODS.serverUpdateSettings]({
-          patch: { secretProviders: { [SecretProviderId.make("personal")]: null } },
-        }).pipe(Effect.flip),
-      ).toMatchObject({ requiredPermission: AuthSettingsWriteScope });
-      expect(handled).toBe(2);
+      expect(handled).toBe(1);
     }).pipe(Effect.scoped),
   );
 
-  it.effect("does not let a settings grant create or remove providers or secret providers", () =>
+  it.effect("does not let a settings grant create or remove providers", () =>
     Effect.gen(function* () {
       let handled = false;
       const client = yield* RpcTest.makeClient(group).pipe(
@@ -325,11 +296,6 @@ describe("settings mutation authorization", () => {
         yield* client[WS_METHODS.serverUpdateSettings]({
           patch: {},
           providerInstanceMutation,
-        }).pipe(Effect.flip),
-      ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
-      expect(
-        yield* client[WS_METHODS.serverUpdateSettings]({
-          patch: { secretProviders: { [SecretProviderId.make("personal")]: null } },
         }).pipe(Effect.flip),
       ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
       expect(handled).toBe(false);

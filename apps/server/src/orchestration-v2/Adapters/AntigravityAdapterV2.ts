@@ -22,7 +22,6 @@ import type * as AcpSessionRuntime from "@agentrouter/provider-acp/server/AcpSes
 import {
   antigravityAppendsSystemPrompt,
   antigravityPermissionMode,
-  antigravityRuntimeModeForSessionMode,
   applyAntigravityAcpModelSelection,
   buildAntigravityPrompt,
   type AntigravityAcpRuntimeInput,
@@ -248,7 +247,6 @@ export function makeAntigravityAcpAdapterFlavor(
       });
     }),
     sessionModeForPolicy: (policy) => antigravityPermissionMode(policy.runtimeMode),
-    runtimeModeForSessionMode: antigravityRuntimeModeForSessionMode,
     clientFileSystem: {
       readTextFile: (request, cwd) =>
         readAntigravityClientTextFile({

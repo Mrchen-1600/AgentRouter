@@ -15,7 +15,6 @@ import * as Tracer from "effect/Tracer";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { beforeEach } from "vite-plus/test";
-import { settingsSecretLiteral } from "@agentrouter/contracts";
 
 import { OpenCodeSettings } from "../settings.ts";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
@@ -482,9 +481,8 @@ const layerTest = Layer.succeed(OpenCodeRuntime.OpenCodeRuntime, OpenCodeRuntime
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-// As the instance registry hands them to the driver: a referenced password is already read.
-const makeOpenCodeSettings = (overrides?: Partial<OpenCodeSettings>) => {
-  const settings = decodeOpenCodeSettings({
+const makeOpenCodeSettings = (overrides?: Partial<OpenCodeSettings>) =>
+  decodeOpenCodeSettings({
     enabled: true,
     binaryPath: "opencode",
     serverUrl: "",
@@ -492,8 +490,6 @@ const makeOpenCodeSettings = (overrides?: Partial<OpenCodeSettings>) => {
     customModels: [],
     ...overrides,
   });
-  return { ...settings, serverPassword: settingsSecretLiteral(settings.serverPassword) };
-};
 
 const checkProvider = Effect.fn("checkProvider")(function* (
   settings: ReturnType<typeof makeOpenCodeSettings>,

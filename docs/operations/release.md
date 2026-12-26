@@ -19,8 +19,4 @@ Windows packages its server and native dependencies in Electron resources. The n
 
 ## Apple signing and notarization
 
-Configure a signing identity owned by the AgentRouter publisher. The desktop workflow accepts `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` through repository secrets. Passkey support additionally requires the [associated-domain and entitlement configuration](./connect-setup.md#desktop-passkeys) for the AgentRouter bundle identifier. Keep certificates and private keys outside the source tree.
-
-## Managed tunnel cleanup rollout
-
-Managed tunnel cleanup belongs to the deployment administering the relay. Confirm which relay owns each endpoint before changing a deployment. Use that deployment’s diagnostics to verify recovery registration and observe a disposable host across disconnect and reconnect. A local Harness build requires no changes to any hosted relay. See [relay observability](./relay-observability.md).
+Configure a signing identity owned by the AgentRouter publisher. The desktop workflow accepts `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` through repository secrets. Keep certificates and private keys outside the source tree.

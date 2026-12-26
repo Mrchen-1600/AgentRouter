@@ -182,26 +182,6 @@ export const p2Settings4Messages = {
   "projectIcon.pasteEmojiPlaceholder": { en: "Paste an emoji", "zh-CN": "粘贴一个 Emoji" },
   "projectIcon.saveIcon": { en: "Save icon", "zh-CN": "保存图标" },
 
-  "secretProvider.editTitle": { en: "Edit {label}", "zh-CN": "编辑 {label}" },
-  "secretProvider.addTitle": {
-    en: "Add a 1Password provider",
-    "zh-CN": "添加 1Password Provider",
-  },
-  "secretProvider.description": {
-    en: "Provider variables on {environment} can read values from it by name. Values are read with the op CLI on that server when a provider starts.",
-    "zh-CN":
-      "{environment} 上的 Provider 变量可以按名称从中读取值。启动 Provider 时，该服务器将通过 op CLI 读取这些值。",
-  },
-  "secretProvider.nameLabel": { en: "Name", "zh-CN": "名称" },
-  "secretProvider.namePlaceholder": { en: "Personal", "zh-CN": "个人" },
-  "secretProvider.accountLabel": { en: "Account", "zh-CN": "账号" },
-  "secretProvider.accountHint": {
-    en: "The account shorthand, sign-in address without https://, or ID that op account list shows.",
-    "zh-CN": "op account list 显示的账号简称、不含 https:// 的登录地址或 ID。",
-  },
-  "secretProvider.saveChanges": { en: "Save changes", "zh-CN": "保存更改" },
-  "secretProvider.addProvider": { en: "Add provider", "zh-CN": "添加 Provider" },
-
   "fontPreview.promptSample": {
     en: "Use $frontend-design to fix the flaky test in [surface.test.ts](apps/web/src/terminal/ghostty/surface.test.ts) and align the header with [SettingsPanels.tsx](apps/web/src/components/settings/SettingsPanels.tsx) before shipping.",
     "zh-CN":

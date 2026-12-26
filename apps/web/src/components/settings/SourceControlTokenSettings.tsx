@@ -1,9 +1,4 @@
-import {
-  isSecretReference,
-  type EnvironmentId,
-  type SecretReference,
-  type SettingsSecretValue,
-} from "@agentrouter/contracts";
+import { type EnvironmentId, type SettingsSecretValue } from "@agentrouter/contracts";
 import { ExternalLinkIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -20,10 +15,10 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
+import { SecretInput } from "./SecretInput";
 
 const hasToken = (token: SettingsSecretValue | undefined) =>
-  typeof token === "string" ? token.length > 0 : token !== undefined;
+  token !== undefined && token.length > 0;
 
 export function SourceControlTokenSettings({
   environmentId,
@@ -45,10 +40,9 @@ export function SourceControlTokenSettings({
   });
   const defaultHost = definition.publicHost ?? "";
   const [host, setHost] = useState(defaultHost);
-  const secretSources = useSecretSources(environmentId);
   const [pending, setPending] = useState<{
     readonly key: string;
-    readonly draft: string | SecretReference;
+    readonly draft: string;
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const normalizedHost = host.trim().toLowerCase();
@@ -58,9 +52,8 @@ export function SourceControlTokenSettings({
     .filter(([, value]) => hasToken(value))
     .map(([saved]) => saved);
   const sourceKey = JSON.stringify([normalizedHost, savedToken ?? ""]);
-  const draft =
-    pending?.key === sourceKey ? pending.draft : isSecretReference(savedToken) ? savedToken : "";
-  const submission = typeof draft === "string" ? draft.trim() : draft;
+  const draft = pending?.key === sourceKey ? pending.draft : "";
+  const submission = draft.trim();
 
   const save = async (target: string, token: SettingsSecretValue) => {
     setSaving(true);
@@ -133,15 +126,13 @@ export function SourceControlTokenSettings({
             <Label htmlFor={`${definition.kind}-token-${environmentId}`}>
               {t("scToken.tokenLabel")}
             </Label>
-            <SecretSourceInput
+            <SecretInput
               id={`${definition.kind}-token-${environmentId}`}
               size="sm"
               aria-label={t("scToken.tokenAriaLabel", { label: definition.label })}
-              configured={isSaved && !isSecretReference(savedToken)}
+              configured={isSaved}
               value={draft}
-              sources={secretSources}
               onChange={(event) => setPending({ key: sourceKey, draft: event.target.value })}
-              onSecretChange={(secret) => setPending({ key: sourceKey, draft: secret ?? "" })}
             />
           </div>
         </div>

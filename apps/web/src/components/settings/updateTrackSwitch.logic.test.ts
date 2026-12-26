@@ -76,12 +76,9 @@ describe("prepareLocalTrackSwitch", () => {
 });
 
 describe("localUpdaterStaysPut", () => {
-  it("moves an app whose updater is off only because its policy rules out nightly", () => {
-    const blocked = { enabled: false, channelBlockedByPolicy: true as const };
-    expect(localUpdaterStaysPut(blocked, "latest")).toBe(false);
-    expect(localUpdaterStaysPut(blocked, "nightly")).toBe(true);
-    // Off for another reason too, such as AGENTROUTER_DISABLE_AUTO_UPDATE or a .deb install.
-    expect(localUpdaterStaysPut({ enabled: false }, "latest")).toBe(true);
-    expect(localUpdaterStaysPut({ enabled: true }, "nightly")).toBe(false);
+  it("keeps the local app put only when its updater is disabled", () => {
+    expect(localUpdaterStaysPut({ enabled: false })).toBe(true);
+    expect(localUpdaterStaysPut({ enabled: true })).toBe(false);
+    expect(localUpdaterStaysPut(null)).toBe(false);
   });
 });

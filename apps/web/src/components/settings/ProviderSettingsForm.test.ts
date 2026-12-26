@@ -16,7 +16,7 @@ import {
 } from "./ProviderSettingsForm";
 
 describe("ProviderSettingsForm helpers", () => {
-  it("keeps every masked field as a stored secret and offers a reference only where typed so", () => {
+  it("marks masked fields and SettingsSecretValue fields as stored secrets", () => {
     const settingsSchema = makeProviderSettingsSchema({
       token: TrimmedString.pipe(
         Schema.annotateKey({ providerSettingsForm: { control: "password" } }),
@@ -25,12 +25,10 @@ describe("ProviderSettingsForm helpers", () => {
     });
 
     expect(
-      deriveProviderSettingsFields({ settingsSchema }).map(
-        ({ key, secret, acceptsSecretReference }) => ({ key, secret, acceptsSecretReference }),
-      ),
+      deriveProviderSettingsFields({ settingsSchema }).map(({ key, secret }) => ({ key, secret })),
     ).toEqual([
-      { key: "token", secret: true, acceptsSecretReference: undefined },
-      { key: "apiKey", secret: true, acceptsSecretReference: true },
+      { key: "token", secret: true },
+      { key: "apiKey", secret: true },
     ]);
   });
 

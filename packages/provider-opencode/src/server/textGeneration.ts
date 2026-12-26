@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { NonNegativeInt, settingsSecretLiteral, TextGenerationError } from "@agentrouter/contracts";
+import { NonNegativeInt, TextGenerationError } from "@agentrouter/contracts";
 import type { OpenCodeSettings } from "../settings.ts";
 import { getModelSelectionStringOptionValue } from "@agentrouter/shared/model";
 
@@ -360,8 +360,8 @@ export const makeOpenCodeTextGeneration = Effect.fn("makeOpenCodeTextGeneration"
               binaryPath: openCodeSettings.binaryPath,
               directory: input.cwd,
               serverUrl: openCodeSettings.serverUrl,
-              ...(settingsSecretLiteral(openCodeSettings.serverPassword)
-                ? { serverPassword: settingsSecretLiteral(openCodeSettings.serverPassword) }
+              ...(openCodeSettings.serverPassword
+                ? { serverPassword: openCodeSettings.serverPassword }
                 : {}),
             })
             .pipe(Effect.flatMap(runAgainstServer), Effect.scoped)

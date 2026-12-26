@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings, OutboundNotificationWebhookSettings } from "./NotificationSettings";
-import { UPSTREAM_PRIVACY_POLICY_URL } from "../../legalLinks";
 import { CheckIcon } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -8,8 +7,6 @@ import {
   type DesktopUpdateChannel,
   IDLE_COMPACTION_MODES,
   globalIdleCompaction,
-  managedUpdatesDenial,
-  managedUpdatesMessage,
   ProviderDriverKind,
   type ProviderInstanceId,
   type SidebarProjectGroupingMode,
@@ -63,7 +60,6 @@ import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { SnoozePresetsRow } from "./SnoozePresetsSettings";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
-import { managedTelemetryOffMessage, usePrimaryManagedPolicy } from "../../state/managedPolicy";
 import {
   getCustomModelOptionsByInstance,
   resolveAppModelSelectionState,
@@ -173,13 +169,6 @@ function AboutVersionSection() {
 
   const hasDesktopBridge = typeof window !== "undefined" && Boolean(window.desktopBridge);
   const selectedUpdateChannel = updateState?.channel ?? "latest";
-  // The desktop updates this machine, whose policy the primary environment reports.
-  const primaryPolicy = usePrimaryManagedPolicy();
-  const updatesDenial = hasDesktopBridge ? managedUpdatesDenial(primaryPolicy) : undefined;
-  const nightlyDeniedBy =
-    hasDesktopBridge && primaryPolicy?.limits?.updates?.allowNightly === false
-      ? primaryPolicy.organization
-      : undefined;
   const selectedHostedAppChannel = hasDesktopBridge ? null : HOSTED_APP_CHANNEL;
   // A switch that failed part way leaves this app or a server on the other track.
   // With its updater off, a switch cannot move this app, so it is not counted.
@@ -271,8 +260,7 @@ function AboutVersionSection() {
             stackedThreadToast({
               type: "error",
               title: t("about.version.checkErrorTitle"),
-              description:
-                updatesDenial ?? result.state.message ?? t("about.version.autoUpdatesUnavailable"),
+              description: result.state.message ?? t("about.version.autoUpdatesUnavailable"),
             }),
           );
         }
@@ -313,8 +301,7 @@ function AboutVersionSection() {
   const description =
     action === "download" || action === "install"
       ? t("about.version.updateAvailable")
-      : (getDesktopUpdateDisabledReason(updateState, updatesDenial) ??
-        t("about.version.currentDescription"));
+      : (getDesktopUpdateDisabledReason(updateState) ?? t("about.version.currentDescription"));
   const desktopChannelLabel = (channel: DesktopUpdateChannel) =>
     channel === "nightly" ? t("about.updateTrack.nightly") : t("about.updateTrack.stable");
   const hostedChannelLabel = (channel: HostedAppChannel) =>
@@ -326,7 +313,6 @@ function AboutVersionSection() {
         id={searchableSetting("app-version").id}
         title={<AboutVersionTitle />}
         description={description}
-        managed={updatesDenial}
         control={
           <Tooltip>
             <TooltipTrigger
@@ -349,17 +335,7 @@ function AboutVersionSection() {
         <SettingsRow
           {...searchableSetting("update-track")}
           description={
-            nightlyDeniedBy !== undefined ? (
-              selectedUpdateChannel === "nightly" ? (
-                t("about.updateTrack.nightlyDeniedOnNightly", {
-                  prefix: managedUpdatesMessage(nightlyDeniedBy),
-                })
-              ) : (
-                t("about.updateTrack.nightlyDenied", {
-                  prefix: managedUpdatesMessage(nightlyDeniedBy),
-                })
-              )
-            ) : unswitchedMachines > 0 ? (
+            unswitchedMachines > 0 ? (
               <>
                 {unswitchedMachines === 1
                   ? t("about.updateTrack.unswitchedSingle", {
@@ -387,7 +363,6 @@ function AboutVersionSection() {
               t("about.updateTrack.descriptionDesktop")
             )
           }
-          managed={updatesDenial}
           control={
             <Select
               value={selectedUpdateChannel}
@@ -409,11 +384,7 @@ function AboutVersionSection() {
                 <SelectItem hideIndicator value="latest">
                   {t("about.updateTrack.stable")}
                 </SelectItem>
-                <SelectItem
-                  hideIndicator
-                  value="nightly"
-                  disabled={nightlyDeniedBy !== undefined && selectedUpdateChannel !== "nightly"}
-                >
+                <SelectItem hideIndicator value="nightly">
                   {t("about.updateTrack.nightly")}
                 </SelectItem>
               </SelectPopup>
@@ -2356,32 +2327,9 @@ export function MaintenanceSettingsPanel() {
 
 export function AboutSettingsPanel() {
   const { t } = useDomainI18n(settingsMessages);
-  const primaryPolicy = usePrimaryManagedPolicy();
-  const telemetryOff = managedTelemetryOffMessage(primaryPolicy);
   return (
     <SettingsPageContainer>
       <SettingsSection id="about" title={t("about.section.app")}>
-        {primaryPolicy ? (
-          <SettingsRow
-            title={t("about.organization.title")}
-            description={t("about.organization.description", {
-              organization: primaryPolicy.organization,
-            })}
-            control={
-              primaryPolicy.supportUrl ? (
-                <Button
-                  render={
-                    <a href={primaryPolicy.supportUrl} target="_blank" rel="noreferrer noopener" />
-                  }
-                  size="sm"
-                  variant="outline"
-                >
-                  {t("about.organization.getHelp")}
-                </Button>
-              ) : null
-            }
-          />
-        ) : null}
         {isElectron || HOSTED_APP_CHANNEL ? (
           <AboutVersionSection />
         ) : (
@@ -2397,25 +2345,6 @@ export function AboutSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="legal" title={t("about.section.legal")}>
-        <SettingsRow
-          {...searchableSetting("privacy-policy")}
-          description={
-            telemetryOff === undefined
-              ? t("about.privacy.description")
-              : t("about.privacy.descriptionTelemetryOff", { message: telemetryOff })
-          }
-          control={
-            <Button
-              render={
-                <a href={UPSTREAM_PRIVACY_POLICY_URL} target="_blank" rel="noreferrer noopener" />
-              }
-              size="sm"
-              variant="outline"
-            >
-              {t("about.privacy.viewPolicy")}
-            </Button>
-          }
-        />
         <SettingsRow
           {...searchableSetting("open-source-licenses")}
           description={t("about.licenses.description")}

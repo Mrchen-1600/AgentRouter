@@ -3,7 +3,6 @@ import {
   AntigravitySettings,
   ProviderDriverKind,
   ProviderSetupError,
-  settingsSecretLiteral,
 } from "@agentrouter/contracts";
 import * as HostProcess from "@agentrouter/shared/HostProcess";
 import { resolveSelfInvocation } from "@agentrouter/shared/nodeRuntime";
@@ -142,8 +141,7 @@ export const AntigravityDriver: ProviderDriver<
     const settings = { ...config, enabled } satisfies AntigravitySettings;
     const auth: AntigravityAuthConfig = {
       authMethod: settings.authMethod,
-      // The instance registry has already read a referenced key from its secret provider.
-      apiKey: settingsSecretLiteral(settings.apiKey),
+      apiKey: settings.apiKey,
       gcpProject: settings.gcpProject,
       gcpLocation: settings.gcpLocation,
     };

@@ -171,14 +171,13 @@ function ComposerAttachmentContent(props: ComposerAttachmentThumbnailProps) {
   const { attachment } = props;
   // The document picker types every pick as a plain file, so a picture arrives here as one.
   if (attachment.type === "image" || imageMimeType(attachment) !== null) {
-    const { source: _droppedSource, ...rest } = attachment;
     return (
       <ComposerImageAttachment
         {...props}
         attachment={
           attachment.type === "image"
             ? attachment
-            : { ...rest, type: "image", previewUri: attachment.fileUri }
+            : { ...attachment, type: "image", previewUri: attachment.fileUri }
         }
       />
     );
