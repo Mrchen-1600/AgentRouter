@@ -57,6 +57,7 @@ import * as ServerConfig from "../config.ts";
 import * as ProjectionStoreV2 from "../orchestration-v2/ProjectionStore.ts";
 import { extractCompletedTurnItemFilePaths } from "../orchestration-v2/turnItemFiles.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ModelRoutingService from "../routing/ModelRoutingService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import { extractQuickSummary, extractUploadedKnowledge } from "./KnowledgeAttachmentExtractor.ts";
@@ -451,6 +452,7 @@ const make = Effect.gen(function* () {
   const projectService = yield* ProjectService.ProjectService;
   const projectionStore = yield* ProjectionStoreV2.ProjectionStoreV2;
   const textGeneration = yield* Effect.serviceOption(TextGeneration.TextGeneration);
+  const modelRouting = yield* Effect.serviceOption(ModelRoutingService.ModelRoutingService);
   const random = yield* SecureRandom.SecureRandom;
   const dismissedAutoMountKeys = new Set<string>();
   const mountedContentSyncCache = new Map<
@@ -2261,10 +2263,23 @@ const make = Effect.gen(function* () {
       ...settings.automationHooks,
       ...projectOverride?.automationHooks,
     };
-    const modelSelection =
+    const fallbackModel =
       projectOverride?.textGenerationModelSelection ??
       settings.textGenerationModelSelection ??
       null;
+    const modelSelection = Option.isSome(modelRouting)
+      ? yield* modelRouting.value
+          .resolve({
+            projectId,
+            taskKind: "knowledge_distill",
+            fallbackSelection: fallbackModel,
+            requireTextGeneration: true,
+          })
+          .pipe(
+            Effect.map((decision) => decision.selection),
+            Effect.orElseSucceed(() => fallbackModel),
+          )
+      : fallbackModel;
     return { hooks, modelSelection };
   });
 

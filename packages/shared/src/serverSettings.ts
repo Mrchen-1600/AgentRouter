@@ -412,6 +412,7 @@ export function applyServerSettingsPatch(
     usagePriceOverrides: usagePriceOverridesPatch,
     usageModelAliases: usageModelAliasesPatch,
     automationHooks: automationHooksPatch,
+    modelRouting: modelRoutingPatch,
     // Entry replacement: deepMerge would keep keys the client meant to clear.
     projectSettingsOverrides: projectSettingsOverridesPatch,
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
@@ -652,6 +653,44 @@ export function applyServerSettingsPatch(
           automationHooks: {
             ...current.automationHooks,
             ...automationHooksPatch,
+          },
+        }
+      : {}),
+    ...(modelRoutingPatch !== undefined
+      ? {
+          modelRouting: {
+            ...current.modelRouting,
+            ...(modelRoutingPatch.enabled !== undefined
+              ? { enabled: modelRoutingPatch.enabled }
+              : {}),
+            ...(modelRoutingPatch.distillTier !== undefined
+              ? { distillTier: modelRoutingPatch.distillTier }
+              : {}),
+            ...(modelRoutingPatch.crossFamilyReview !== undefined
+              ? { crossFamilyReview: modelRoutingPatch.crossFamilyReview }
+              : {}),
+            ...(modelRoutingPatch.healthyPoolRouting !== undefined
+              ? { healthyPoolRouting: modelRoutingPatch.healthyPoolRouting }
+              : {}),
+            ...(modelRoutingPatch.roleTiers !== undefined
+              ? { roleTiers: modelRoutingPatch.roleTiers }
+              : {}),
+            ...(modelRoutingPatch.tiers !== undefined
+              ? {
+                  tiers: {
+                    ...current.modelRouting.tiers,
+                    ...(modelRoutingPatch.tiers.fast !== undefined
+                      ? { fast: modelRoutingPatch.tiers.fast }
+                      : {}),
+                    ...(modelRoutingPatch.tiers.balanced !== undefined
+                      ? { balanced: modelRoutingPatch.tiers.balanced }
+                      : {}),
+                    ...(modelRoutingPatch.tiers.strong !== undefined
+                      ? { strong: modelRoutingPatch.tiers.strong }
+                      : {}),
+                  },
+                }
+              : {}),
           },
         }
       : {}),

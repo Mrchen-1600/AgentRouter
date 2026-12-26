@@ -783,4 +783,37 @@ describe("model selection patches at project scope", () => {
         ?.textGenerationModelSelection,
     ).toEqual({ ...saved, options });
   });
+
+  it("preserves sibling modelRouting tiers when patching a single tier at project scope", () => {
+    const fastSelection = { instanceId: claude, model: "claude-haiku-4-5" };
+    const balancedSelection = { instanceId: claude, model: "claude-sonnet-4-5" };
+    const strongSelection = { instanceId: codex, model: "gpt-5.4" };
+    const withRouting = environment("Server", {
+      settings: {
+        modelRouting: {
+          ...DEFAULT_SERVER_SETTINGS.modelRouting,
+          tiers: {
+            fast: fastSelection,
+            balanced: balancedSelection,
+            strong: null,
+          },
+        },
+      },
+    });
+
+    const plan = planScopedSettingsPatch(checkout, [withRouting], {
+      modelRouting: {
+        tiers: {
+          strong: strongSelection,
+        },
+      },
+    });
+    expect(
+      plan.serverWrites[0]?.patch.projectSettingsOverrides?.[projectId]?.modelRouting?.tiers,
+    ).toEqual({
+      fast: fastSelection,
+      balanced: balancedSelection,
+      strong: strongSelection,
+    });
+  });
 });

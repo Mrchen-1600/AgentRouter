@@ -1,6 +1,8 @@
 import {
   CommandId,
   DEFAULT_SERVER_SETTINGS,
+  evaluateBudgetStatus,
+  type BudgetStatus,
   type ExecutionGuardrailsSettings,
   type OrchestrationV2ThreadShell,
   ProjectId,
@@ -12,11 +14,13 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as RunCostLedgerService from "../usage/RunCostLedgerService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
@@ -27,6 +31,8 @@ export const ExecutionGuardrailKind = Schema.Literals([
   "max_wall_clock",
   "max_subagent_depth",
   "max_active_subagents",
+  "max_cost_usd",
+  "max_total_tokens",
 ]);
 export type ExecutionGuardrailKind = typeof ExecutionGuardrailKind.Type;
 
@@ -49,6 +55,10 @@ export class ExecutionGuardrailExceededError extends Schema.TaggedError<Executio
         return `Execution guardrail reached: subagent nesting depth (${this.current}/${this.limit}) exceeded.`;
       case "max_active_subagents":
         return `Execution guardrail reached: active subagents (${this.current}/${this.limit}) exceeded.`;
+      case "max_cost_usd":
+        return `Execution guardrail reached: estimated cost budget ($${this.current.toFixed(2)}/$${this.limit.toFixed(2)}) exceeded.`;
+      case "max_total_tokens":
+        return `Execution guardrail reached: total token budget (${Math.round(this.current).toLocaleString("en-US")}/${Math.round(this.limit).toLocaleString("en-US")}) exceeded.`;
     }
   }
 }
@@ -64,6 +74,11 @@ const ACTIVE_RUN_STATUSES = new Set([
 
 const MAX_ANCESTOR_HOPS = 32;
 
+export interface BudgetCheckResult {
+  readonly state: "ok" | "warning";
+  readonly budget: BudgetStatus | null;
+}
+
 export class ExecutionGuardrails extends Context.Service<
   ExecutionGuardrails,
   {
@@ -78,7 +93,16 @@ export class ExecutionGuardrails extends Context.Service<
       readonly threadId: ThreadId;
       readonly projectId: ProjectId;
       readonly overrideMaxTurns?: number | null;
+      readonly overrideMaxCostUsd?: number | null;
+      readonly overrideMaxTotalTokens?: number | null;
     }) => Effect.Effect<void, ExecutionGuardrailExceededError>;
+    readonly assertCanAdvanceGraph: (input: {
+      readonly projectId: ProjectId;
+      readonly threadId: ThreadId;
+      readonly maxCostUsd?: number | null;
+      readonly maxTotalTokens?: number | null;
+      readonly softAlertPercent?: number | null;
+    }) => Effect.Effect<BudgetCheckResult, ExecutionGuardrailExceededError>;
     readonly sweepWallClockTimeouts: Effect.Effect<number>;
   }
 >()("agentrouter/orchestration-v2/ExecutionGuardrails") {}
@@ -88,6 +112,7 @@ const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const costLedger = yield* Effect.serviceOption(RunCostLedgerService.RunCostLedgerService);
 
   const readSettings = settings.getSettings.pipe(
     Effect.orElseSucceed(() => DEFAULT_SERVER_SETTINGS),
@@ -103,10 +128,106 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const maybeNotifyBudget = Effect.fnUntraced(function* (input: {
+    readonly scopeKey: string;
+    readonly projectId: ProjectId;
+    readonly threadId: ThreadId;
+    readonly state: "warning" | "exceeded";
+    readonly estimatedCostUsd: number;
+    readonly totalTokens: number;
+    readonly maxCostUsd: number | null;
+    readonly maxTotalTokens: number | null;
+  }) {
+    if (Option.isNone(costLedger)) return;
+    yield* costLedger.value.notifyBudgetThreshold(input).pipe(Effect.ignore);
+  });
+
+  const enforceBudget = Effect.fnUntraced(function* (input: {
+    readonly scopeKey: string;
+    readonly projectId: ProjectId;
+    readonly threadId: ThreadId;
+    readonly estimatedCostUsd: number;
+    readonly totalTokens: number;
+    readonly maxCostUsd: number | null;
+    readonly maxTotalTokens: number | null;
+    readonly softAlertPercent: number;
+  }): Effect.fn.Return<BudgetCheckResult, ExecutionGuardrailExceededError> {
+    const budget = evaluateBudgetStatus({
+      estimatedCostUsd: input.estimatedCostUsd,
+      totalTokens: input.totalTokens,
+      maxCostUsd: input.maxCostUsd,
+      maxTotalTokens: input.maxTotalTokens,
+      softAlertPercent: input.softAlertPercent,
+    });
+    if (budget === null) return { state: "ok", budget: null };
+
+    if (budget.maxCostUsd !== null && input.estimatedCostUsd >= budget.maxCostUsd) {
+      yield* maybeNotifyBudget({
+        scopeKey: input.scopeKey,
+        projectId: input.projectId,
+        threadId: input.threadId,
+        state: "exceeded",
+        estimatedCostUsd: input.estimatedCostUsd,
+        totalTokens: input.totalTokens,
+        maxCostUsd: budget.maxCostUsd,
+        maxTotalTokens: budget.maxTotalTokens,
+      });
+      return yield* new ExecutionGuardrailExceededError({
+        kind: "max_cost_usd",
+        limit: budget.maxCostUsd,
+        current: input.estimatedCostUsd,
+        threadId: input.threadId,
+      });
+    }
+
+    if (budget.maxTotalTokens !== null && input.totalTokens >= budget.maxTotalTokens) {
+      yield* maybeNotifyBudget({
+        scopeKey: input.scopeKey,
+        projectId: input.projectId,
+        threadId: input.threadId,
+        state: "exceeded",
+        estimatedCostUsd: input.estimatedCostUsd,
+        totalTokens: input.totalTokens,
+        maxCostUsd: budget.maxCostUsd,
+        maxTotalTokens: budget.maxTotalTokens,
+      });
+      return yield* new ExecutionGuardrailExceededError({
+        kind: "max_total_tokens",
+        limit: budget.maxTotalTokens,
+        current: input.totalTokens,
+        threadId: input.threadId,
+      });
+    }
+
+    if (budget.state === "warning") {
+      yield* maybeNotifyBudget({
+        scopeKey: input.scopeKey,
+        projectId: input.projectId,
+        threadId: input.threadId,
+        state: "warning",
+        estimatedCostUsd: input.estimatedCostUsd,
+        totalTokens: input.totalTokens,
+        maxCostUsd: budget.maxCostUsd,
+        maxTotalTokens: budget.maxTotalTokens,
+      });
+      return { state: "warning", budget };
+    }
+
+    return { state: "ok", budget };
+  });
+
   const assertCanDelegateSubagent = Effect.fn("ExecutionGuardrails.assertCanDelegateSubagent")(
     function* (input: { readonly parentThreadId: ThreadId; readonly projectId: ProjectId }) {
       const limits = yield* resolveForProject(input.projectId);
-      if (limits.maxSubagentDepth === null && limits.maxActiveSubagentsPerRoot === null) return;
+      const hasBudgetLimit =
+        limits.maxCostUsdPerThread !== null || limits.maxTotalTokensPerThread !== null;
+      if (
+        limits.maxSubagentDepth === null &&
+        limits.maxActiveSubagentsPerRoot === null &&
+        !hasBudgetLimit
+      ) {
+        return;
+      }
 
       let depth = 0;
       let cursor: ThreadId | null = input.parentThreadId;
@@ -157,6 +278,24 @@ const make = Effect.gen(function* () {
           });
         }
       }
+
+      if (hasBudgetLimit && Option.isSome(costLedger)) {
+        const threadSummary = yield* costLedger.value
+          .getThreadSummary({ threadId: rootThreadId, includeSubagents: true })
+          .pipe(Effect.orElseSucceed(() => null));
+        if (threadSummary !== null) {
+          yield* enforceBudget({
+            scopeKey: `thread:${rootThreadId}`,
+            projectId: input.projectId,
+            threadId: input.parentThreadId,
+            estimatedCostUsd: threadSummary.summary.estimatedCostUsd,
+            totalTokens: threadSummary.summary.totalTokens,
+            maxCostUsd: limits.maxCostUsdPerThread,
+            maxTotalTokens: limits.maxTotalTokensPerThread,
+            softAlertPercent: limits.budgetSoftAlertPercent,
+          });
+        }
+      }
     },
   );
 
@@ -165,29 +304,109 @@ const make = Effect.gen(function* () {
       readonly threadId: ThreadId;
       readonly projectId: ProjectId;
       readonly overrideMaxTurns?: number | null;
+      readonly overrideMaxCostUsd?: number | null;
+      readonly overrideMaxTotalTokens?: number | null;
     }) {
       const limits = yield* resolveForProject(input.projectId);
-      const effectiveLimit =
+      const effectiveTurnsLimit =
         input.overrideMaxTurns !== undefined ? input.overrideMaxTurns : limits.maxTurnsPerThread;
-      if (effectiveLimit === null) return;
-      const rows = yield* sql<{ readonly count: number }>`
-        SELECT COUNT(*) AS count
-        FROM orchestration_v2_projection_runs
-        WHERE thread_id = ${input.threadId}
-          AND status NOT IN ('cancelled', 'rolled_back')
-      `.pipe(
-        NodeSqliteClient.readOnly,
-        Effect.orElseSucceed(() => [{ count: 0 }]),
-      );
-      const runCount = Number(rows[0]?.count ?? 0);
-      if (runCount >= effectiveLimit) {
-        return yield* new ExecutionGuardrailExceededError({
-          kind: "max_turns",
-          limit: effectiveLimit,
-          current: runCount,
-          threadId: input.threadId,
-        });
+      if (effectiveTurnsLimit !== null) {
+        const rows = yield* sql<{ readonly count: number }>`
+          SELECT COUNT(*) AS count
+          FROM orchestration_v2_projection_runs
+          WHERE thread_id = ${input.threadId}
+            AND status NOT IN ('cancelled', 'rolled_back')
+        `.pipe(
+          NodeSqliteClient.readOnly,
+          Effect.orElseSucceed(() => [{ count: 0 }]),
+        );
+        const runCount = Number(rows[0]?.count ?? 0);
+        if (runCount >= effectiveTurnsLimit) {
+          return yield* new ExecutionGuardrailExceededError({
+            kind: "max_turns",
+            limit: effectiveTurnsLimit,
+            current: runCount,
+            threadId: input.threadId,
+          });
+        }
       }
+
+      const effectiveMaxCostUsd =
+        input.overrideMaxCostUsd !== undefined
+          ? input.overrideMaxCostUsd
+          : limits.maxCostUsdPerThread;
+      const effectiveMaxTotalTokens =
+        input.overrideMaxTotalTokens !== undefined
+          ? input.overrideMaxTotalTokens
+          : limits.maxTotalTokensPerThread;
+
+      if (
+        (effectiveMaxCostUsd !== null || effectiveMaxTotalTokens !== null) &&
+        Option.isSome(costLedger)
+      ) {
+        const threadSummary = yield* costLedger.value
+          .getThreadSummary({ threadId: input.threadId, includeSubagents: true })
+          .pipe(Effect.orElseSucceed(() => null));
+        if (threadSummary !== null) {
+          yield* enforceBudget({
+            scopeKey: `thread:${threadSummary.rootThreadId}`,
+            projectId: input.projectId,
+            threadId: input.threadId,
+            estimatedCostUsd: threadSummary.summary.estimatedCostUsd,
+            totalTokens: threadSummary.summary.totalTokens,
+            maxCostUsd: effectiveMaxCostUsd,
+            maxTotalTokens: effectiveMaxTotalTokens,
+            softAlertPercent: limits.budgetSoftAlertPercent,
+          });
+        }
+      }
+    },
+  );
+
+  const assertCanAdvanceGraph = Effect.fn("ExecutionGuardrails.assertCanAdvanceGraph")(
+    function* (input: {
+      readonly projectId: ProjectId;
+      readonly threadId: ThreadId;
+      readonly maxCostUsd?: number | null;
+      readonly maxTotalTokens?: number | null;
+      readonly softAlertPercent?: number | null;
+    }): Effect.fn.Return<BudgetCheckResult, ExecutionGuardrailExceededError> {
+      const limits = yield* resolveForProject(input.projectId);
+      const effectiveMaxCostUsd =
+        input.maxCostUsd !== undefined && input.maxCostUsd !== null
+          ? input.maxCostUsd
+          : limits.maxCostUsdPerThread;
+      const effectiveMaxTotalTokens =
+        input.maxTotalTokens !== undefined && input.maxTotalTokens !== null
+          ? input.maxTotalTokens
+          : limits.maxTotalTokensPerThread;
+      const effectiveSoftAlertPercent =
+        input.softAlertPercent !== undefined && input.softAlertPercent !== null
+          ? input.softAlertPercent
+          : limits.budgetSoftAlertPercent;
+
+      if (
+        (effectiveMaxCostUsd === null && effectiveMaxTotalTokens === null) ||
+        Option.isNone(costLedger)
+      ) {
+        return { state: "ok", budget: null };
+      }
+
+      const graphSummary = yield* costLedger.value
+        .getGraphSummary({ projectId: input.projectId, threadId: input.threadId })
+        .pipe(Effect.orElseSucceed(() => null));
+      if (graphSummary === null) return { state: "ok", budget: null };
+
+      return yield* enforceBudget({
+        scopeKey: `graph:${input.threadId}`,
+        projectId: input.projectId,
+        threadId: input.threadId,
+        estimatedCostUsd: graphSummary.summary.estimatedCostUsd,
+        totalTokens: graphSummary.summary.totalTokens,
+        maxCostUsd: effectiveMaxCostUsd,
+        maxTotalTokens: effectiveMaxTotalTokens,
+        softAlertPercent: effectiveSoftAlertPercent,
+      });
     },
   );
 
@@ -271,6 +490,7 @@ const make = Effect.gen(function* () {
     resolveForProject,
     assertCanDelegateSubagent,
     assertCanStartThreadRun,
+    assertCanAdvanceGraph,
     sweepWallClockTimeouts,
   });
 });

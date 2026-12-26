@@ -21,6 +21,7 @@ import * as CheckpointCapture from "./CheckpointCaptureService.ts";
 import * as Option from "effect/Option";
 import * as FileMetadataService from "../files/FileMetadataService.ts";
 import * as KnowledgeService from "../knowledge/KnowledgeService.ts";
+import * as RunCostLedgerService from "../usage/RunCostLedgerService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 export class RunFinalizationError extends Schema.TaggedError<RunFinalizationError>()(
@@ -114,6 +115,7 @@ export const layerObserver = Layer.effect(
     const pullRequests = yield* PullRequestService.PullRequestService;
     const fileMetadata = yield* Effect.serviceOption(FileMetadataService.FileMetadataService);
     const knowledge = yield* Effect.serviceOption(KnowledgeService.KnowledgeService);
+    const costLedger = yield* Effect.serviceOption(RunCostLedgerService.RunCostLedgerService);
     const customAutomations = yield* Effect.serviceOption(
       CustomAutomationService.CustomAutomationService,
     );
@@ -148,6 +150,20 @@ export const layerObserver = Layer.effect(
               vcsStatus.refreshLocalStatus(cwd),
               ...(Option.isSome(fileMetadata)
                 ? [fileMetadata.value.recordRunAttributions({ cwd, threadId, runId })]
+                : []),
+              ...(Option.isSome(costLedger)
+                ? [
+                    costLedger.value.recordRun({ threadId, runId }).pipe(
+                      Effect.asVoid,
+                      Effect.catchCause((cause) =>
+                        Effect.logWarning("Failed to record run cost ledger during finalization", {
+                          threadId,
+                          runId,
+                          cause,
+                        }),
+                      ),
+                    ),
+                  ]
                 : []),
               ...(Option.isSome(knowledge)
                 ? [

@@ -34,6 +34,7 @@ import {
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { ModelRoutingSettings, ModelRoutingSettingsPatch } from "./routing.ts";
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
@@ -864,6 +865,19 @@ export const ExecutionGuardrailsSettings = Schema.Struct({
   maxActiveSubagentsPerRoot: Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(64))).pipe(
     Schema.withDecodingDefault(Effect.succeed(16)),
   ),
+  maxCostUsdPerThread: Schema.NullOr(
+    Schema.Number.check(
+      Schema.isFinite(),
+      Schema.isGreaterThan(0),
+      Schema.isLessThanOrEqualTo(10_000),
+    ),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  maxTotalTokensPerThread: Schema.NullOr(
+    PositiveInt.check(Schema.isLessThanOrEqualTo(1_000_000_000)),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  budgetSoftAlertPercent: PositiveInt.check(Schema.isBetween({ minimum: 50, maximum: 99 })).pipe(
+    Schema.withDecodingDefault(Effect.succeed(80)),
+  ),
 });
 export type ExecutionGuardrailsSettings = typeof ExecutionGuardrailsSettings.Type;
 
@@ -931,6 +945,8 @@ export const OutboundNotificationEvent = Schema.Literals([
   "run.completed",
   "task_graph.blocked",
   "task_graph.completed",
+  "budget.warning",
+  "budget.exceeded",
 ]);
 export type OutboundNotificationEvent = typeof OutboundNotificationEvent.Type;
 
@@ -943,6 +959,8 @@ export const DEFAULT_OUTBOUND_NOTIFICATION_EVENTS: ReadonlyArray<OutboundNotific
   "run.usage_limit",
   "run.guardrail_stopped",
   "task_graph.blocked",
+  "budget.warning",
+  "budget.exceeded",
 ];
 
 export const OutboundNotificationsSettings = Schema.Struct({
@@ -1140,6 +1158,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "speechProjectCustomWords",
   "executionGuardrails",
   "automationHooks",
+  "modelRouting",
 ] as const;
 export type ProjectScopedServerSettingKey = (typeof PROJECT_SCOPED_SERVER_SETTING_KEYS)[number];
 
@@ -1190,6 +1209,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
   executionGuardrails: Schema.optionalKey(ExecutionGuardrailsSettings),
   automationHooks: Schema.optionalKey(AutomationHooksSettings),
+  modelRouting: Schema.optionalKey(ModelRoutingSettings),
   providerInstances: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
   ),
@@ -1517,6 +1537,7 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   automationHooks: AutomationHooksSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  modelRouting: ModelRoutingSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   outboundNotifications: OutboundNotificationsSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -1869,8 +1890,24 @@ export const ServerSettingsPatch = Schema.Struct({
       maxActiveSubagentsPerRoot: Schema.optionalKey(
         Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(64))),
       ),
+      maxCostUsdPerThread: Schema.optionalKey(
+        Schema.NullOr(
+          Schema.Number.check(
+            Schema.isFinite(),
+            Schema.isGreaterThan(0),
+            Schema.isLessThanOrEqualTo(10_000),
+          ),
+        ),
+      ),
+      maxTotalTokensPerThread: Schema.optionalKey(
+        Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(1_000_000_000))),
+      ),
+      budgetSoftAlertPercent: Schema.optionalKey(
+        PositiveInt.check(Schema.isBetween({ minimum: 50, maximum: 99 })),
+      ),
     }),
   ),
+  modelRouting: Schema.optionalKey(ModelRoutingSettingsPatch),
   automationHooks: Schema.optionalKey(
     Schema.Struct({
       knowledgeAutoDistill: Schema.optionalKey(Schema.Boolean),

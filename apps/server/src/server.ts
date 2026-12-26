@@ -166,6 +166,9 @@ import { MuseUsageHome } from "@agentrouter/provider-muse/server";
 import * as CursorAccountReader from "@agentrouter/provider-cursor/server/CursorAccountReader";
 import * as CursorUsageAccounts from "@agentrouter/provider-cursor/server/CursorUsageAccounts";
 import * as UsageService from "./usage/UsageService.ts";
+import * as ModelPricingService from "./usage/ModelPricingService.ts";
+import * as RunCostLedgerService from "./usage/RunCostLedgerService.ts";
+import * as ModelRoutingService from "./routing/ModelRoutingService.ts";
 import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
 import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -257,7 +260,10 @@ const layerBackground = BackgroundPolicy.layer.pipe(
   Layer.provideMerge(layerServerSettings),
 );
 
+const layerModelPricing = ModelPricingService.layer.pipe(Layer.provide(layerServerSettings));
+
 const layerUsage = UsageService.layer.pipe(
+  Layer.provide(layerModelPricing),
   Layer.provide(
     Layer.mergeAll(
       AntigravityUsage.layer,
@@ -468,10 +474,29 @@ const layerAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
 );
 
+const layerOutboundNotificationService = OutboundNotificationService.layer.pipe(
+  Layer.provide(RuntimeLayer.layerEventSink),
+  Layer.provide(ProjectionStoreV2.layer),
+);
+
+const layerRunCostLedger = RunCostLedgerService.layer.pipe(
+  Layer.provide(ProjectionStoreV2.layer),
+  Layer.provide(layerModelPricing),
+  Layer.provide(layerServerSettings),
+  Layer.provide(RuntimeLayer.layerEventSink),
+  Layer.provide(layerOutboundNotificationService),
+);
+
+const layerModelRouting = ModelRoutingService.layer.pipe(
+  Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
+  Layer.provide(layerServerSettings),
+);
+
 const layerKnowledgeService = KnowledgeService.layer.pipe(
   Layer.provide(ProjectionStoreV2.layer),
   Layer.provide(RuntimeLayer.layerProjectService),
   Layer.provide(layerTextGeneration),
+  Layer.provide(layerModelRouting),
 );
 
 const layerCustomAutomationService = CustomAutomationService.layer.pipe(
@@ -491,6 +516,7 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
   Layer.provide(layerKnowledgeService),
   Layer.provide(layerCustomAutomationService),
   Layer.provide(layerFileMetadataService),
+  Layer.provide(layerRunCostLedger),
   Layer.provide(
     RunFinalizationService.layerObserver.pipe(
       Layer.provide(ProjectionStoreV2.layer),
@@ -499,6 +525,7 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
       Layer.provide(layerFileMetadataService),
       Layer.provide(layerKnowledgeService),
       Layer.provide(layerCustomAutomationService),
+      Layer.provide(layerRunCostLedger),
     ),
   ),
 );
@@ -618,6 +645,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.provideMerge(
     Layer.mergeAll(Keybindings.layer, EnvironmentTheme.layer, UsageLimitSources.layer),
   ),
+  Layer.provideMerge(layerModelRouting),
   Layer.provideMerge(ProviderRegistry.layer),
   Layer.provideMerge(ProviderInstanceRegistryHydration.layer),
   // Provider hydration builds the Claude runner, which reports agents to the same scanner the
@@ -667,7 +695,9 @@ const layerRuntimeCoreDependencies = layerRuntimeCoreDependenciesBase.pipe(
 );
 
 const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
+  Layer.provideMerge(layerModelPricing),
   Layer.provideMerge(layerUsage),
+  Layer.provideMerge(layerRunCostLedger),
   Layer.provideMerge(layerBackground),
   Layer.provideMerge(layerResourceDiagnostics),
   Layer.provideMerge(TraceDiagnostics.layer),
@@ -687,15 +717,11 @@ const layerCommandReadiness = HttpRouter.middleware(
   { global: true },
 );
 
-const layerOutboundNotificationService = OutboundNotificationService.layer.pipe(
-  Layer.provide(RuntimeLayer.layerEventSink),
-  Layer.provide(ProjectionStoreV2.layer),
-);
-
 const layerTaskGraphService = TaskGraphs.layer.pipe(
   Layer.provide(layerKnowledgeService),
   Layer.provide(layerCustomAutomationService),
   Layer.provide(layerOutboundNotificationService),
+  Layer.provide(layerModelRouting),
   Layer.provide(VerificationService.layer),
   Layer.provide(RuntimeLayer.layerEventSink),
   Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
@@ -783,6 +809,9 @@ const layerMakeRoutes = Layer.mergeAll(
     OutboundNotificationService.OutboundNotificationService.pipe(
       Effect.flatMap((notifications) => notifications.start),
     ),
+  ),
+  Layer.effectDiscard(
+    RunCostLedgerService.RunCostLedgerService.pipe(Effect.flatMap((ledger) => ledger.start)),
   ),
   Layer.effectDiscard(
     RemoteDelegation.RemoteDelegation.pipe(Effect.flatMap((remote) => remote.start())),

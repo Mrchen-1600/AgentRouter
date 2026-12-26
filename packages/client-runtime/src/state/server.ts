@@ -1374,6 +1374,12 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.subscribeResourceTelemetry,
       idleTtlMs: 0,
     }),
+    routingPreview: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:routing-preview",
+      tag: WS_METHODS.routingResolvePreview,
+      staleTimeMs: 5_000,
+      idleTtlMs: 15_000,
+    }),
     resourceTelemetryHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:resource-telemetry-history",
       tag: WS_METHODS.serverGetResourceTelemetryHistory,

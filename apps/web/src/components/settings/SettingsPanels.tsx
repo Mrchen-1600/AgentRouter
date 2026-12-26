@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings, OutboundNotificationWebhookSettings } from "./NotificationSettings";
+import { ModelRoutingSettingsSection } from "./ModelRoutingSettingsSection";
 import { CheckIcon } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -775,6 +776,8 @@ function OptionalLimitInput({
   value,
   min,
   max,
+  step,
+  allowDecimal,
   placeholder,
   ariaLabel,
   onCommit,
@@ -782,6 +785,8 @@ function OptionalLimitInput({
   value: number | null;
   min: number;
   max: number;
+  step?: number;
+  allowDecimal?: boolean;
   placeholder: string;
   ariaLabel: string;
   onCommit: (next: number | null) => void;
@@ -796,9 +801,9 @@ function OptionalLimitInput({
       setDraft(null);
       return;
     }
-    const parsed = Number.parseInt(trimmed, 10);
+    const parsed = allowDecimal ? Number.parseFloat(trimmed) : Number.parseInt(trimmed, 10);
     if (Number.isFinite(parsed) && parsed >= min) {
-      const clamped = Math.min(max, parsed);
+      const clamped = Math.min(max, allowDecimal ? Math.round(parsed * 100) / 100 : parsed);
       if (clamped !== value) onCommit(clamped);
     }
     setDraft(null);
@@ -809,6 +814,7 @@ function OptionalLimitInput({
       type="number"
       min={min}
       max={max}
+      step={step}
       className="w-full sm:w-32"
       placeholder={placeholder}
       aria-label={ariaLabel}
@@ -951,7 +957,60 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+        <SettingsRow
+          title={t("guardrails.maxCostUsd.title")}
+          description={t("guardrails.maxCostUsd.description")}
+          control={
+            <OptionalLimitInput
+              value={settings.executionGuardrails.maxCostUsdPerThread}
+              min={0.01}
+              max={10000}
+              step={0.5}
+              allowDecimal
+              placeholder={t("guardrails.unlimitedPlaceholder")}
+              ariaLabel={t("guardrails.maxCostUsd.title")}
+              onCommit={(maxCostUsdPerThread) =>
+                updateSettings({ executionGuardrails: { maxCostUsdPerThread } })
+              }
+            />
+          }
+        />
+        <SettingsRow
+          title={t("guardrails.maxTotalTokens.title")}
+          description={t("guardrails.maxTotalTokens.description")}
+          control={
+            <OptionalLimitInput
+              value={settings.executionGuardrails.maxTotalTokensPerThread}
+              min={1000}
+              max={1000000000}
+              step={10000}
+              placeholder={t("guardrails.unlimitedPlaceholder")}
+              ariaLabel={t("guardrails.maxTotalTokens.title")}
+              onCommit={(maxTotalTokensPerThread) =>
+                updateSettings({ executionGuardrails: { maxTotalTokensPerThread } })
+              }
+            />
+          }
+        />
+        <SettingsRow
+          title={t("guardrails.budgetSoftAlertPercent.title")}
+          description={t("guardrails.budgetSoftAlertPercent.description")}
+          control={
+            <OptionalLimitInput
+              value={settings.executionGuardrails.budgetSoftAlertPercent}
+              min={50}
+              max={99}
+              placeholder="80"
+              ariaLabel={t("guardrails.budgetSoftAlertPercent.title")}
+              onCommit={(next) =>
+                updateSettings({ executionGuardrails: { budgetSoftAlertPercent: next ?? 80 } })
+              }
+            />
+          }
+        />
       </SettingsSection>
+
+      <ModelRoutingSettingsSection />
 
       <SettingsSection id="sidebar" title={t("general.section.sidebar")}>
         <SettingsRow

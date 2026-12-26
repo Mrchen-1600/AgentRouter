@@ -17,7 +17,9 @@ import {
   newGraphNode,
   roleTemplateConfigChanged,
   roleTemplateUpdate,
+  routingStrategyLabel,
 } from "@agentrouter/client-runtime/state/task-graphs";
+import { formatTokens, formatUsd } from "@agentrouter/shared/usageFormat";
 import { squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
 import {
   CommandId,
@@ -42,6 +44,7 @@ import {
   type GraphAddress,
   type GraphChange,
   type GraphNode,
+  type GraphNodeCostSummary,
   type GraphNodeKind,
   type GraphNodeOnExhausted,
   type GraphNodePolicy,
@@ -94,6 +97,83 @@ import {
   DialogPanel,
   DialogTrigger,
 } from "../ui/dialog";
+
+function OptionalNumberInput({
+  value,
+  min,
+  max,
+  step,
+  allowDecimal,
+  placeholder,
+  disabled,
+  ariaLabel,
+  onCommit,
+}: {
+  value: number | undefined;
+  min: number;
+  max: number;
+  step?: number;
+  allowDecimal?: boolean;
+  placeholder?: string;
+  disabled?: boolean;
+  ariaLabel?: string;
+  onCommit: (next: number | undefined) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const display = draft ?? (value === undefined ? "" : String(value));
+
+  const parseValue = (rawValue: string): number | undefined => {
+    const trimmed = rawValue.trim();
+    if (trimmed === "") return undefined;
+    const parsed = allowDecimal ? Number.parseFloat(trimmed) : Number.parseInt(trimmed, 10);
+    if (!Number.isFinite(parsed) || parsed < min) return undefined;
+    return Math.min(max, allowDecimal ? Math.round(parsed * 100) / 100 : parsed);
+  };
+
+  return (
+    <Input
+      size="sm"
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      value={display}
+      onChange={(event) => {
+        const raw = event.target.value;
+        setDraft(raw);
+        if (raw.trim() === "") {
+          if (value !== undefined) onCommit(undefined);
+          return;
+        }
+        const parsed = parseValue(raw);
+        if (parsed !== undefined && parsed !== value) {
+          onCommit(parsed);
+        }
+      }}
+      onBlur={(event) => {
+        const raw = event.target.value;
+        const trimmed = raw.trim();
+        if (trimmed === "") {
+          if (value !== undefined) onCommit(undefined);
+        } else {
+          const parsed = parseValue(trimmed);
+          if (parsed !== undefined && parsed !== value) {
+            onCommit(parsed);
+          }
+        }
+        setDraft(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
 
 const WORKSPACES = {
   shared: "共享父工作区",
@@ -797,6 +877,12 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
   const [quickPrompt, setQuickPrompt] = useState("");
   const [plannerModelKey, setPlannerModelKey] = useState("");
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [adjustBudgetOpen, setAdjustBudgetOpen] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState<{
+    maxCostUsd: number | undefined;
+    maxTotalTokens: number | undefined;
+  }>({ maxCostUsd: undefined, maxTotalTokens: undefined });
+  const [budgetDialogError, setBudgetDialogError] = useState("");
   const [savePlaybookOpen, setSavePlaybookOpen] = useState(false);
   const [loadPlaybookOpen, setLoadPlaybookOpen] = useState(false);
   const [savedHint, setSavedHint] = useState("");
@@ -896,6 +982,15 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
     setError("");
   };
   const attention = !draft ? graphAttentionSummary(record) : null;
+  const graphCostQuery = useEnvironmentQuery(
+    !draft && record
+      ? graphs.costSummary({
+          environmentId: p.environmentId,
+          input: { projectId: p.projectId, threadId: p.threadId },
+        })
+      : null,
+  );
+  const graphCost = graphCostQuery.data ?? null;
   const completed = !draft
     ? record.attempts.filter((node) => node.state === "completed").length
     : 0;
@@ -1256,7 +1351,79 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 {attention && attention.needsHumanCount > 0
                   ? ` · ${attention.needsHumanCount} 待裁决`
                   : ""}
+                {graphCost && graphCost.summary.runCount > 0
+                  ? ` · ${formatDurationCompact(graphCost.summary.durationMs) ?? "0s"}${
+                      graphCost.summary.totalTokens > 0
+                        ? ` · ${formatTokens(graphCost.summary.totalTokens)} tok`
+                        : ""
+                    }${
+                      graphCost.summary.costSource !== "unpriced"
+                        ? ` · ${graphCost.summary.costSource === "modelPriced" ? "估算 " : ""}${formatUsd(graphCost.summary.estimatedCostUsd)}`
+                        : ""
+                    }${graphCost.summary.coverage === "partial" ? "（部分统计）" : ""}`
+                  : ""}
               </span>
+              {graphCost?.budget && graphCost.budget.state !== "ok" && (
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-3xs font-medium",
+                    graphCost.budget.state === "exceeded"
+                      ? "bg-error-surface text-error-foreground"
+                      : "bg-warning-surface text-warning-foreground",
+                  )}
+                >
+                  {graphCost.budget.state === "exceeded" ? "超出预算" : "预算预警"}
+                </span>
+              )}
+              {record.phase !== "completed" &&
+                operate &&
+                (graphCost?.budget !== null ||
+                  record.attempts.some((item) => item.failureKind === "budget_exceeded")) && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={
+                      graphCost?.budget?.state === "exceeded" ||
+                      record.attempts.some((item) => item.failureKind === "budget_exceeded")
+                        ? "secondary"
+                        : "ghost-muted"
+                    }
+                    disabled={busy}
+                    onClick={() => {
+                      const spentUsd = graphCost?.summary.estimatedCostUsd ?? 0;
+                      const currentUsd =
+                        record.plan.maxCostUsd ?? graphCost?.budget?.maxCostUsd ?? undefined;
+                      const suggestedUsd =
+                        graphCost?.budget?.state === "exceeded" && currentUsd !== undefined
+                          ? Math.min(
+                              10_000,
+                              Math.ceil(Math.max(spentUsd, currentUsd) * 1.5 * 100) / 100,
+                            )
+                          : record.plan.maxCostUsd;
+                      const spentTokens = graphCost?.summary.totalTokens ?? 0;
+                      const currentTokens =
+                        record.plan.maxTotalTokens ??
+                        graphCost?.budget?.maxTotalTokens ??
+                        undefined;
+                      const suggestedTokens =
+                        graphCost?.budget?.state === "exceeded" && currentTokens !== undefined
+                          ? Math.min(
+                              1_000_000_000,
+                              Math.ceil((Math.max(spentTokens, currentTokens) * 1.5) / 10_000) *
+                                10_000,
+                            )
+                          : record.plan.maxTotalTokens;
+                      setBudgetDraft({
+                        maxCostUsd: suggestedUsd,
+                        maxTotalTokens: suggestedTokens,
+                      });
+                      setBudgetDialogError("");
+                      setAdjustBudgetOpen(true);
+                    }}
+                  >
+                    调整预算
+                  </Button>
+                )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {attention && attention.attentionNodes.length > 0 && (
@@ -1535,9 +1702,41 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                           }}
                         />
                       </Field>
+                      <Field label="整图估算费用上限（USD）">
+                        <OptionalNumberInput
+                          min={0.01}
+                          max={10000}
+                          step={0.5}
+                          allowDecimal
+                          placeholder="沿用项目默认"
+                          disabled={!operate || busy}
+                          value={plan.maxCostUsd}
+                          onCommit={(next) => {
+                            const { maxCostUsd: _prev, ...rest } = plan;
+                            updatePlan(next !== undefined ? { ...rest, maxCostUsd: next } : rest);
+                          }}
+                        />
+                      </Field>
+                      <Field label="整图总 Token 上限">
+                        <OptionalNumberInput
+                          min={1000}
+                          max={1000000000}
+                          step={10000}
+                          placeholder="沿用项目默认"
+                          disabled={!operate || busy}
+                          value={plan.maxTotalTokens}
+                          onCommit={(next) => {
+                            const { maxTotalTokens: _prev, ...rest } = plan;
+                            updatePlan(
+                              next !== undefined ? { ...rest, maxTotalTokens: next } : rest,
+                            );
+                          }}
+                        />
+                      </Field>
                     </div>
                     <p className="text-2xs leading-relaxed text-muted-foreground">
-                      「整图最大返工轮次」兜底限制跨节点自动打回的总次数，防止死循环。
+                      「整图最大返工轮次」兜底限制打回死循环；「费用/Token 上限」包含全部重试与子
+                      Agent 消耗，超限后自动拦截后续调度。
                     </p>
                   </div>
                 </details>
@@ -1585,6 +1784,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 record={record}
                 node={current}
                 attempt={attempt}
+                nodeCost={graphCost?.byNode.find((entry) => entry.nodeId === current.id)}
                 busy={busy}
                 operate={
                   operate &&
@@ -1652,6 +1852,98 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
               onClick={() => void handleConfirmClear()}
             >
               {action === "clear" ? "清空中…" : "确认清空"}
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
+      <Dialog open={adjustBudgetOpen} onOpenChange={setAdjustBudgetOpen}>
+        <DialogPopup className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>调整任务图预算上限</DialogTitle>
+            <DialogDescription>
+              当前累计消耗：
+              {graphCost
+                ? `${formatTokens(graphCost.summary.totalTokens)} tok${
+                    graphCost.summary.costSource !== "unpriced"
+                      ? ` · ${formatUsd(graphCost.summary.estimatedCostUsd)}`
+                      : ""
+                  }`
+                : "暂无统计"}
+              。提高上限后将自动恢复因超预算暂停的节点。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel>
+            <div className="space-y-3">
+              <Field label="估算费用上限（USD，留空沿用项目默认）">
+                <OptionalNumberInput
+                  min={0.01}
+                  max={10000}
+                  step={0.5}
+                  allowDecimal
+                  placeholder="沿用项目默认"
+                  disabled={busy}
+                  value={budgetDraft.maxCostUsd}
+                  onCommit={(maxCostUsd) => setBudgetDraft((prev) => ({ ...prev, maxCostUsd }))}
+                />
+              </Field>
+              <Field label="总 Token 上限（留空沿用项目默认）">
+                <OptionalNumberInput
+                  min={1000}
+                  max={1000000000}
+                  step={10000}
+                  placeholder="沿用项目默认"
+                  disabled={busy}
+                  value={budgetDraft.maxTotalTokens}
+                  onCommit={(maxTotalTokens) =>
+                    setBudgetDraft((prev) => ({ ...prev, maxTotalTokens }))
+                  }
+                />
+              </Field>
+              {budgetDialogError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {budgetDialogError}
+                </p>
+              ) : null}
+            </div>
+          </DialogPanel>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setAdjustBudgetOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              disabled={busy || !operate || !record}
+              onClick={async () => {
+                if (!record) return;
+                setAction("update_budget");
+                setBudgetDialogError("");
+                const res = await change({
+                  environmentId: p.environmentId,
+                  input: {
+                    ...address,
+                    revision: record.revision,
+                    action: {
+                      type: "update_budget",
+                      maxCostUsd: budgetDraft.maxCostUsd ?? null,
+                      maxTotalTokens: budgetDraft.maxTotalTokens ?? null,
+                      resumeBlockedNodes: true,
+                    },
+                  },
+                });
+                setAction(null);
+                if (res._tag === "Failure") {
+                  setBudgetDialogError(String(squashAtomCommandFailure(res)));
+                  return;
+                }
+                setAdjustBudgetOpen(false);
+              }}
+            >
+              {action === "update_budget" ? "保存中…" : "保存并继续执行"}
             </Button>
           </DialogFooter>
         </DialogPopup>
@@ -2632,6 +2924,7 @@ function RunNode(
     record: GraphRecord;
     node: GraphNode;
     attempt: GraphRecord["attempts"][number];
+    nodeCost?: GraphNodeCostSummary | undefined;
     busy: boolean;
     operate: boolean;
     write: boolean;
@@ -2766,6 +3059,26 @@ function RunNode(
                     "模型",
                     `${modelName(attempt.model, p.providers)}${attempt.fallbackUsed ? "（备用）" : ""}`,
                   ],
+                  ...(attempt.routingDecision
+                    ? [
+                        [
+                          "路由策略",
+                          `${routingStrategyLabel[attempt.routingDecision.strategy]} · ${attempt.routingDecision.reason}`,
+                        ],
+                      ]
+                    : []),
+                  ...(p.nodeCost && p.nodeCost.summary.runCount > 0
+                    ? [
+                        [
+                          "累计消耗",
+                          `${formatTokens(p.nodeCost.summary.totalTokens)} tok${
+                            p.nodeCost.summary.costSource !== "unpriced"
+                              ? ` · ${p.nodeCost.summary.costSource === "modelPriced" ? "估算 " : ""}${formatUsd(p.nodeCost.summary.estimatedCostUsd)}`
+                              : ""
+                          }${p.nodeCost.summary.coverage === "partial" ? "（部分统计）" : ""}`,
+                        ],
+                      ]
+                    : []),
                   ["工作区", WORKSPACES[node.workspace]],
                   ["运行模式", modeLabel(attempt.mode)],
                   ...(attempt.verifyRound ? [["节点内返工", `第 ${attempt.verifyRound} 轮`]] : []),

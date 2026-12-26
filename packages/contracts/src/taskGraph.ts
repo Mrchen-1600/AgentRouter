@@ -12,6 +12,7 @@ import {
 import { KnowledgeEntryId, KnowledgeHistoryId } from "./knowledge.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
+import { RoutingDecision, RoutingTier } from "./routing.ts";
 import { VerificationReport, VerifierSpec } from "./verifier.ts";
 
 const Id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,64}$/));
@@ -44,6 +45,7 @@ export const GraphNodeFailureKind = Schema.Literals([
   "workspace_conflict",
   "handoff_failed",
   "guardrail",
+  "budget_exceeded",
   "agent_failed",
   "verification_failed",
   "approval_rejected",
@@ -111,6 +113,8 @@ export const GraphNode = Schema.Struct({
   roleValues: Schema.optionalKey(AgentRoleValues),
   after: Schema.Array(Id).check(Schema.isMaxLength(32)),
   model: Schema.optionalKey(ModelSelection),
+  routingTier: Schema.optionalKey(RoutingTier),
+  crossFamilyReview: Schema.optionalKey(Schema.Boolean),
   mode: Schema.optionalKey(RuntimeMode),
   workspace: Schema.Literals(["shared", "worktree", "integrated"]),
   autoCapture: Schema.optionalKey(Schema.Boolean),
@@ -137,6 +141,17 @@ export const GraphPlan = Schema.Struct({
   maxWallClockMinutes: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(720))),
   maxTotalAttempts: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(128))),
   maxTotalRevisionRounds: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(20))),
+  maxCostUsd: Schema.optionalKey(
+    Schema.Number.check(
+      Schema.isFinite(),
+      Schema.isGreaterThan(0),
+      Schema.isLessThanOrEqualTo(10_000),
+    ),
+  ),
+  maxTotalTokens: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(1_000_000_000))),
+  budgetSoftAlertPercent: Schema.optionalKey(
+    PositiveInt.check(Schema.isBetween({ minimum: 50, maximum: 99 })),
+  ),
 });
 export type GraphPlan = typeof GraphPlan.Type;
 export const GraphAddress = Schema.Struct({ projectId: ProjectId, threadId: ThreadId });
@@ -208,6 +223,7 @@ export const GraphAttempt = Schema.Struct({
   failureKind: Schema.optionalKey(GraphNodeFailureKind),
   nextRetryAt: Schema.optionalKey(Schema.String),
   fallbackUsed: Schema.optionalKey(Schema.Boolean),
+  routingDecision: Schema.optionalKey(RoutingDecision),
   nudgeCount: Schema.optionalKey(NonNegativeInt),
   verification: Schema.optionalKey(VerificationReport),
   verifyRound: Schema.optionalKey(NonNegativeInt),
@@ -272,6 +288,7 @@ export const GraphRecord = Schema.Struct({
   revisionHistory: Schema.optionalKey(
     Schema.Array(GraphRevisionHistoryEntry).check(Schema.isMaxLength(32)),
   ),
+  budgetWarningSent: Schema.optionalKey(Schema.Boolean),
 });
 export type GraphRecord = typeof GraphRecord.Type;
 export const GraphChange = Schema.Struct({
@@ -310,6 +327,21 @@ export const GraphChange = Schema.Struct({
       type: Schema.Literal("reject"),
       node: Id,
       reason: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)),
+    }),
+    Schema.Struct({
+      type: Schema.Literal("update_budget"),
+      maxCostUsd: Schema.NullOr(
+        Schema.Number.check(
+          Schema.isFinite(),
+          Schema.isGreaterThan(0),
+          Schema.isLessThanOrEqualTo(10_000),
+        ),
+      ),
+      maxTotalTokens: Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(1_000_000_000))),
+      budgetSoftAlertPercent: Schema.optionalKey(
+        PositiveInt.check(Schema.isBetween({ minimum: 50, maximum: 99 })),
+      ),
+      resumeBlockedNodes: Schema.optionalKey(Schema.Boolean),
     }),
   ]),
 });

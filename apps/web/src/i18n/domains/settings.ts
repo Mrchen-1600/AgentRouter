@@ -1410,6 +1410,14 @@ export const settingsMessages = {
     en: "Task graph completed",
     "zh-CN": "任务图全部完成",
   },
+  "notifications.webhook.event.budget.warning": {
+    en: "Budget warning",
+    "zh-CN": "预算预警",
+  },
+  "notifications.webhook.event.budget.exceeded": {
+    en: "Budget limit reached",
+    "zh-CN": "超出预算上限",
+  },
   "notifications.webhook.save": { en: "Save", "zh-CN": "保存配置" },
   "notifications.webhook.saved": { en: "Webhook settings saved.", "zh-CN": "通知配置已保存。" },
   "notifications.webhook.test": { en: "Send test alert", "zh-CN": "发送测试通知" },
@@ -1459,9 +1467,94 @@ export const settingsMessages = {
     en: "Caps how many subagents can run in parallel under the same parent thread.",
     "zh-CN": "限制同一个主会话下同时并行运行的子 Agent 数量。",
   },
+  "guardrails.maxCostUsd.title": {
+    en: "Max estimated cost for unattended runs (USD)",
+    "zh-CN": "无人值守估算费用上限（USD）",
+  },
+  "guardrails.maxCostUsd.description": {
+    en: "Hard budget cap for unattended execution (task graphs, scheduled tasks, subagent delegation, and autonomous MCP calls) based on provider-reported cost or estimated API list price. Interactive user turns are never blocked and show budget status only. Leave empty for unlimited.",
+    "zh-CN":
+      "为任务图、定时任务、子 Agent 委派与自主 MCP 调用等无人值守执行设置估算费用上限（按供应商实报或 API 挂牌价），超限后自动拦截后续调度；人工交互对话不受拦截，仅展示预算状态。留空表示不限制。",
+  },
+  "guardrails.maxTotalTokens.title": {
+    en: "Max total tokens for unattended runs",
+    "zh-CN": "无人值守总 Token 上限",
+  },
+  "guardrails.maxTotalTokens.description": {
+    en: "Hard token budget for unattended execution (task graphs, scheduled tasks, subagent delegation, and autonomous MCP calls), ideal for subscription plans. Interactive user turns are never blocked. Leave empty for unlimited.",
+    "zh-CN":
+      "为任务图、定时任务、子 Agent 委派与自主 MCP 调用设置累计总 Token 上限（更贴合订阅制配额管理）；人工交互对话不受拦截。留空表示不限制。",
+  },
+  "guardrails.budgetSoftAlertPercent.title": {
+    en: "Budget warning threshold (%)",
+    "zh-CN": "预算软告警阈值（%）",
+  },
+  "guardrails.budgetSoftAlertPercent.description": {
+    en: "Sends a warning notification when estimated cost or token usage reaches this percentage of the budget.",
+    "zh-CN": "当估算费用或 Token 用量达到预算的该比例时触发一次预警通知（默认 80%）。",
+  },
   "guardrails.unlimitedPlaceholder": {
     en: "No limit",
     "zh-CN": "不限制",
+  },
+  "modelRouting.sectionTitle": {
+    en: "Policy model routing",
+    "zh-CN": "策略模型路由",
+  },
+  "modelRouting.enabled.title": {
+    en: "Enable policy routing",
+    "zh-CN": "启用策略路由",
+  },
+  "modelRouting.enabled.description": {
+    en: "Applies tier routing, cross-family review, and healthy instance pooling at new thread/node boundaries. Explicit model picks always win.",
+    "zh-CN":
+      "在新建会话或任务图节点启动边界应用档位路由、跨家族审查与多实例健康池择优。手动指定的模型永远优先，绝不在活跃对话中途切模型。",
+  },
+  "modelRouting.crossFamilyReview.title": {
+    en: "Cross-family code review",
+    "zh-CN": "代码审查自动跨家族",
+  },
+  "modelRouting.crossFamilyReview.description": {
+    en: "In Task Graphs, routes review nodes to a different model family than the upstream implementation nodes to avoid blind spots.",
+    "zh-CN":
+      "任务图中的审查节点会自动避开上游写代码所用的模型家族（如 Claude 写则优先交给 Codex/Gemini 审），消除同源盲区。",
+  },
+  "modelRouting.healthyPool.title": {
+    en: "Healthy multi-instance pooling",
+    "zh-CN": "多账号实例健康池择优",
+  },
+  "modelRouting.healthyPool.description": {
+    en: "When multiple local instances serve the same model, prefers the healthiest instance with higher remaining quota at session start.",
+    "zh-CN":
+      "当本地配置了多个同类模型实例时，新建任务自动选择更健康且剩余配额更充裕的实例，避免撞到 100% 限流后再回退。",
+  },
+  "modelRouting.tier.fast.title": {
+    en: "Fast tier model",
+    "zh-CN": "轻量快模型档位（Fast）",
+  },
+  "modelRouting.tier.fast.description": {
+    en: "Used for background knowledge distillation and lightweight research nodes when not explicitly overridden.",
+    "zh-CN": "用于后台知识提炼与代码调研（research）等轻量任务，未配置时沿用默认模型。",
+  },
+  "modelRouting.tier.balanced.title": {
+    en: "Balanced tier model",
+    "zh-CN": "主力编码档位（Balanced）",
+  },
+  "modelRouting.tier.balanced.description": {
+    en: "Default target for implementation, frontend, backend, debugger, and test roles.",
+    "zh-CN": "用于开发、前后端实现、排查修复与测试节点，未配置时沿用默认模型。",
+  },
+  "modelRouting.tier.strong.title": {
+    en: "Strong reasoning tier model",
+    "zh-CN": "强推理档位（Strong）",
+  },
+  "modelRouting.tier.strong.description": {
+    en: "Default target for architecture design and independent code review nodes.",
+    "zh-CN": "用于方案设计与独立代码审查节点，未配置时沿用默认模型。",
+  },
+  "modelRouting.tier.unset": {
+    en: "Inherit default model",
+    "zh-CN": "沿用默认模型",
   },
   "automationHooks.sectionTitle": {
     en: "Post-run automations",

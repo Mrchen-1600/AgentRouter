@@ -257,6 +257,9 @@ const RPC_AGGREGATES = {
   [WS_METHODS.fileMetadataList]: "files",
   [WS_METHODS.fileMetadataGenerate]: "files",
   [WS_METHODS.fileMetadataUpdateSummary]: "files",
+  [WS_METHODS.costLedgerGetThreadSummary]: "usage",
+  [WS_METHODS.costLedgerGetGraphSummary]: "taskGraph",
+  [WS_METHODS.routingResolvePreview]: "routing",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

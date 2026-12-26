@@ -16,7 +16,11 @@ import {
   graphNodeKind,
   graphPlanIssueDetail,
   graphReportInstructions,
+  inferModelFamily,
+  type ModelFamily,
+  type RoutingDecision,
   type RunId,
+  type ServerProvider,
   GraphRecord,
   MessageId,
   ThreadId,
@@ -77,8 +81,9 @@ import { KnowledgeService } from "../knowledge/KnowledgeService.ts";
 import * as CustomAutomationService from "../automation/CustomAutomationService.ts";
 import * as OutboundNotificationService from "../notifications/OutboundNotificationService.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
+import * as ModelRoutingService from "../routing/ModelRoutingService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
-import { GUARDRAIL_TIMEOUT_REASON } from "./ExecutionGuardrails.ts";
+import * as ExecutionGuardrails from "./ExecutionGuardrails.ts";
 import type { McpThreadCaller } from "../mcp/McpInvocationContext.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import * as VerificationService from "../verification/VerificationService.ts";
@@ -123,7 +128,7 @@ const classifyFailureKind = (input: {
   if (input.failureClass === "usage_limit") return "usage_limit";
   const reason = input.interruptReason ?? "";
   if (
-    reason.includes(GUARDRAIL_TIMEOUT_REASON) ||
+    reason.includes(ExecutionGuardrails.GUARDRAIL_TIMEOUT_REASON) ||
     reason.includes("timeout") ||
     reason.includes("超时")
   ) {
@@ -206,6 +211,43 @@ const resetSkippedDependents = (g: GraphRecord, rootNodeId: string): GraphRecord
   return next;
 };
 const NODE_TIMEOUT_REASON = "任务图节点运行超时，已自动中断（timeout）。";
+const AUTHOR_ROLES = new Set(["implementation", "frontend", "backend", "debugger"]);
+
+function collectUpstreamAuthorFamilies(
+  plan: GraphPlan,
+  attempts: readonly GraphAttempt[],
+  node: GraphNode,
+  providerList: readonly ServerProvider[],
+): readonly ModelFamily[] {
+  const nodeById = new Map(plan.nodes.map((candidate) => [candidate.id, candidate]));
+  const attemptById = new Map(attempts.map((attempt) => [attempt.id, attempt]));
+  const providerById = new Map(providerList.map((provider) => [provider.instanceId, provider]));
+  const families = new Set<ModelFamily>();
+  const visited = new Set<string>();
+  const stack = [...node.after];
+  while (stack.length > 0) {
+    const ancestorId = stack.pop()!;
+    if (visited.has(ancestorId)) continue;
+    visited.add(ancestorId);
+    const ancestorNode = nodeById.get(ancestorId);
+    if (!ancestorNode) continue;
+    const ancestorAttempt = attemptById.get(ancestorId);
+    const isAuthor =
+      graphNodeKind(ancestorNode) === "agent" &&
+      (ancestorNode.workspace !== "shared" || AUTHOR_ROLES.has(ancestorNode.role));
+    if (isAuthor && ancestorAttempt) {
+      const family =
+        ancestorAttempt.routingDecision?.family ??
+        inferModelFamily({
+          model: ancestorAttempt.model.model,
+          driver: providerById.get(ancestorAttempt.model.instanceId)?.driver ?? null,
+        });
+      if (family !== "other") families.add(family);
+    }
+    for (const parentId of ancestorNode.after) stack.push(parentId);
+  }
+  return [...families];
+}
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(GraphRecord));
 const encode = Schema.encodeEffect(Schema.fromJsonString(GraphRecord));
 const encodeChange = Schema.encodeEffect(Schema.fromJsonString(GraphChange));
@@ -306,6 +348,8 @@ const make = Effect.gen(function* () {
   const outboundNotifications = yield* Effect.serviceOption(
     OutboundNotificationService.OutboundNotificationService,
   );
+  const executionGuardrails = yield* Effect.serviceOption(ExecutionGuardrails.ExecutionGuardrails);
+  const modelRouting = yield* Effect.serviceOption(ModelRoutingService.ModelRoutingService);
   const orchestrator = yield* OrchestratorV2,
     scope = yield* Effect.scope;
   const resuming = new Set<string>();
@@ -385,6 +429,30 @@ const make = Effect.gen(function* () {
       projectRoot: project.workspaceRoot,
     };
   });
+  type GraphBudgetCheckResult =
+    | { readonly ok: true; readonly warning: boolean }
+    | { readonly ok: false; readonly message: string };
+
+  const checkGraphBudget = Effect.fnUntraced(function* (
+    g: GraphRecord,
+  ): Effect.fn.Return<GraphBudgetCheckResult> {
+    if (Option.isNone(executionGuardrails)) {
+      return { ok: true as const, warning: false };
+    }
+    return yield* executionGuardrails.value
+      .assertCanAdvanceGraph({
+        projectId: g.projectId,
+        threadId: g.threadId,
+        maxCostUsd: g.plan.maxCostUsd ?? null,
+        maxTotalTokens: g.plan.maxTotalTokens ?? null,
+        softAlertPercent: g.plan.budgetSoftAlertPercent ?? null,
+      })
+      .pipe(
+        Effect.map((result) => ({ ok: true as const, warning: result.state === "warning" })),
+        Effect.catch((error) => Effect.succeed({ ok: false as const, message: error.message })),
+      );
+  });
+
   const resolve = Effect.fn("TaskGraph.resolve")(function* (
     a: GraphAddress,
     node: GraphNode,
@@ -392,7 +460,8 @@ const make = Effect.gen(function* () {
     ceiling: RuntimeMode,
     frozen?: GraphAttempt,
     project?: ProjectSettingsOverrides,
-  ) {
+    existingAttempts?: readonly GraphAttempt[],
+  ): Effect.fn.Return<GraphAttempt, GraphError> {
     const kind = graphNodeKind(node);
     if (kind !== "agent") {
       return {
@@ -406,11 +475,8 @@ const make = Effect.gen(function* () {
         roleLabel: kind === "command_gate" ? "命令检查" : "人工审批",
       } satisfies GraphAttempt;
     }
-    const entry =
-      project ??
-      (yield* settings.getSettings.pipe(Effect.mapError(storageError))).projectSettingsOverrides[
-        a.projectId
-      ];
+    const allSettings = yield* settings.getSettings.pipe(Effect.mapError(storageError));
+    const entry = project ?? allSettings.projectSettingsOverrides[a.projectId];
     const role = yield* requireAgentRole(node.role, entry?.agentRoles).pipe(
       Effect.mapError((e) => fail(e.message)),
     );
@@ -426,8 +492,38 @@ const make = Effect.gen(function* () {
       if (rendered.issue !== undefined) return yield* fail(`${node.title}：${rendered.issue}`);
       rolePrompt = rendered.text;
     }
-    const model: ModelSelection = frozen?.model ?? node.model ?? role.defaultModel ?? plan.model;
-    const provider = (yield* providers.getProviders).find((p) => p.instanceId === model.instanceId);
+    const allProviders = yield* providers.getProviders;
+    let model: ModelSelection = frozen?.model ?? node.model ?? role.defaultModel ?? plan.model;
+    let routingDecision: RoutingDecision | undefined = frozen?.routingDecision;
+    if (frozen?.model === undefined && Option.isSome(modelRouting)) {
+      const routingSettings = entry?.modelRouting ?? allSettings.modelRouting;
+      const shouldAvoidUpstream =
+        node.role === "review" &&
+        node.model === undefined &&
+        (node.crossFamilyReview ?? routingSettings.crossFamilyReview);
+      const avoidFamilies = shouldAvoidUpstream
+        ? collectUpstreamAuthorFamilies(plan, existingAttempts ?? [], node, allProviders)
+        : [];
+      const routed = yield* modelRouting.value
+        .resolve({
+          projectId: a.projectId,
+          taskKind: "task_graph_node",
+          roleId: node.role,
+          explicitSelection: node.model ?? null,
+          roleDefaultSelection: role.defaultModel ?? null,
+          allowedModels: role.allowedModels,
+          fallbackSelection: plan.model,
+          preferredTier: node.routingTier ?? null,
+          avoidFamilies,
+          requireMcpTools: true,
+        })
+        .pipe(Effect.option);
+      if (Option.isSome(routed)) {
+        model = routed.value.selection;
+        routingDecision = routed.value;
+      }
+    }
+    const provider = allProviders.find((p) => p.instanceId === model.instanceId);
     if (
       !provider ||
       !provider.models.some((m) => m.slug === model.model) ||
@@ -460,6 +556,7 @@ const make = Effect.gen(function* () {
       rolePrompt,
       renderedRolePrompt: frozen?.renderedRolePrompt ?? !frozen,
       roleLabel: frozen?.roleLabel ?? role.label,
+      ...(routingDecision !== undefined ? { routingDecision } : {}),
     } satisfies GraphAttempt;
   });
   const root = Effect.fn("TaskGraph.ensureParent")(function* (g: GraphRecord) {
@@ -500,30 +597,58 @@ const make = Effect.gen(function* () {
         return yield* fail("已有派发回执与该节点不一致。");
       return { ...n, state: "starting", dispatched: true } satisfies GraphAttempt;
     }
-    yield* resolve(g, node, g.plan, parent.runtimeMode, n);
+    let effectiveAttempt = n;
+    if (node.model === undefined && !n.fallbackUsed && Option.isSome(modelRouting)) {
+      const refreshed = yield* resolve(
+        g,
+        node,
+        g.plan,
+        parent.runtimeMode,
+        undefined,
+        undefined,
+        g.attempts,
+      ).pipe(Effect.option);
+      if (Option.isSome(refreshed)) {
+        effectiveAttempt = {
+          ...n,
+          model: refreshed.value.model,
+          ...(refreshed.value.routingDecision !== undefined
+            ? { routingDecision: refreshed.value.routingDecision }
+            : {}),
+        };
+      }
+    }
+    yield* resolve(g, node, g.plan, parent.runtimeMode, effectiveAttempt);
     const parents = node.after.map((id) => g.attempts.find((a) => a.id === id)!);
     const commits = parents.flatMap((p) => (p.sha ? [p.sha] : []));
     const integrated =
       (node.workspace === "integrated" || (node.workspace === "worktree" && commits.length > 1)) &&
       g.base
-        ? yield* git.prepare(cwd, keyed(g, n), g.base, commits)
+        ? yield* git.prepare(cwd, keyed(g, effectiveAttempt), g.base, commits)
         : undefined;
     const inputSha =
       integrated?.sha ??
-      (node.workspace === "worktree" ? (n.resumeFromSha ?? commits[0] ?? g.base) : undefined);
-    if (inputSha && !n.inputSha) yield* put(setNode(g, { ...n, inputSha }));
-    if (n.inputSha && n.inputSha !== inputSha)
+      (node.workspace === "worktree"
+        ? (effectiveAttempt.resumeFromSha ?? commits[0] ?? g.base)
+        : undefined);
+    if (inputSha && !effectiveAttempt.inputSha)
+      yield* put(setNode(g, { ...effectiveAttempt, inputSha }));
+    if (effectiveAttempt.inputSha && effectiveAttempt.inputSha !== inputSha)
       return yield* fail("节点输入版本已改变，不能继续旧尝试。");
     const text = [
-      n.rolePrompt,
+      effectiveAttempt.rolePrompt,
       graphReportInstructions,
-      ...(n.renderedRolePrompt ? [] : [`总目标：${g.plan.goal}`, `当前节点：${node.task}`]),
+      ...(effectiveAttempt.renderedRolePrompt
+        ? []
+        : [`总目标：${g.plan.goal}`, `当前节点：${node.task}`]),
       ...(node.role === "test" && node.revision
         ? [
             "本节点已配置自动打回返工：若全部测试与验收均通过，请在报告首行写 NO_ISSUES；若发现需要上游修复的失败用例或缺陷，请写清复现步骤与错误日志（不要写 NO_ISSUES），系统将自动打回上游修复。",
           ]
         : []),
-      ...(n.revisionFeedback ? [buildCrossNodeRevisionFeedbackPrompt(n.revisionFeedback)] : []),
+      ...(effectiveAttempt.revisionFeedback
+        ? [buildCrossNodeRevisionFeedbackPrompt(effectiveAttempt.revisionFeedback)]
+        : []),
       ...parents.map(
         (p) =>
           `前置 ${p.id} / 第 ${p.attempt} 次（${p.child ?? p.nodeKind ?? "gate"}，代码版本 ${p.sha ?? "无"}）：${p.submission?.summary ?? p.verification?.summary ?? p.approval?.note ?? p.result ?? ""}\nknowledge_read: ${JSON.stringify(p.handoff)}`,
@@ -532,11 +657,11 @@ const make = Effect.gen(function* () {
     yield* launches
       .launch({
         commandId: CommandId.make(msg),
-        threadId: n.child,
+        threadId: effectiveAttempt.child!,
         projectId: g.projectId,
         title: node.title,
-        modelSelection: n.model,
-        runtimeMode: n.mode,
+        modelSelection: effectiveAttempt.model,
+        runtimeMode: effectiveAttempt.mode,
         interactionMode: parent.interactionMode,
         graphLineage: {
           graphNode: true,
@@ -559,7 +684,7 @@ const make = Effect.gen(function* () {
       })
       .pipe(Effect.mapError((e) => fail(e.message)));
     return {
-      ...n,
+      ...effectiveAttempt,
       state: "starting",
       dispatched: true,
       ...(inputSha ? { inputSha } : {}),
@@ -1004,6 +1129,25 @@ const make = Effect.gen(function* () {
                   const maxRounds = node.verifyMaxRounds ?? 2;
                   const currentRound = current.verifyRound ?? 0;
                   if (currentRound < maxRounds) {
+                    const verifyBudget = yield* checkGraphBudget(g);
+                    if (!verifyBudget.ok) {
+                      g = yield* put(
+                        setNode(g, {
+                          ...withoutVerifying,
+                          state: "failed",
+                          failureKind: "budget_exceeded",
+                          completedAt: nowIso,
+                          verification: report,
+                          stage: "已达到任务图预算上限，停止节点自检回炉",
+                          result: verifyBudget.message,
+                        }),
+                      );
+                      yield* advance(g);
+                      return;
+                    }
+                    if (verifyBudget.warning && !g.budgetWarningSent) {
+                      g = yield* put({ ...g, budgetWarningSent: true });
+                    }
                     const nextRound = currentRound + 1;
                     const sentFix = yield* threads
                       .sendToThread({
@@ -1320,6 +1464,23 @@ const make = Effect.gen(function* () {
         continue;
       }
       if (n.state === "pending" && isReady(g, node)) {
+        const budgetCheck = yield* checkGraphBudget(g);
+        if (!budgetCheck.ok) {
+          g = yield* put(
+            setNode(g, {
+              ...n,
+              state: "failed",
+              failureKind: "budget_exceeded",
+              completedAt: nowIso,
+              stage: "已达到任务图预算上限，已自动拦截",
+              result: budgetCheck.message,
+            }),
+          );
+          continue;
+        }
+        if (budgetCheck.warning && !g.budgetWarningSent) {
+          g = yield* put({ ...g, budgetWarningSent: true });
+        }
         const {
           completedAt: _completedAt,
           failureKind: _failureKind,
@@ -1763,28 +1924,43 @@ const make = Effect.gen(function* () {
         n.child &&
         !guardrailExceeded
       ) {
-        const nudged = yield* threads
-          .sendToThread({
-            projectId: g.projectId,
-            threadId: n.child,
-            commandId: CommandId.make(`graph:nudge:${keyed(g, n)}:${run.id}`),
-            messageId: MessageId.make(`graph-nudge:${keyed(g, n)}:${run.id}`),
-            mode: "queue",
-            createdBy: "system",
-            creationSource: "server",
-            attachments: [],
-            text: GRAPH_NEEDS_REPORT_NUDGE_INSTRUCTIONS,
-          })
-          .pipe(Effect.option);
-        if (Option.isSome(nudged)) {
-          const { failureKind: _fk, completedAt: _ca, ...runningRest } = n;
+        const nudgeBudget = yield* checkGraphBudget(g);
+        if (!nudgeBudget.ok) {
           n = {
-            ...runningRest,
-            state: "running",
-            runId: nudged.value.run.id,
-            nudgeCount: (n.nudgeCount ?? 0) + 1,
-            stage: "未提交成果，已自动在原线程追问补交",
+            ...n,
+            state: "failed",
+            failureKind: "budget_exceeded",
+            completedAt: nowIso,
+            stage: "已达到任务图预算上限，停止自动追问",
+            result: nudgeBudget.message,
           };
+        } else {
+          if (nudgeBudget.warning && !g.budgetWarningSent) {
+            g = yield* put({ ...g, budgetWarningSent: true });
+          }
+          const nudged = yield* threads
+            .sendToThread({
+              projectId: g.projectId,
+              threadId: n.child,
+              commandId: CommandId.make(`graph:nudge:${keyed(g, n)}:${run.id}`),
+              messageId: MessageId.make(`graph-nudge:${keyed(g, n)}:${run.id}`),
+              mode: "queue",
+              createdBy: "system",
+              creationSource: "server",
+              attachments: [],
+              text: GRAPH_NEEDS_REPORT_NUDGE_INSTRUCTIONS,
+            })
+            .pipe(Effect.option);
+          if (Option.isSome(nudged)) {
+            const { failureKind: _fk, completedAt: _ca, ...runningRest } = n;
+            n = {
+              ...runningRest,
+              state: "running",
+              runId: nudged.value.run.id,
+              nudgeCount: (n.nudgeCount ?? 0) + 1,
+              stage: "未提交成果，已自动在原线程追问补交",
+            };
+          }
         }
       }
       if (n.state === "completed") {
@@ -2192,9 +2368,10 @@ const make = Effect.gen(function* () {
           const entry =
             (yield* settings.getSettings.pipe(Effect.mapError(storageError)))
               .projectSettingsOverrides[g.projectId] ?? {};
-          const attempts = yield* Effect.forEach(g.plan.nodes, (node) =>
-            resolve(g, node, g.plan, g.plan.mode, undefined, entry),
-          );
+          const attempts: GraphAttempt[] = [];
+          for (const node of g.plan.nodes) {
+            attempts.push(yield* resolve(g, node, g.plan, g.plan.mode, undefined, entry, attempts));
+          }
           const agentNodes = g.plan.nodes.filter((node) => graphNodeKind(node) === "agent");
           if (
             action.promptDigest === undefined &&
@@ -2239,6 +2416,91 @@ const make = Effect.gen(function* () {
           );
         }
         if (!old || old.phase === "draft") return yield* fail("任务图尚未启动。");
+        if (action.type === "update_budget") {
+          if (old.phase === "completed") return yield* fail("任务图已完成，无需调整预算。");
+          const {
+            maxCostUsd: _oldCost,
+            maxTotalTokens: _oldTokens,
+            budgetSoftAlertPercent: _oldSoft,
+            ...basePlan
+          } = old.plan;
+          const nextSoft = action.budgetSoftAlertPercent ?? old.plan.budgetSoftAlertPercent;
+          const nextPlan: GraphPlan = {
+            ...basePlan,
+            ...(action.maxCostUsd !== null ? { maxCostUsd: action.maxCostUsd } : {}),
+            ...(action.maxTotalTokens !== null ? { maxTotalTokens: action.maxTotalTokens } : {}),
+            ...(nextSoft !== undefined ? { budgetSoftAlertPercent: nextSoft } : {}),
+          };
+          const { budgetWarningSent: _clearedWarning, ...baseRecord } = old;
+          let candidate: GraphRecord = {
+            ...baseRecord,
+            plan: nextPlan,
+            lastChange,
+          };
+          const resumeBlocked = action.resumeBlockedNodes !== false;
+          const archived: GraphAttempt[] = [];
+          if (resumeBlocked) {
+            const budgetCheck = yield* checkGraphBudget(candidate);
+            if (!budgetCheck.ok) {
+              return yield* fail(
+                `新预算上限仍低于当前累计消耗：${budgetCheck.message}`,
+                "GRAPH_GUARDRAIL_EXCEEDED",
+              );
+            }
+            if (budgetCheck.warning) {
+              candidate = { ...candidate, budgetWarningSent: true };
+            }
+            const resumedNodeIds: string[] = [];
+            const nextAttempts = candidate.attempts.map((attempt): GraphAttempt => {
+              if (attempt.state !== "failed" || attempt.failureKind !== "budget_exceeded") {
+                return attempt;
+              }
+              resumedNodeIds.push(attempt.id);
+              if (attempt.child) {
+                archived.push(attempt);
+                const planNode = nextPlan.nodes.find((item) => item.id === attempt.id);
+                const kind = planNode ? graphNodeKind(planNode) : (attempt.nodeKind ?? "agent");
+                return {
+                  id: attempt.id,
+                  ...(kind === "agent" ? {} : { nodeKind: kind }),
+                  model: attempt.model,
+                  rolePrompt: attempt.rolePrompt,
+                  ...(attempt.renderedRolePrompt ? { renderedRolePrompt: true } : {}),
+                  roleLabel: attempt.roleLabel,
+                  mode: attempt.mode,
+                  attempt: attempt.attempt + 1,
+                  state: "pending",
+                  stage: "预算已调整，重新排队执行",
+                };
+              }
+              const {
+                completedAt: _ca,
+                failureKind: _fk,
+                result: _res,
+                nextRetryAt: _nr,
+                ...cleanAttempt
+              } = attempt;
+              return {
+                ...cleanAttempt,
+                state: "pending",
+                stage: "预算已调整，等待继续执行",
+              };
+            });
+            candidate = { ...candidate, attempts: nextAttempts };
+            for (const nodeId of resumedNodeIds) {
+              candidate = resetSkippedDependents(candidate, nodeId);
+            }
+            if (resumedNodeIds.length > 0) {
+              candidate = {
+                ...candidate,
+                phase: "active",
+                generation: old.generation + 1,
+              };
+            }
+          }
+          const saved = yield* put(candidate, archived.length > 0 ? archived : undefined);
+          return resumeBlocked ? yield* advance(saved) : saved;
+        }
         if (!old.completionRule && (action.type !== "cancel" || old.phase === "completed"))
           return yield* fail("历史运行没有显式交接，请复制为新草稿。");
         const n = old.attempts.find((a) => a.id === action.node);
@@ -2706,6 +2968,22 @@ const make = Effect.gen(function* () {
               currentAttempt.nextRetryAt !== undefined &&
               Date.parse(currentAttempt.nextRetryAt) <= nowMs
             ) {
+              const retryBudget: GraphBudgetCheckResult = yield* checkGraphBudget(g);
+              if (!retryBudget.ok) {
+                const { nextRetryAt: _nr, ...blockedRest } = currentAttempt;
+                g = yield* put(
+                  setNode(g, {
+                    ...blockedRest,
+                    state: "failed",
+                    failureKind: "budget_exceeded",
+                    completedAt: DateTime.formatIso(now),
+                    stage: "已达到任务图预算上限，取消自动重试",
+                    result: retryBudget.message,
+                  }),
+                );
+                needsAdvance = true;
+                continue;
+              }
               const useFallback =
                 (currentAttempt.failureKind === "usage_limit" ||
                   currentAttempt.failureKind === "provider_error") &&
