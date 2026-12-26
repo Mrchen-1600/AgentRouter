@@ -131,7 +131,13 @@ describe("new thread model fallback", () => {
     ["cursor", ["autoPercentUsed", "apiPercentUsed"], "composer-2.5", true],
     ["antigravity", ["gemini-weekly"], "claude-opus-5-5", false],
     ["antigravity", ["3p-weekly"], "claude-opus-5-5", true],
+    ["antigravity", ["3p-weekly"], "claude", true],
     ["antigravity", ["gemini-weekly"], "antigravity-default", true],
+    ["antigravity", ["gemini-argon-wtu-weekly"], "gemini-3.8-flash-high", false],
+    ["antigravity", ["gemini-argon-wtu-weekly"], "gemini-4-argon", true],
+    ["claudeAgent", ["seven_day_opus"], "claude-sonnet-5-5", false],
+    ["claudeAgent", ["seven_day_opus"], "claude-opus-5-5", true],
+    ["claudeAgent", ["seven_day"], "claude-sonnet-5-5", true],
     ["opencode", ["go_weekly"], "opencode/big-pickle", false],
     ["opencode", ["go_weekly"], "opencode-go/big-pickle", true],
   ] as const)("matches %s pools %s to %s", (driver, ids, model, usesFallback) => {
@@ -152,6 +158,22 @@ describe("new thread model fallback", () => {
         ],
       }).selection,
     ).toEqual(usesFallback ? fallback : defaultSelection);
+  });
+
+  it("uses Antigravity model display names to match opaque slugs against 3p and Gemini pools", () => {
+    const agy = provider({
+      driver: ProviderDriverKind.make("antigravity"),
+      models: [
+        { slug: "opaque-claude", name: "Claude Sonnet 5.5", isCustom: false, capabilities: null },
+        { slug: "opaque-neon", name: "Gemini Neon", isCustom: false, capabilities: null },
+      ],
+      usageLimits: {
+        checkedAt: limited.checkedAt,
+        windows: [{ ...window, id: "3p-weekly", usedPercent: 100 }],
+      },
+    });
+    expect(exhaustedUsageWindow(agy, now, "opaque-claude")?.id).toBe("3p-weekly");
+    expect(exhaustedUsageWindow(agy, now, "opaque-neon")).toBeUndefined();
   });
 
   it("classifies provider health and ranks healthy cross-provider fallback candidates", () => {

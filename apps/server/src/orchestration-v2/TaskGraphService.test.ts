@@ -3,9 +3,11 @@ import {
   GraphPlan,
   GraphRecord,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   RunId,
   ThreadId,
+  type ServerProvider,
   deriveReviewVerdict,
   graphPlanIssueDetail,
 } from "@agentrouter/contracts";
@@ -15,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
@@ -25,8 +28,10 @@ import { ServerConfig } from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { ManagedProjectFolders } from "../project/ManagedProjectFolders.ts";
 import * as Projects from "../project/ProjectService.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as Providers from "../provider/ProviderRegistry.ts";
 import * as Settings from "../serverSettings.ts";
+import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as Events from "./EventSink.ts";
 import { OrchestratorV2 } from "./Orchestrator.ts";
@@ -1854,6 +1859,296 @@ it.effect(
         assert.equal(resumedAttempt?.state, "starting");
         assert.equal(resumedAttempt?.failureKind, undefined);
         assert.equal(launchedModels.length, launchCountBeforeBudget + 1);
+      }).pipe(Effect.provide(testLayer));
+    }),
+);
+
+it.effect(
+  "generateDraft refreshes stale quota limits and excludes quota-exhausted models before prompting AI",
+  () =>
+    Effect.gen(function* () {
+      const nowMs = Date.parse("2026-12-26T13:00:00.000Z");
+      yield* TestClock.setTime(nowMs);
+      const agyId = ProviderInstanceId.make("antigravity");
+      const codexId = ProviderInstanceId.make("codex");
+      const promptsSeen: string[] = [];
+
+      const agySnapshot: ServerProvider = {
+        instanceId: agyId,
+        driver: ProviderDriverKind.make("antigravity"),
+        displayName: "Antigravity",
+        enabled: true,
+        installed: true,
+        status: "ready",
+        availability: "available",
+        auth: { status: "authenticated" },
+        models: [
+          { slug: "gemini-neon", name: "Gemini Neon", isCustom: false, capabilities: null },
+          {
+            slug: "claude-sonnet-5-5",
+            name: "Claude Sonnet 5.5",
+            isCustom: false,
+            capabilities: null,
+          },
+          {
+            slug: "claude-opus-5-5",
+            name: "Claude Opus 5.5",
+            isCustom: false,
+            capabilities: null,
+          },
+        ],
+        usageLimits: {
+          checkedAt: "2026-12-26T12:59:30.000Z",
+          windows: [
+            {
+              id: "gemini-5h",
+              kind: "session",
+              label: "Gemini · 5-hour",
+              usedPercent: 36,
+              resetsAt: "2026-12-26T13:38:00.000Z",
+            },
+            {
+              id: "3p-weekly",
+              kind: "weekly",
+              label: "Claude & GPT (shared) · Weekly",
+              usedPercent: 100,
+              resetsAt: "2026-12-27T05:23:00.000Z",
+            },
+            {
+              id: "3p-5h",
+              kind: "session",
+              label: "Claude & GPT (shared) · 5-hour",
+              usedPercent: 0,
+            },
+          ],
+        },
+        slashCommands: [],
+        skills: [],
+        version: null,
+        checkedAt: "2026-12-26T12:59:30.000Z",
+      };
+
+      const staleCodex: ServerProvider = {
+        instanceId: codexId,
+        driver: ProviderDriverKind.make("codex"),
+        displayName: "Codex",
+        enabled: true,
+        installed: true,
+        status: "ready",
+        availability: "available",
+        auth: { status: "authenticated" },
+        models: [{ slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, capabilities: null }],
+        usageLimits: {
+          checkedAt: "2026-12-26T12:00:00.000Z",
+          windows: [{ id: "primary", kind: "session", label: "Session", usedPercent: 20 }],
+        },
+        slashCommands: [],
+        skills: [],
+        version: null,
+        checkedAt: "2026-12-26T12:00:00.000Z",
+      };
+
+      const providersRef = yield* Ref.make<ReadonlyArray<ServerProvider>>([
+        agySnapshot,
+        staleCodex,
+      ]);
+      const codexSnapshotRef = yield* Ref.make(staleCodex);
+
+      const mockThreads = Layer.succeed(Threads.ThreadManagementService, {
+        getThreadShell: () =>
+          Effect.succeed({
+            id: threadId,
+            projectId,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            worktreePath: null,
+            deletedAt: null,
+            archivedAt: null,
+            lineage: { rootThreadId: threadId },
+          }),
+        isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+      } as unknown as Threads.ThreadManagementService["Service"]);
+
+      const mockProjects = Layer.succeed(Projects.ProjectService, {
+        getById: () => Effect.succeedSome({ id: projectId, title: "demo", workspaceRoot: "/tmp" }),
+      } as unknown as Projects.ProjectService["Service"]);
+
+      const mockSettings = Layer.succeed(Settings.ServerSettingsService, {
+        getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+      } as unknown as Settings.ServerSettingsService["Service"]);
+
+      const mockProviders = Layer.succeed(Providers.ProviderRegistry, {
+        getProviders: Ref.get(providersRef),
+      } as unknown as Providers.ProviderRegistry["Service"]);
+
+      const mockInstances = Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
+        getInstance: (id: ProviderInstanceId) =>
+          Effect.succeed(
+            id === codexId
+              ? ({
+                  instanceId: codexId,
+                  driverKind: ProviderDriverKind.make("codex"),
+                  snapshot: {
+                    getSnapshot: Ref.get(codexSnapshotRef),
+                    refreshUsage: Ref.update(codexSnapshotRef, (current) => ({
+                      ...current,
+                      usageLimits: {
+                        checkedAt: "2026-12-26T13:00:00.000Z",
+                        windows: [
+                          {
+                            id: "primary",
+                            kind: "session" as const,
+                            label: "Session",
+                            usedPercent: 100,
+                            resetsAt: "2026-12-26T16:00:00.000Z",
+                          },
+                        ],
+                      },
+                    })),
+                  },
+                } as never)
+              : undefined,
+          ),
+      } as unknown as ProviderInstanceRegistry.ProviderInstanceRegistry["Service"]);
+
+      const mockAdapters = Layer.succeed(ProviderAdapterRegistryV2, {
+        get: () =>
+          Effect.succeed({
+            getCapabilities: () => Effect.succeed({ tools: { supportsMcpTools: true } }),
+          }),
+      } as unknown as ProviderAdapterRegistryV2["Service"]);
+
+      const mockTextGeneration = Layer.succeed(TextGeneration, {
+        generateTaskGraphDraft: (input: { readonly prompt: string }) =>
+          Effect.sync(() => {
+            promptsSeen.push(input.prompt);
+            return {
+              goal: "分析前后端架构",
+              projectContext: "demo",
+              nodes: [
+                {
+                  id: "backend",
+                  title: "后端分析",
+                  task: "分析后端",
+                  role: "research",
+                  after: [],
+                  workspace: "shared" as const,
+                  modelInstanceId: agyId,
+                  modelSlug: "claude-opus-5-5",
+                },
+                {
+                  id: "frontend",
+                  title: "前端分析",
+                  task: "分析前端",
+                  role: "research",
+                  after: [],
+                  workspace: "shared" as const,
+                  modelInstanceId: agyId,
+                  modelSlug: "gemini-neon",
+                },
+              ],
+            };
+          }),
+      } as unknown as TextGeneration["Service"]);
+
+      const testLayer = taskGraphLayer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            mockThreads,
+            Layer.succeed(Launch.ThreadLaunchService, {} as never),
+            mockProjects,
+            mockSettings,
+            mockProviders,
+            mockInstances,
+            Layer.succeed(Events.EventSinkV2, {} as never),
+            mockAdapters,
+            Layer.succeed(KnowledgeService, {} as never),
+            Layer.succeed(ProviderSessionManagerV2, {} as never),
+            Layer.succeed(ManagedProjectFolders, {
+              isScratchProject: () => Effect.succeed(false),
+            } as unknown as ManagedProjectFolders["Service"]),
+            Layer.succeed(OrchestratorV2, {} as never),
+            Layer.succeed(GitVcsDriver.GitVcsDriver, {} as never),
+            Layer.succeed(ServerConfig, { stateDir: "/tmp" } as never),
+            Layer.succeed(VerificationService.VerificationService, {
+              verify: () => Effect.succeed({ status: "passed", summary: "ok", issues: [] }),
+            }),
+            mockTextGeneration,
+          ),
+        ),
+        Layer.provideMerge(Sqlite.layerMemory),
+        Layer.provide(NodeServices.layer),
+        Layer.provide(Layer.merge(FileSystem.layerNoop({}), Path.layer)),
+      );
+
+      yield* Effect.gen(function* () {
+        const graphs = yield* TaskGraphService;
+        const plan = yield* graphs.generateDraft({
+          projectId,
+          threadId,
+          prompt: "分析项目架构",
+          model: { instanceId: agyId, model: "gemini-neon" },
+          mode: "full-access",
+        });
+
+        assert.equal(promptsSeen.length, 1);
+        assert.include(promptsSeen[0]!, "gemini-neon");
+        assert.notInclude(promptsSeen[0]!, "claude-sonnet-5-5");
+        assert.notInclude(promptsSeen[0]!, "claude-opus-5-5");
+        assert.notInclude(promptsSeen[0]!, "gpt-5.4");
+        assert.deepEqual(plan.model, { instanceId: agyId, model: "gemini-neon" });
+        // Hallucinated exhausted model must be stripped so the node inherits healthy Gemini Neon.
+        assert.isUndefined(plan.nodes[0]?.model);
+        assert.deepEqual(plan.nodes[1]?.model, { instanceId: agyId, model: "gemini-neon" });
+
+        // Explicitly choosing an exhausted planner model fails clearly.
+        const exhaustedPlanner = yield* Effect.flip(
+          graphs.generateDraft({
+            projectId,
+            threadId,
+            prompt: "分析项目架构",
+            model: { instanceId: agyId, model: "claude-opus-5-5" },
+            mode: "full-access",
+          }),
+        );
+        assert.include(exhaustedPlanner.message, "额度已用尽");
+
+        // When every eligible model is exhausted, draft generation fails instead of proposing exhausted models.
+        yield* Ref.set(providersRef, [
+          {
+            ...agySnapshot,
+            usageLimits: {
+              checkedAt: "2026-12-26T12:59:30.000Z",
+              windows: [
+                {
+                  id: "gemini-5h",
+                  kind: "session",
+                  label: "Gemini · 5-hour",
+                  usedPercent: 100,
+                  resetsAt: "2026-12-26T13:38:00.000Z",
+                },
+                {
+                  id: "3p-weekly",
+                  kind: "weekly",
+                  label: "Claude & GPT (shared) · Weekly",
+                  usedPercent: 100,
+                  resetsAt: "2026-12-27T05:23:00.000Z",
+                },
+              ],
+            },
+          },
+          staleCodex,
+        ]);
+        const allExhausted = yield* Effect.flip(
+          graphs.generateDraft({
+            projectId,
+            threadId,
+            prompt: "分析项目架构",
+            model: { instanceId: agyId, model: "gemini-neon" },
+            mode: "full-access",
+          }),
+        );
+        assert.include(allExhausted.message, "额度已用尽");
       }).pipe(Effect.provide(testLayer));
     }),
 );

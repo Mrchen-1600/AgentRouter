@@ -848,4 +848,27 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       }),
     ),
   );
+
+  it.effect("snapshot.refreshUsage awaits the quota probe and updates getSnapshot", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const initial: ServerProviderUsageLimits = {
+          checkedAt: "2026-10-09T12:00:00.000Z",
+          windows: [{ id: "3p-weekly", kind: "weekly", label: "Weekly", usedPercent: 50 }],
+        };
+        const exhausted: ServerProviderUsageLimits = {
+          checkedAt: "2026-10-09T12:05:00.000Z",
+          windows: [{ id: "3p-weekly", kind: "weekly", label: "Weekly", usedPercent: 100 }],
+        };
+        const usage = yield* Ref.make(initial);
+        const harness = yield* makeHarness({ probeUsage: Ref.get(usage) });
+        const first = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
+        yield* harness.initialize;
+        expect((yield* first)?.usageLimits).toEqual(initial);
+        yield* Ref.set(usage, exhausted);
+        yield* harness.provider.snapshot.refreshUsage!;
+        expect((yield* harness.provider.snapshot.getSnapshot).usageLimits).toEqual(exhausted);
+      }),
+    ),
+  );
 });

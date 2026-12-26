@@ -34,6 +34,7 @@ const calls = vi.hoisted(() => ({
   settingsTag: Symbol("settings"),
   generateTag: Symbol("generateDraft"),
   clearTag: Symbol("clearDraft"),
+  costSummaryTag: Symbol("costSummary"),
 }));
 vi.mock(import("../../state/use-atom-command"), () => ({
   useAtomCommand: ((command: { tag?: symbol }) =>
@@ -49,7 +50,10 @@ vi.mock(import("../../state/query"), async (original) => ({
   ...(await original()),
   useEnvironmentQuery: ((atom: unknown) => ({
     isSuccess: true,
-    data: calls.result(atom) ?? calls.record(),
+    data:
+      atom === null || atom === calls.costSummaryTag
+        ? null
+        : (calls.result(atom) ?? calls.record()),
     error: null,
   })) as never,
 }));
@@ -87,6 +91,7 @@ vi.mock(import("@agentrouter/client-runtime/state/task-graphs"), async (original
           permissionAtom: () => allow,
         },
         clearDraft: { ...result.clearDraft, tag: calls.clearTag, permissionAtom: () => allow },
+        costSummary: (() => calls.costSummaryTag) as never,
       };
     }) as typeof actual.createTaskGraphAtoms,
   };
@@ -493,23 +498,71 @@ it("synthesizes a draft from one sentence, keeps workbench open on save, and def
   const openThread = vi.fn();
   const projectId = ProjectId.make("acme");
   const threadId = ThreadId.make("workbench-draft");
+  const agyId = ProviderInstanceId.make("antigravity");
+  const agyProvider: ServerProvider = {
+    instanceId: agyId,
+    driver: ProviderDriverKind.make("antigravity"),
+    displayName: "Antigravity",
+    enabled: true,
+    installed: true,
+    status: "ready",
+    version: null,
+    auth: { status: "authenticated" },
+    checkedAt: "2026-12-17T00:00:00Z",
+    supportedRuntimeModes: ["approval-required", "full-access"],
+    models: [
+      { slug: "claude-opus-5-5", name: "Claude Opus 5.5", isCustom: false, capabilities: null },
+      { slug: "gemini-neon", name: "Gemini Neon", isCustom: false, capabilities: null },
+    ],
+    usageLimits: {
+      checkedAt: "2026-12-17T00:00:00Z",
+      windows: [
+        {
+          id: "3p-weekly",
+          kind: "weekly",
+          label: "Claude & GPT (shared) · Weekly",
+          usedPercent: 100,
+        },
+        {
+          id: "gemini-5h",
+          kind: "session",
+          label: "Gemini · 5-hour",
+          usedPercent: 36,
+        },
+      ],
+    },
+    skills: [],
+    slashCommands: [],
+  };
   await using screen = await render(
     <TaskGraphWorkbench
       projectId={projectId}
       threadId={threadId}
       environmentId={EnvironmentId.make("dev")}
-      model={selectedModel}
+      model={{ instanceId: agyId, model: "claude-opus-5-5" }}
       mode="full-access"
       roles={[]}
-      providers={providers}
+      providers={[agyProvider, ...providers]}
       onOpenThread={openThread}
     />,
   );
+  const plannerPicker = screen.getByRole("combobox", { name: "生成草稿所用模型" });
+  await expect
+    .element(
+      plannerPicker.getByRole("option", { name: "Antigravity · Claude Opus 5.5（额度已用尽）" }),
+    )
+    .toBeDisabled();
+  await expect
+    .element(plannerPicker.getByRole("option", { name: "自动选用可用模型 · Gemini Neon" }))
+    .toBeInTheDocument();
   await screen
     .getByRole("textbox", { name: "一句话生成任务图草稿" })
     .fill("给登录模块加双因素认证，前端和后端并行开发");
   await screen.getByRole("button", { name: "生成草稿" }).click();
   expect(calls.generateDraft).toHaveBeenCalledTimes(1);
+  expect(calls.generateDraft.mock.calls[0]?.[0].input).toMatchObject({
+    model: { instanceId: agyId, model: "gemini-neon" },
+  });
   const flow = screen.getByRole("list", { name: "节点与依赖" });
   await expect.element(flow.getByRole("button", { name: /^后端实现，可直接开始$/ })).toBeVisible();
   await expect.element(flow.getByRole("button", { name: /^前端实现，可直接开始$/ })).toBeVisible();

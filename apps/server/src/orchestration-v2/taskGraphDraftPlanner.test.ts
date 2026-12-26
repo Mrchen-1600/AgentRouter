@@ -83,6 +83,42 @@ it.effect(
       assert.deepEqual(plan.nodes[1]?.model, { instanceId: codexId, model: "gpt-6-luna" });
       assert.isUndefined(plan.nodes[2]?.model);
       assert.equal(plan.nodes[2]?.workspace, "integrated");
+
+      const rolesWithExhaustedDefault = availableGraphRoles([
+        {
+          id: "review",
+          label: "代码审查",
+          prompt: "审查代码",
+          defaultModel: { instanceId: agyId, model: "claude-opus-5-5" },
+        },
+      ]);
+      const pinnedPlan = yield* normalizeGeneratedTaskGraphPlan(
+        {
+          goal: "仅使用可用模型",
+          projectContext: "",
+          nodes: [
+            {
+              id: "audit",
+              title: "安全审查",
+              task: "检查鉴权逻辑",
+              role: "review",
+              after: [],
+              workspace: "shared",
+              modelInstanceId: agyId,
+              modelSlug: "claude-opus-5-5",
+            },
+          ],
+        },
+        {
+          userPrompt: "检查鉴权",
+          defaultModel: { instanceId: agyId, model: "gemini-3" },
+          mode: "full-access",
+          roles: rolesWithExhaustedDefault,
+          models,
+          isScratchProject: false,
+        },
+      );
+      assert.deepEqual(pinnedPlan.nodes[0]?.model, { instanceId: agyId, model: "gemini-3" });
     }),
 );
 

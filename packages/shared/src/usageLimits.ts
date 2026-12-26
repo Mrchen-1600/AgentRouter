@@ -22,6 +22,24 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+function antigravityModelFamily(text: string): "gemini" | "claude" | "gpt" | undefined {
+  const match = text
+    .trim()
+    .toLowerCase()
+    .match(/(?:^|[^a-z0-9])(gemini|claude|gpt)(?:$|[^a-z0-9])/);
+  return match?.[1] as "gemini" | "claude" | "gpt" | undefined;
+}
+
+function antigravityWindowPool(
+  window: ServerProviderUsageWindow,
+): "gemini" | "claude" | "gpt" | "3p" | undefined {
+  const fromId = window.id.toLowerCase().match(/^(gemini|claude|gpt|3p)-/)?.[1];
+  if (fromId) return fromId as "gemini" | "claude" | "gpt" | "3p";
+  const label = window.label.toLowerCase();
+  if (label.includes("claude") && label.includes("gpt")) return "3p";
+  return antigravityModelFamily(window.label);
+}
+
 export function exhaustedUsageWindow(
   provider: ServerProvider | undefined,
   now: number,
@@ -42,15 +60,44 @@ export function exhaustedUsageWindow(
       return /^(auto|default|grok|composer)/.test(model) ? auto && api : api;
     }
     case "antigravity": {
-      const family = model.match(/^(gemini|claude|gpt)-/)?.[1];
+      const modelEntry = provider.models.find((entry) => entry.slug === model);
+      const family =
+        antigravityModelFamily(model) ??
+        (modelEntry ? antigravityModelFamily(modelEntry.name) : undefined);
+      const isArgonModel =
+        /(?:^|[^a-z0-9])argon(?:$|[^a-z0-9])/i.test(model) ||
+        (modelEntry !== undefined && /(?:^|[^a-z0-9])argon(?:$|[^a-z0-9])/i.test(modelEntry.name));
       return exhausted.find((window) => {
-        const pool = window.id.match(/^(gemini|claude|gpt|3p)-/)?.[1];
+        if (window.id.startsWith("gemini-argon-")) {
+          return family === undefined || isArgonModel;
+        }
+        const pool = antigravityWindowPool(window);
         return (
           pool === undefined ||
           family === undefined ||
           pool === family ||
           (pool === "3p" && (family === "claude" || family === "gpt"))
         );
+      });
+    }
+    case "claudeAgent": {
+      const lowerModel = model.toLowerCase();
+      const modelEntry = provider.models.find((entry) => entry.slug === model);
+      const lowerName = modelEntry?.name.toLowerCase() ?? "";
+      return exhausted.find((window) => {
+        if (!window.id.startsWith("seven_day_")) return true;
+        const scope = window.id.slice("seven_day_".length).replace(/_/g, " ").trim();
+        if (!scope) return true;
+        const tokens = scope.split(/\s+/).filter(Boolean);
+        const matchesTarget = (slug: string, name: string) => {
+          const s = slug.toLowerCase();
+          const n = name.toLowerCase();
+          return tokens.every((token) => s.includes(token) || n.includes(token));
+        };
+        const knownScope =
+          provider.models.some((entry) => matchesTarget(entry.slug, entry.name)) ||
+          tokens.some((token) => token === "opus" || token === "sonnet" || token === "haiku");
+        return !knownScope || matchesTarget(lowerModel, lowerName);
       });
     }
     case "opencode":
