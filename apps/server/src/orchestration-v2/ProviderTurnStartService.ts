@@ -57,6 +57,7 @@ import {
 } from "@agentrouter/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
+import { extractCompletedTurnItemFilePaths } from "./turnItemFiles.ts";
 import {
   isRestartNoteContinuation,
   pendingRestartCancelledBackgroundWork,
@@ -162,6 +163,26 @@ export const layer: Layer.Layer<
     const runtimePolicy = yield* RuntimePolicy.RuntimePolicyV2;
     const knowledgeService = yield* Effect.serviceOption(KnowledgeService.KnowledgeService);
     const isManagedWorktreePath = yield* makeIsManagedWorktreePath;
+    const MAX_TRACKED_KNOWLEDGE_SESSIONS = 512;
+    const deliveredKnowledgeByProviderThread = new Map<
+      string,
+      {
+        readonly nativeThreadId: string | null;
+        readonly versions: ReadonlyMap<string, string>;
+      }
+    >();
+    const recordDeliveredKnowledge = (
+      providerThreadId: string,
+      nativeThreadId: string | null,
+      versions: ReadonlyMap<string, string>,
+    ) => {
+      deliveredKnowledgeByProviderThread.delete(providerThreadId);
+      deliveredKnowledgeByProviderThread.set(providerThreadId, { nativeThreadId, versions });
+      if (deliveredKnowledgeByProviderThread.size > MAX_TRACKED_KNOWLEDGE_SESSIONS) {
+        const oldest = deliveredKnowledgeByProviderThread.keys().next().value;
+        if (oldest !== undefined) deliveredKnowledgeByProviderThread.delete(oldest);
+      }
+    };
 
     const resolveRecreateBase = Effect.fn("ProviderTurnStartService.resolveRecreateBase")(
       function* (cwd: string) {
@@ -1651,22 +1672,74 @@ export const layer: Layer.Layer<
             sideChatHandoff === undefined || compact || goalCommand
               ? ""
               : sideChatHandoff.summaryText;
-          const knowledgeIndex =
+          const skipKnowledge =
             compact ||
             goalCommand ||
             (turnInput.restartContinuationOfRunId !== undefined && !noteContinuation) ||
-            Option.isNone(knowledgeService)
-              ? ""
-              : yield* knowledgeService.value
-                  .buildPromptIndex({
-                    projectId: projection.thread.projectId,
-                    threadId: projection.thread.id,
-                  })
-                  .pipe(Effect.orElseSucceed(() => ""));
+            Option.isNone(knowledgeService);
+          const mentionedPaths: string[] = [];
+          for (const record of message.context?.records ?? []) {
+            if (record.kind === "mention" && "path" in record && typeof record.path === "string") {
+              mentionedPaths.push(record.path);
+            } else if (
+              record.kind === "review-comment" &&
+              "filePath" in record &&
+              typeof record.filePath === "string"
+            ) {
+              mentionedPaths.push(record.filePath);
+            } else if (
+              record.kind === "element" &&
+              "source" in record &&
+              record.source &&
+              typeof record.source.fileName === "string"
+            ) {
+              mentionedPaths.push(record.source.fileName);
+            }
+          }
+          const workspaceRoot = path.resolve(checkpointScope.cwd);
+          const touchedPaths: string[] = [];
+          for (const item of projection.turnItems) {
+            if (item.type !== "checkpoint" && item.type !== "file_change") continue;
+            for (const rawFile of extractCompletedTurnItemFilePaths(item)) {
+              touchedPaths.push(
+                path.isAbsolute(rawFile) ? path.relative(workspaceRoot, rawFile) : rawFile,
+              );
+            }
+          }
+          const currentNativeId = runningProviderThread.nativeThreadRef?.nativeId ?? null;
+          const cachedDelivery = deliveredKnowledgeByProviderThread.get(runningProviderThread.id);
+          const nativeSessionReset =
+            resumeFellBack ||
+            delivery.context !== "" ||
+            delivery.cost > 0 ||
+            (cachedDelivery !== undefined &&
+              cachedDelivery.nativeThreadId !== null &&
+              currentNativeId !== null &&
+              cachedDelivery.nativeThreadId !== currentNativeId);
+          const previousDeliveredKnowledge = nativeSessionReset
+            ? undefined
+            : cachedDelivery?.versions;
+          const knowledgeAssembly = skipKnowledge
+            ? null
+            : yield* knowledgeService.value
+                .buildTurnPromptContext({
+                  projectId: projection.thread.projectId,
+                  threadId: projection.thread.id,
+                  promptText: [projection.thread.title, message.text].filter(Boolean).join("\n"),
+                  mentionedPaths,
+                  touchedPaths,
+                  ...(previousDeliveredKnowledge !== undefined
+                    ? { alreadyDeliveredVersions: previousDeliveredKnowledge }
+                    : {}),
+                })
+                .pipe(Effect.orElseSucceed(() => null));
+          const knowledgeTag = knowledgeAssembly?.isDelta
+            ? "shared_knowledge_updates"
+            : "shared_knowledge_index";
           const knowledgeContext =
-            knowledgeIndex === ""
+            knowledgeAssembly === null || knowledgeAssembly.text === ""
               ? ""
-              : `<shared_knowledge_index>\n${knowledgeIndex}\n</shared_knowledge_index>`;
+              : `<${knowledgeTag}>\n${knowledgeAssembly.text}\n</${knowledgeTag}>`;
           const availableForKnowledge =
             knowledgeContext === ""
               ? 0
@@ -1675,11 +1748,13 @@ export const layer: Layer.Layer<
                 Buffer.byteLength(sideChatContext) -
                 Buffer.byteLength(withInlineContext(" ", "")) -
                 4;
+          const knowledgeIncluded =
+            knowledgeContext !== "" && Buffer.byteLength(knowledgeContext) <= availableForKnowledge;
           const context = [
             delivery.context,
             sideChatContext,
             restartNote,
-            Buffer.byteLength(knowledgeContext) <= availableForKnowledge ? knowledgeContext : "",
+            knowledgeIncluded ? knowledgeContext : "",
           ]
             .filter((part) => part !== "")
             .join("\n\n");
@@ -1705,6 +1780,28 @@ export const layer: Layer.Layer<
                 : Effect.void,
             ),
           );
+          if (compact) {
+            deliveredKnowledgeByProviderThread.delete(runningProviderThread.id);
+          } else if (knowledgeIncluded && knowledgeAssembly !== null) {
+            recordDeliveredKnowledge(
+              runningProviderThread.id,
+              currentNativeId,
+              knowledgeAssembly.deliveredVersions,
+            );
+          } else if (
+            !skipKnowledge &&
+            cachedDelivery !== undefined &&
+            !nativeSessionReset &&
+            cachedDelivery.nativeThreadId === null &&
+            currentNativeId !== null
+          ) {
+            // Bind the first assigned native conversation id without resetting delivered versions.
+            recordDeliveredKnowledge(
+              runningProviderThread.id,
+              currentNativeId,
+              cachedDelivery.versions,
+            );
+          }
           // After provider acceptance, failed delivery bookkeeping must not stop live ingestion.
           const nativeThreadId = runningProviderThread.nativeThreadRef?.nativeId;
           yield* Effect.forEach(
@@ -1744,6 +1841,9 @@ export const layer: Layer.Layer<
               }),
         ),
       );
+      if (isCompactionCommandMessage(message)) {
+        deliveredKnowledgeByProviderThread.delete(runningProviderThread.id);
+      }
       const deliverySession =
         effectiveHandoffs.length === 0 &&
         retryHandoff.length === 0 &&

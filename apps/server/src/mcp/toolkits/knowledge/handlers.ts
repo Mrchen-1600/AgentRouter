@@ -53,6 +53,7 @@ const handlers = {
         projectId: identity.threadId !== null ? identity.projectId : (input.projectId ?? null),
         threadId: identity.threadId,
         ...(input.query !== undefined ? { query: input.query } : {}),
+        ...(input.paths !== undefined ? { paths: input.paths } : {}),
         ...(input.limit !== undefined ? { limit: input.limit } : {}),
       });
     }),

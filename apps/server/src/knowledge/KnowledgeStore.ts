@@ -163,6 +163,68 @@ export const resolveAttachmentFilePath = Effect.fn("KnowledgeStore.resolveAttach
   },
 );
 
+export const resolveWorkspaceFileWithinRoot = Effect.fn(
+  "KnowledgeStore.resolveWorkspaceFileWithinRoot",
+)(function* (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  workspaceRoot: string,
+  relativePath: string,
+  options?: { readonly operation?: string; readonly preResolvedRealRoot?: string },
+) {
+  const operation = options?.operation ?? "resolveWorkspaceFile";
+  const normalizedRel = relativePath.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  if (!normalizedRel || normalizedRel.split("/").includes("..")) {
+    return yield* new KnowledgeOperationError({
+      operation,
+      reason: "invalid_input",
+      detail: "Workspace file path must stay within the project workspace.",
+    });
+  }
+  const realRoot =
+    options?.preResolvedRealRoot ??
+    (yield* fs.realPath(workspaceRoot).pipe(
+      Effect.mapError(
+        (cause) =>
+          new KnowledgeOperationError({
+            operation,
+            reason: "io_error",
+            detail: "Could not resolve workspace root.",
+            cause,
+          }),
+      ),
+    ));
+  const candidate = path.resolve(realRoot, normalizedRel);
+  const lexicalRel = path.relative(realRoot, candidate);
+  if (!lexicalRel || lexicalRel.startsWith("..") || path.isAbsolute(lexicalRel)) {
+    return yield* new KnowledgeOperationError({
+      operation,
+      reason: "forbidden",
+      detail: "File path resolves outside the project workspace.",
+    });
+  }
+  const realFile = yield* fs.realPath(candidate).pipe(
+    Effect.mapError(
+      (cause) =>
+        new KnowledgeOperationError({
+          operation,
+          reason: "not_found",
+          detail: "File does not exist in workspace.",
+          cause,
+        }),
+    ),
+  );
+  const relFromRoot = path.relative(realRoot, realFile);
+  if (!relFromRoot || relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) {
+    return yield* new KnowledgeOperationError({
+      operation,
+      reason: "forbidden",
+      detail: "File resolves outside the project workspace.",
+    });
+  }
+  return { normalizedRelativePath: normalizedRel, absolutePath: realFile };
+});
+
 export const resolveMountedWorkspaceFile = Effect.fn("KnowledgeStore.resolveMountedWorkspaceFile")(
   function* (
     fs: FileSystem.FileSystem,
@@ -170,46 +232,9 @@ export const resolveMountedWorkspaceFile = Effect.fn("KnowledgeStore.resolveMoun
     workspaceRoot: string,
     relativePath: string,
   ) {
-    const normalizedRel = relativePath.trim().replace(/\\/g, "/").replace(/^\/+/, "");
-    if (!normalizedRel || normalizedRel.split("/").includes("..")) {
-      return yield* new KnowledgeOperationError({
-        operation: "mountProjectFile",
-        reason: "invalid_input",
-        detail: "Mounted file path must stay within the project workspace.",
-      });
-    }
-    const candidate = path.resolve(workspaceRoot, normalizedRel);
-    const realRoot = yield* fs.realPath(workspaceRoot).pipe(
-      Effect.mapError(
-        (cause) =>
-          new KnowledgeOperationError({
-            operation: "mountProjectFile",
-            reason: "io_error",
-            detail: "Could not resolve workspace root.",
-            cause,
-          }),
-      ),
-    );
-    const realFile = yield* fs.realPath(candidate).pipe(
-      Effect.mapError(
-        (cause) =>
-          new KnowledgeOperationError({
-            operation: "mountProjectFile",
-            reason: "not_found",
-            detail: "Mounted file does not exist in workspace.",
-            cause,
-          }),
-      ),
-    );
-    const relFromRoot = path.relative(realRoot, realFile);
-    if (relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) {
-      return yield* new KnowledgeOperationError({
-        operation: "mountProjectFile",
-        reason: "forbidden",
-        detail: "Mounted file resolves outside the project workspace.",
-      });
-    }
-    return { normalizedRelativePath: normalizedRel, absolutePath: realFile };
+    return yield* resolveWorkspaceFileWithinRoot(fs, path, workspaceRoot, relativePath, {
+      operation: "mountProjectFile",
+    });
   },
 );
 

@@ -234,10 +234,13 @@ import {
   FileSemanticMeta,
 } from "./fileMetadata.ts";
 import {
+  KnowledgeAcknowledgeFreshInput,
   KnowledgeDeleteInput,
   KnowledgeDeleteResult,
   KnowledgeDistillThreadInput,
   KnowledgeEntryDetail,
+  KnowledgeInspectStaleInput,
+  KnowledgeInspectStaleResult,
   KnowledgeListInput,
   KnowledgeListProposalsInput,
   KnowledgeListProposalsResult,
@@ -252,6 +255,7 @@ import {
   KnowledgeReviewProposalInput,
   KnowledgeRevertHistoryInput,
   KnowledgeRevertHistoryResult,
+  KnowledgeSetPinnedInput,
   KnowledgeUploadFileInput,
   KnowledgeUpsertInput,
 } from "./knowledge.ts";
@@ -630,6 +634,9 @@ export const WS_METHODS = {
   knowledgeDistillThread: "knowledge.distillThread",
   knowledgeReviewProposal: "knowledge.reviewProposal",
   knowledgeRevertHistory: "knowledge.revertHistory",
+  knowledgeSetPinned: "knowledge.setPinned",
+  knowledgeAcknowledgeFresh: "knowledge.acknowledgeFresh",
+  knowledgeInspectStale: "knowledge.inspectStale",
 
   fileMetadataList: "fileMetadata.list",
   fileMetadataGenerate: "fileMetadata.generate",
@@ -2146,6 +2153,24 @@ const WsKnowledgeRevertHistoryRpc = Rpc.make(WS_METHODS.knowledgeRevertHistory, 
   error: Schema.Union([KnowledgeOperationError, EnvironmentAuthorizationError]),
 });
 
+const WsKnowledgeSetPinnedRpc = Rpc.make(WS_METHODS.knowledgeSetPinned, {
+  payload: KnowledgeSetPinnedInput,
+  success: KnowledgeEntryDetail,
+  error: Schema.Union([KnowledgeOperationError, EnvironmentAuthorizationError]),
+});
+
+const WsKnowledgeAcknowledgeFreshRpc = Rpc.make(WS_METHODS.knowledgeAcknowledgeFresh, {
+  payload: KnowledgeAcknowledgeFreshInput,
+  success: KnowledgeEntryDetail,
+  error: Schema.Union([KnowledgeOperationError, EnvironmentAuthorizationError]),
+});
+
+const WsKnowledgeInspectStaleRpc = Rpc.make(WS_METHODS.knowledgeInspectStale, {
+  payload: KnowledgeInspectStaleInput,
+  success: KnowledgeInspectStaleResult,
+  error: Schema.Union([KnowledgeOperationError, EnvironmentAuthorizationError]),
+});
+
 const WsFileMetadataListRpc = Rpc.make(WS_METHODS.fileMetadataList, {
   payload: FileMetadataListInput,
   success: FileMetadataListResult,
@@ -2497,6 +2522,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsKnowledgeDistillThreadRpc,
   WsKnowledgeReviewProposalRpc,
   WsKnowledgeRevertHistoryRpc,
+  WsKnowledgeSetPinnedRpc,
+  WsKnowledgeAcknowledgeFreshRpc,
+  WsKnowledgeInspectStaleRpc,
   WsFileMetadataListRpc,
   WsFileMetadataGenerateRpc,
   WsFileMetadataUpdateSummaryRpc,

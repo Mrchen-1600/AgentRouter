@@ -94,6 +94,21 @@ export const knowledgeRevertHistoryCommand = createEnvironmentRpcCommand(connect
   tag: WS_METHODS.knowledgeRevertHistory,
 });
 
+export const knowledgeSetPinnedCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:knowledge:set-pinned",
+  tag: WS_METHODS.knowledgeSetPinned,
+});
+
+export const knowledgeAcknowledgeFreshCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:knowledge:acknowledge-fresh",
+  tag: WS_METHODS.knowledgeAcknowledgeFresh,
+});
+
+export const knowledgeInspectStaleCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:knowledge:inspect-stale",
+  tag: WS_METHODS.knowledgeInspectStale,
+});
+
 export function readBrowserFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

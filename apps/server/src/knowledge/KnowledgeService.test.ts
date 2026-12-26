@@ -13,6 +13,7 @@ import {
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeSqliteClient from "@agentrouter/shared/nodeSqliteClient";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -31,6 +32,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import { extractUploadedKnowledge } from "./KnowledgeAttachmentExtractor.ts";
 import * as KnowledgeService from "./KnowledgeService.ts";
+import { resolveWorkspaceFileWithinRoot } from "./KnowledgeStore.ts";
 
 const PROJECT_A = ProjectId.make("proj_alpha");
 const PROJECT_B = ProjectId.make("proj_beta");
@@ -1131,5 +1133,309 @@ describe("KnowledgeService", () => {
           }),
         ),
       ),
+  );
+
+  it.effect(
+    "tracks source file freshness by content hash, supports acknowledgeFresh, setPinned, and grounded inspectStale",
+    () => {
+      let inspectCount = 0;
+      let capturedInspectPrompt = "";
+      return Effect.gen(function* () {
+        yield* runMigrations();
+        const kb = yield* KnowledgeService.KnowledgeService;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const config = yield* ServerConfig.ServerConfig;
+
+        const targetFile = path.join(config.cwd, "src", "billing", "refund.ts");
+        yield* fs.makeDirectory(path.dirname(targetFile), { recursive: true });
+        yield* fs.writeFileString(targetFile, "export const MAX_REFUND_RETRY = 3;\n");
+
+        const created = yield* kb.upsert({
+          scope: "project",
+          projectId: PROJECT_A,
+          title: "退款重试规则",
+          summary: "退款最多重试 3 次",
+          content: "位于 refund.ts 的重试上限为 MAX_REFUND_RETRY = 3，幂等键必填。",
+          sourceFiles: ["src/billing/refund.ts", "node_modules/ignored/dep.js"],
+        });
+        assert.deepStrictEqual(created.sourceFiles, ["src/billing/refund.ts"]);
+        assert.isUndefined(created.staleSourceFiles);
+
+        // Toggle pinned state via setPinned and verify persistence.
+        const pinned = yield* kb.setPinned({ entryId: created.id, pinned: true });
+        assert.isTrue(pinned.pinned);
+        const unpinned = yield* kb.setPinned({ entryId: created.id, pinned: false });
+        assert.isFalse(unpinned.pinned);
+
+        // Touching mtime without changing content (e.g. git checkout) must NOT flag stale.
+        const futureTime = DateTime.toDateUtc(DateTime.makeUnsafe("2030-01-01T00:00:00.000Z"));
+        yield* fs.utimes(targetFile, futureTime, futureTime);
+        const afterTouch = yield* kb.read({ entryId: created.id });
+        assert.isUndefined(afterTouch.staleSourceFiles);
+
+        // Changing actual file content MUST flag stale.
+        yield* fs.writeFileString(targetFile, "export const MAX_REFUND_RETRY = 5;\n");
+        const afterEdit = yield* kb.read({ entryId: created.id });
+        assert.deepStrictEqual(afterEdit.staleSourceFiles, ["src/billing/refund.ts"]);
+
+        // First inspection reports still_fresh (no proposal created).
+        const freshResult = yield* kb.inspectStale({ entryId: created.id });
+        assert.strictEqual(freshResult.outcome, "still_fresh");
+        assert.isNull(freshResult.proposal);
+        assert.include(capturedInspectPrompt, "MAX_REFUND_RETRY = 5");
+
+        // Second inspection proposes an update; must stay pending for human review even with autoApprovePromote.
+        const updateResult = yield* kb.inspectStale({ entryId: created.id });
+        assert.strictEqual(updateResult.outcome, "proposal_created");
+        assert.isNotNull(updateResult.proposal);
+        assert.strictEqual(updateResult.proposal!.status, "pending");
+        assert.strictEqual(updateResult.proposal!.mode, "update");
+        assert.strictEqual(updateResult.proposal!.targetEntryId, created.id);
+
+        // Repeated inspection on the same entry deduplicates the pending proposal rather than creating duplicates.
+        const repeatInspect = yield* kb.inspectStale({ entryId: created.id });
+        assert.strictEqual(repeatInspect.outcome, "proposal_created");
+        assert.strictEqual(repeatInspect.proposal?.id, updateResult.proposal?.id);
+        const pendingAfterRepeat = yield* kb.listProposals({
+          targetScope: "project",
+          projectId: PROJECT_A,
+          status: "pending",
+        });
+        assert.strictEqual(
+          pendingAfterRepeat.proposals.filter((proposal) => proposal.targetEntryId === created.id)
+            .length,
+          1,
+        );
+
+        // Operator acknowledging fresh resets fingerprints and prunes deleted source files so stale clears.
+        const deletedFileEntry = yield* kb.upsert({
+          scope: "project",
+          projectId: PROJECT_A,
+          title: "含已删文件的规则",
+          summary: "测试死路径清理",
+          content: "正文",
+          sourceFiles: ["src/billing/refund.ts", "src/billing/deleted.ts"],
+        });
+        assert.deepStrictEqual(deletedFileEntry.staleSourceFiles, ["src/billing/deleted.ts"]);
+        const prunedAck = yield* kb.acknowledgeFresh({ entryId: deletedFileEntry.id });
+        assert.deepStrictEqual(prunedAck.sourceFiles, ["src/billing/refund.ts"]);
+        assert.isUndefined(prunedAck.staleSourceFiles);
+
+        const acknowledged = yield* kb.acknowledgeFresh({ entryId: created.id });
+        assert.isUndefined(acknowledged.staleSourceFiles);
+
+        // Symlink escape outside workspace root is rejected by the unified realPath resolver.
+        const fakeFs = FileSystem.makeNoop({
+          realPath: (target) =>
+            Effect.succeed(
+              target.includes("escaped-link.ts") ? path.resolve("/outside/secret.env") : target,
+            ),
+        });
+        const escapedExit = yield* Effect.exit(
+          resolveWorkspaceFileWithinRoot(fakeFs, path, config.cwd, "src/escaped-link.ts", {
+            operation: "inspectStale",
+            preResolvedRealRoot: path.resolve(config.cwd),
+          }),
+        );
+        assert.isTrue(Exit.isFailure(escapedExit));
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            autoApprovePromote: true,
+            distillPromptHandler: (prompt) => {
+              capturedInspectPrompt = prompt;
+              inspectCount += 1;
+              if (inspectCount === 1) {
+                return JSON.stringify({
+                  shouldExtract: false,
+                  skipReason: "仅调整内部常量注释",
+                });
+              }
+              return JSON.stringify({
+                shouldExtract: true,
+                title: "退款重试规则",
+                summary: "退款最多重试 5 次",
+                content: "重试上限已更新为 MAX_REFUND_RETRY = 5。",
+                rationale: "检测到 MAX_REFUND_RETRY 由 3 变更为 5",
+              });
+            },
+          }),
+        ),
+      );
+    },
+  );
+
+  it.effect(
+    "searches full body content, live mounted files, and workspace paths via unified retrieval",
+    () =>
+      Effect.gen(function* () {
+        yield* runMigrations();
+        const kb = yield* KnowledgeService.KnowledgeService;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const config = yield* ServerConfig.ServerConfig;
+
+        yield* fs.makeDirectory(path.join(config.cwd, "docs"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(config.cwd, "docs", "runbook.md"),
+          "# 排障手册\n遇到错误码 ERR_QUOTA_BURST 时先降级异步队列。\n",
+        );
+        yield* kb.mountProjectFile({
+          projectId: PROJECT_A,
+          relativePath: "docs/runbook.md",
+          summary: "运维排障指引",
+        });
+
+        const bodyEntry = yield* kb.upsert({
+          scope: "project",
+          projectId: PROJECT_A,
+          title: "仓储层设计",
+          summary: "基础存储约定",
+          content: "所有跨表写操作必须包裹在 SqlClient.withTransaction 事务内，避免产生孤儿记录。",
+          sourceFiles: ["apps/server/src/persistence/repo.ts"],
+        });
+
+        // Body-only query not present in title or summary
+        const bodyHits = yield* kb.list({
+          scope: "project",
+          projectId: PROJECT_A,
+          query: "withTransaction 孤儿",
+        });
+        assert.strictEqual(bodyHits.entries[0]?.id, bodyEntry.id);
+        assert.isDefined(bodyHits.entries[0]?.matchSnippet);
+
+        // Mounted workspace file body search
+        const mountedHits = yield* kb.list({
+          scope: "project",
+          projectId: PROJECT_A,
+          query: "ERR_QUOTA_BURST",
+        });
+        assert.strictEqual(mountedHits.entries[0]?.mountedRelativePath, "docs/runbook.md");
+
+        // Directory proximity search without keyword query
+        const pathHits = yield* kb.list({
+          scope: "project",
+          projectId: PROJECT_A,
+          paths: ["apps/server/src/persistence/migrations.ts"],
+        });
+        assert.strictEqual(pathHits.entries[0]?.id, bodyEntry.id);
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect(
+    "finds older project entries beyond the latest 40 during post-run stale refresh and dedup",
+    () => {
+      const capturedPrompts: string[] = [];
+      const runId = RunId.make("run_old_45");
+      const projections = new Map<ThreadId, OrchestrationV2ThreadProjection>([
+        [
+          ROOT_THREAD,
+          {
+            thread: {
+              id: ROOT_THREAD,
+              projectId: PROJECT_A,
+              title: "修改账本对账逻辑",
+              branch: "feat/ledger",
+              modelSelection: {
+                instanceId: ProviderInstanceId.make("codex"),
+                model: "gpt-5.4-mini",
+              },
+              lineage: {
+                parentThreadId: null,
+                relationshipToParent: null,
+                rootThreadId: ROOT_THREAD,
+              },
+            },
+            runs: [{ id: runId, status: "completed" }],
+            messages: [
+              { id: MessageId.make("msg_u45"), text: "更新 src/payments/ledger.ts 的对账规则" },
+              {
+                id: MessageId.make("msg_a45"),
+                text: "已修改 src/payments/ledger.ts，对账改为按 UTC 日切分并保留差错快照。",
+              },
+            ],
+            turnItems: [
+              {
+                runId,
+                type: "user_message",
+                messageId: MessageId.make("msg_u45"),
+                text: "更新 src/payments/ledger.ts 的对账规则",
+              },
+              {
+                runId,
+                type: "assistant_message",
+                messageId: MessageId.make("msg_a45"),
+                text: "已修改 src/payments/ledger.ts，对账改为按 UTC 日切分并保留差错快照。",
+              },
+              {
+                runId,
+                type: "file_change",
+                status: "completed",
+                fileName: "src/payments/ledger.ts",
+              },
+            ],
+          } as unknown as OrchestrationV2ThreadProjection,
+        ],
+      ]);
+
+      return Effect.gen(function* () {
+        yield* runMigrations();
+        const kb = yield* KnowledgeService.KnowledgeService;
+        const config = yield* ServerConfig.ServerConfig;
+
+        const oldEntry = yield* kb.upsert({
+          scope: "project",
+          projectId: PROJECT_A,
+          title: "支付账本对账规范",
+          summary: "按自然日切分账本",
+          content: "旧规则：按本地时区自然日切分。",
+          sourceFiles: ["src/payments/ledger.ts"],
+        });
+
+        for (let i = 0; i < 45; i++) {
+          yield* kb.upsert({
+            scope: "project",
+            projectId: PROJECT_A,
+            title: `其他模块杂项_${i}`,
+            summary: `杂项记录 ${i}`,
+            content: `无关正文 ${i}`,
+          });
+        }
+
+        const evalRes = yield* kb.evaluateRunForKnowledge({
+          cwd: config.cwd,
+          threadId: ROOT_THREAD,
+          runId,
+        });
+        assert.isTrue(evalRes.evaluated);
+        assert.strictEqual(evalRes.createdOrUpdatedProposals, 1);
+        assert.isTrue(capturedPrompts.some((prompt) => prompt.includes(oldEntry.id)));
+
+        const proposals = yield* kb.listProposals({
+          targetScope: "project",
+          projectId: PROJECT_A,
+          status: "pending",
+        });
+        assert.strictEqual(proposals.proposals[0]?.mode, "update");
+        assert.strictEqual(proposals.proposals[0]?.targetEntryId, oldEntry.id);
+      }).pipe(
+        Effect.provide(
+          makeTestLayer({
+            projections,
+            distillPromptHandler: (prompt) => {
+              capturedPrompts.push(prompt);
+              return JSON.stringify({
+                shouldExtract: true,
+                title: "支付账本对账规范",
+                summary: "改为 UTC 日切分",
+                content: "新规则：按 UTC 日切分并保留差错快照。",
+                rationale: "账本切分策略更新",
+              });
+            },
+          }),
+        ),
+      );
+    },
   );
 });
