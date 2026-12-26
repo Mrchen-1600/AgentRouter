@@ -1374,18 +1374,6 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.subscribeResourceTelemetry,
       idleTtlMs: 0,
     }),
-    threadCostSummary: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:server:thread-cost-summary",
-      tag: WS_METHODS.costLedgerGetThreadSummary,
-      staleTimeMs: 5_000,
-      idleTtlMs: 30_000,
-    }),
-    graphCostSummary: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:server:graph-cost-summary",
-      tag: WS_METHODS.costLedgerGetGraphSummary,
-      staleTimeMs: 5_000,
-      idleTtlMs: 30_000,
-    }),
     routingPreview: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:routing-preview",
       tag: WS_METHODS.routingResolvePreview,

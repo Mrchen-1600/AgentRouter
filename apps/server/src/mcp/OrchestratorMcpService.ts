@@ -3188,6 +3188,22 @@ const make = Effect.gen(function* () {
 
       const mode = input.mode ?? "auto";
       const key = yield* requestKey(input.clientRequestId);
+      const commandId = stableCommandId({
+        scope,
+        requestKey: key,
+        operation: "thread-send",
+      });
+      if (Option.isSome(executionGuardrails)) {
+        const isRetryOfAcceptedSend = yield* threadManagement.hasReceipt(commandId);
+        if (!isRetryOfAcceptedSend) {
+          yield* executionGuardrails.value
+            .assertCanStartThreadRun({
+              threadId: input.threadId,
+              projectId: target.thread.projectId,
+            })
+            .pipe(Effect.mapError((error) => failure("invalid_request", error.message)));
+        }
+      }
       const messageId = stableOperationMessageId({
         scope,
         requestKey: key,
@@ -3196,11 +3212,7 @@ const make = Effect.gen(function* () {
       const result = yield* threadManagement
         .sendToThread({
           projectId: target.thread.projectId,
-          commandId: stableCommandId({
-            scope,
-            requestKey: key,
-            operation: "thread-send",
-          }),
+          commandId,
           threadId: input.threadId,
           ...(parent === undefined ? {} : { senderThreadId: parent.thread.id }),
           messageId,

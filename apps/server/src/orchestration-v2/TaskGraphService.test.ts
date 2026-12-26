@@ -1651,17 +1651,21 @@ it.effect(
         assertCanDelegateSubagent: () => Effect.void,
         assertCanStartThreadRun: () => Effect.void,
         sweepWallClockTimeouts: Effect.succeed(0),
-        assertCanAdvanceGraph: () =>
-          budgetExceeded
-            ? Effect.fail(
-                new ExecutionGuardrails.ExecutionGuardrailExceededError({
-                  kind: "max_cost_usd",
-                  limit: 5,
-                  current: 5.25,
-                  threadId,
-                }),
-              )
-            : Effect.succeed({ state: "ok" as const, budget: null }),
+        assertCanAdvanceGraph: (input) => {
+          const spentUsd = budgetExceeded ? 5.25 : 0;
+          const limitUsd = input.maxCostUsd ?? null;
+          if (limitUsd !== null && spentUsd >= limitUsd) {
+            return Effect.fail(
+              new ExecutionGuardrails.ExecutionGuardrailExceededError({
+                kind: "max_cost_usd",
+                limit: limitUsd,
+                current: spentUsd,
+                threadId: input.threadId,
+              }),
+            );
+          }
+          return Effect.succeed({ state: "ok" as const, budget: null });
+        },
       });
 
       const routingLayer = ModelRoutingService.layer.pipe(
@@ -1815,6 +1819,41 @@ it.effect(
         assert.equal(blockedAttempt?.failureKind, "budget_exceeded");
         assert.equal(afterBudget?.phase, "blocked");
         assert.equal(launchedModels.length, launchCountBeforeBudget);
+
+        // 3. Raising budget below spent amount ($5.10 < $5.25) is rejected cleanly before mutating node state.
+        const stillTooLow = yield* Effect.flip(
+          graphs.change({
+            projectId,
+            threadId: budgetThread,
+            revision: afterBudget!.revision,
+            action: {
+              type: "update_budget",
+              maxCostUsd: 5.1,
+              maxTotalTokens: null,
+              resumeBlockedNodes: true,
+            },
+          }),
+        );
+        assert.equal(stillTooLow.code, "GRAPH_GUARDRAIL_EXCEEDED");
+
+        // 4. Raising budget above spent amount ($10 > $5.25) updates the plan, resumes the blocked node, and launches it.
+        const resumedGraph = yield* graphs.change({
+          projectId,
+          threadId: budgetThread,
+          revision: afterBudget!.revision,
+          action: {
+            type: "update_budget",
+            maxCostUsd: 10,
+            maxTotalTokens: null,
+            resumeBlockedNodes: true,
+          },
+        });
+        assert.equal(resumedGraph.plan.maxCostUsd, 10);
+        assert.equal(resumedGraph.phase, "active");
+        const resumedAttempt = resumedGraph.attempts.find((a) => a.id === "step1");
+        assert.equal(resumedAttempt?.state, "starting");
+        assert.equal(resumedAttempt?.failureKind, undefined);
+        assert.equal(launchedModels.length, launchCountBeforeBudget + 1);
       }).pipe(Effect.provide(testLayer));
     }),
 );

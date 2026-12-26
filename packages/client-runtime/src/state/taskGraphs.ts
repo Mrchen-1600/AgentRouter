@@ -2,11 +2,14 @@ import {
   WS_METHODS,
   agentRoleTemplates,
   graphNodeKind,
+  type EnvironmentId,
   type GraphNode,
   type GraphNodeKind,
   type GraphRecord,
   type GraphAttempt,
   type GraphPlan,
+  type ProjectId,
+  type ThreadId,
   graphPlanIssue,
   renderAgentRole,
   roleTemplateText,
@@ -17,7 +20,7 @@ import {
   type RoutingStrategy,
 } from "@agentrouter/contracts";
 import { rolePromptDigest } from "@agentrouter/shared/rolePromptDigest";
-import type { Atom } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {
   createEnvironmentRpcCommand,
@@ -26,11 +29,30 @@ import {
 } from "./runtime.ts";
 
 export function createTaskGraphAtoms<R, E>(runtime: Atom.AtomRuntime<R | EnvironmentRegistry, E>) {
+  const watch = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "task-graph:watch",
+    tag: WS_METHODS.taskGraphWatch,
+  });
+  const costRefreshTrigger = Atom.family((key: string) => {
+    const [environmentId, projectId, threadId] = JSON.parse(key) as readonly [
+      EnvironmentId,
+      ProjectId,
+      ThreadId,
+    ];
+    return Atom.make((get) => {
+      const result = get(watch({ environmentId, input: { projectId, threadId } }));
+      if (result._tag !== "Success" || result.value === null) return "";
+      const record = result.value;
+      const attemptSignature = record.attempts
+        .map(
+          (attempt) => `${attempt.id}:${attempt.attempt}:${attempt.state}:${attempt.runId ?? ""}`,
+        )
+        .join(",");
+      return `${record.phase}|${record.plan.maxCostUsd ?? ""}|${record.plan.maxTotalTokens ?? ""}|${record.plan.budgetSoftAlertPercent ?? ""}|${attemptSignature}`;
+    }).pipe(Atom.withLabel(`task-graph:cost-refresh-trigger:${key}`));
+  });
   return {
-    watch: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
-      label: "task-graph:watch",
-      tag: WS_METHODS.taskGraphWatch,
-    }),
+    watch,
     diff: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "task-graph:diff",
       tag: WS_METHODS.taskGraphDiff,
@@ -62,8 +84,10 @@ export function createTaskGraphAtoms<R, E>(runtime: Atom.AtomRuntime<R | Environ
     costSummary: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "task-graph:cost-summary",
       tag: WS_METHODS.costLedgerGetGraphSummary,
-      staleTimeMs: 5_000,
+      staleTimeMs: 0,
       idleTtlMs: 30_000,
+      refreshTrigger: ({ environmentId, input }) =>
+        costRefreshTrigger(JSON.stringify([environmentId, input.projectId, input.threadId])),
     }),
     playbooksList: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "task-graph:playbooks:list",

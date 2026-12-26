@@ -1468,22 +1468,22 @@ export const settingsMessages = {
     "zh-CN": "限制同一个主会话下同时并行运行的子 Agent 数量。",
   },
   "guardrails.maxCostUsd.title": {
-    en: "Max estimated cost per thread / graph (USD)",
-    "zh-CN": "单会话/任务图估算费用上限（USD）",
+    en: "Max estimated cost for unattended runs (USD)",
+    "zh-CN": "无人值守估算费用上限（USD）",
   },
   "guardrails.maxCostUsd.description": {
-    en: "Optional budget stop based on provider-reported cost or estimated API list price across the root thread and subagents. Leave empty for unlimited.",
+    en: "Hard budget cap for unattended execution (task graphs, scheduled tasks, subagent delegation, and autonomous MCP calls) based on provider-reported cost or estimated API list price. Interactive user turns are never blocked and show budget status only. Leave empty for unlimited.",
     "zh-CN":
-      "按供应商实报费用或 API 挂牌价估算，统计主会话、子 Agent 及任务图重试总花费并在超限时拦截后续执行。留空表示不限制。",
+      "为任务图、定时任务、子 Agent 委派与自主 MCP 调用等无人值守执行设置估算费用上限（按供应商实报或 API 挂牌价），超限后自动拦截后续调度；人工交互对话不受拦截，仅展示预算状态。留空表示不限制。",
   },
   "guardrails.maxTotalTokens.title": {
-    en: "Max total tokens per thread / graph",
-    "zh-CN": "单会话/任务图总 Token 上限",
+    en: "Max total tokens for unattended runs",
+    "zh-CN": "无人值守总 Token 上限",
   },
   "guardrails.maxTotalTokens.description": {
-    en: "Optional token budget across the root thread and subagents, helpful for subscription plans where USD is an estimate. Leave empty for unlimited.",
+    en: "Hard token budget for unattended execution (task graphs, scheduled tasks, subagent delegation, and autonomous MCP calls), ideal for subscription plans. Interactive user turns are never blocked. Leave empty for unlimited.",
     "zh-CN":
-      "限制主会话及子 Agent/任务图累计消耗的总 Token（更贴合订阅制配额管理）。留空表示不限制。",
+      "为任务图、定时任务、子 Agent 委派与自主 MCP 调用设置累计总 Token 上限（更贴合订阅制配额管理）；人工交互对话不受拦截。留空表示不限制。",
   },
   "guardrails.budgetSoftAlertPercent.title": {
     en: "Budget warning threshold (%)",

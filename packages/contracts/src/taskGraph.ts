@@ -328,6 +328,21 @@ export const GraphChange = Schema.Struct({
       node: Id,
       reason: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)),
     }),
+    Schema.Struct({
+      type: Schema.Literal("update_budget"),
+      maxCostUsd: Schema.NullOr(
+        Schema.Number.check(
+          Schema.isFinite(),
+          Schema.isGreaterThan(0),
+          Schema.isLessThanOrEqualTo(10_000),
+        ),
+      ),
+      maxTotalTokens: Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(1_000_000_000))),
+      budgetSoftAlertPercent: Schema.optionalKey(
+        PositiveInt.check(Schema.isBetween({ minimum: 50, maximum: 99 })),
+      ),
+      resumeBlockedNodes: Schema.optionalKey(Schema.Boolean),
+    }),
   ]),
 });
 export type GraphChange = typeof GraphChange.Type;

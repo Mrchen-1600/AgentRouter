@@ -19,10 +19,15 @@ import {
 import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { HttpClient } from "effect/http";
 
+import * as ServerConfig from "../config.ts";
+import * as OutboundNotificationService from "../notifications/OutboundNotificationService.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -425,4 +430,201 @@ it.effect("aggregates TaskGraph retries and marks unavailable telemetry honestly
     assert.strictEqual(implNode?.attempts, 2);
     assert.strictEqual(implNode?.summary.runCount, 2);
   }).pipe(Effect.provide(makeTestLayer(shells)));
+});
+
+it.effect("backfills unrecorded nested subagents spawned inside a task graph node", () => {
+  const projectId = ProjectId.make("proj-graph-subagent");
+  const graphThreadId = ThreadId.make("graph-parent-sub");
+  const nodeThread = ThreadId.make("graph-node-sub");
+  const nestedSubagentThread = ThreadId.make("graph-nested-subagent");
+
+  const shells = new Map<ThreadId, OrchestrationV2ThreadShell>([
+    [
+      nodeThread,
+      makeShell({
+        id: nodeThread,
+        projectId,
+        rootThreadId: graphThreadId,
+        parentThreadId: graphThreadId,
+      }),
+    ],
+    [
+      nestedSubagentThread,
+      makeShell({
+        id: nestedSubagentThread,
+        projectId,
+        rootThreadId: graphThreadId,
+        parentThreadId: nodeThread,
+      }),
+    ],
+  ]);
+
+  return Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO task_graphs (thread_id, project_id, revision, phase, body)
+      VALUES (${graphThreadId}, ${projectId}, 1, 'active', '{}')
+    `;
+    yield* sql`
+      INSERT INTO task_graph_children (child_id, thread_id, node_id, attempt, prior_json)
+      VALUES (${nodeThread}, ${graphThreadId}, 'impl', 1, NULL)
+    `;
+
+    yield* seedThreadAndRun({
+      projectId,
+      threadId: nodeThread,
+      rootThreadId: graphThreadId,
+      parentThreadId: graphThreadId,
+      runId: RunId.make("run-node-1"),
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      model: "claude-sonnet-4-5",
+      turnTokenUsage: {
+        usageStatus: "complete",
+        usageScope: "main_agent",
+        inputTokens: 100_000,
+        outputTokens: 10_000,
+        hasSubagents: true,
+        models: ["claude-sonnet-4-5"],
+      },
+    });
+    yield* seedThreadAndRun({
+      projectId,
+      threadId: nestedSubagentThread,
+      rootThreadId: graphThreadId,
+      parentThreadId: nodeThread,
+      runId: RunId.make("run-nested-sub-1"),
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      model: "claude-sonnet-4-5",
+      turnTokenUsage: {
+        usageStatus: "complete",
+        usageScope: "main_agent",
+        inputTokens: 50_000,
+        outputTokens: 5_000,
+        hasSubagents: false,
+        models: ["claude-sonnet-4-5"],
+      },
+    });
+
+    const ledger = yield* RunCostLedgerService.RunCostLedgerService;
+    const summary = yield* ledger.getGraphSummary({ projectId, threadId: graphThreadId });
+
+    assert.strictEqual(summary.summary.runCount, 2);
+    assert.strictEqual(summary.summary.totalTokens, 165_000);
+    assert.strictEqual(summary.byNode.length, 1);
+    assert.strictEqual(summary.byNode[0]?.nodeId, "impl");
+    assert.strictEqual(summary.byNode[0]?.summary.runCount, 2);
+  }).pipe(Effect.provide(makeTestLayer(shells)));
+});
+
+it.effect("deduplicates budget alerts per limit tuple and re-arms when the cap is raised", () => {
+  const projectId = ProjectId.make("proj-alert-dedupe");
+  const threadId = ThreadId.make("graph-alert-dedupe");
+  const sent: Array<{ readonly event: string; readonly summary: string }> = [];
+
+  const notifications = Layer.succeed(OutboundNotificationService.OutboundNotificationService, {
+    notify: (input: { readonly event: string; readonly summary: string }) =>
+      Effect.sync(() => {
+        sent.push({ event: input.event, summary: input.summary });
+      }),
+    testWebhook: () => Effect.succeed({ delivered: true, statusCode: 200 }),
+    start: Effect.void,
+  } as unknown as OutboundNotificationService.OutboundNotificationService["Service"]);
+
+  const base = Layer.mergeAll(
+    Sqlite.layerMemory,
+    ServerSettings.layerTest(DEFAULT_SERVER_SETTINGS),
+    makePricingLayer(),
+    notifications,
+    Layer.succeed(ProjectionStore.ProjectionStoreV2, {
+      getThreadShell: () => Effect.succeed(null),
+    } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
+  );
+  const ledgerLayer = RunCostLedgerService.layer.pipe(Layer.provide(base));
+
+  return Effect.gen(function* () {
+    const ledger = yield* RunCostLedgerService.RunCostLedgerService;
+    yield* ledger.notifyBudgetThreshold({
+      scopeKey: `graph:${threadId}`,
+      projectId,
+      threadId,
+      state: "exceeded",
+      estimatedCostUsd: 2.1,
+      totalTokens: 100_000,
+      maxCostUsd: 2,
+      maxTotalTokens: null,
+    });
+    // Same cap tuple must be deduplicated.
+    yield* ledger.notifyBudgetThreshold({
+      scopeKey: `graph:${threadId}`,
+      projectId,
+      threadId,
+      state: "exceeded",
+      estimatedCostUsd: 2.2,
+      totalTokens: 105_000,
+      maxCostUsd: 2,
+      maxTotalTokens: null,
+    });
+    // Raising the cap to $5 re-arms notifications for the new limit.
+    yield* ledger.notifyBudgetThreshold({
+      scopeKey: `graph:${threadId}`,
+      projectId,
+      threadId,
+      state: "exceeded",
+      estimatedCostUsd: 5.1,
+      totalTokens: 250_000,
+      maxCostUsd: 5,
+      maxTotalTokens: null,
+    });
+
+    assert.strictEqual(sent.length, 2);
+    assert.strictEqual(sent[0]?.event, "budget.exceeded");
+    assert.strictEqual(sent[1]?.event, "budget.exceeded");
+  }).pipe(Effect.provide(Layer.mergeAll(base, ledgerLayer)));
+});
+
+it.effect("ModelPricingService.priceRecord never blocks on unreachable remote rate tables", () => {
+  const hungHttpClient = Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make(() => Effect.never),
+  );
+  const pricingLayer = ModelPricingService.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        FileSystem.layerNoop({
+          readFileString: () => Effect.fail("ENOENT" as never),
+        }),
+        Path.layer,
+        Layer.succeed(ServerConfig.ServerConfig, {
+          stateDir: "/tmp/model-pricing-test",
+        } as unknown as ServerConfig.ServerConfig["Service"]),
+        ServerSettings.layerTest({
+          ...DEFAULT_SERVER_SETTINGS,
+          usagePriceOverrides: {
+            "custom-local-model": {
+              inputCostPerMillionTokens: 2,
+              outputCostPerMillionTokens: 8,
+            },
+          },
+        }),
+        hungHttpClient,
+      ),
+    ),
+  );
+
+  return Effect.gen(function* () {
+    const pricing = yield* ModelPricingService.ModelPricingService;
+    // Completes immediately without advancing TestClock even though HTTP never resolves.
+    const priced = yield* pricing.priceRecord({
+      model: "custom-local-model",
+      totals: {
+        uncachedInputTokens: 500_000,
+        cachedInputTokens: 0,
+        cacheCreationTokens: 0,
+        outputTokens: 250_000,
+        reasoningTokens: 0,
+      },
+    });
+    assert.strictEqual(priced.costSource, "modelPriced");
+    assert.strictEqual(priced.costUsd, 3);
+  }).pipe(Effect.scoped, Effect.provide(pricingLayer));
 });

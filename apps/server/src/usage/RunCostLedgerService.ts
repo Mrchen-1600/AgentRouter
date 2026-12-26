@@ -279,6 +279,18 @@ function runDurationMs(run: OrchestrationV2Run): number {
   return Math.max(0, DateTime.toEpochMillis(end) - DateTime.toEpochMillis(start));
 }
 
+export interface BudgetNotificationInput {
+  readonly scopeKey: string;
+  readonly projectId: ProjectId;
+  readonly threadId: ThreadId;
+  readonly state: "warning" | "exceeded";
+  readonly estimatedCostUsd: number;
+  readonly totalTokens: number;
+  readonly maxCostUsd: number | null;
+  readonly maxTotalTokens: number | null;
+  readonly title?: string | undefined;
+}
+
 export class RunCostLedgerService extends Context.Service<
   RunCostLedgerService,
   {
@@ -292,6 +304,7 @@ export class RunCostLedgerService extends Context.Service<
     readonly getGraphSummary: (
       input: GraphCostSummaryInput,
     ) => Effect.Effect<GraphCostSummary, CostLedgerReadError>;
+    readonly notifyBudgetThreshold: (input: BudgetNotificationInput) => Effect.Effect<void>;
     readonly start: Effect.Effect<void, never, Scope.Scope>;
   }
 >()("agentrouter/usage/RunCostLedgerService") {}
@@ -606,15 +619,25 @@ const make = Effect.gen(function* () {
   const getGraphSummary: RunCostLedgerService["Service"]["getGraphSummary"] = Effect.fn(
     "RunCostLedgerService.getGraphSummary",
   )(function* (input) {
-    const childRows = yield* sql<{ readonly child_id: string }>`
-      SELECT child_id
-      FROM task_graph_children
-      WHERE thread_id = ${input.threadId}
+    // Include subagents spawned inside graph nodes so on-demand budget checks cannot miss them before the event worker catches up.
+    const childRows = yield* sql<{ readonly thread_id: string }>`
+      WITH RECURSIVE graph_threads(thread_id, depth) AS (
+        SELECT child_id, 0
+        FROM task_graph_children
+        WHERE thread_id = ${input.threadId}
+        UNION
+        SELECT t.thread_id, gt.depth + 1
+        FROM orchestration_v2_projection_threads t
+        JOIN graph_threads gt
+          ON json_extract(t.payload_json, '$.lineage.parentThreadId') = gt.thread_id
+        WHERE gt.depth < 16
+      )
+      SELECT thread_id FROM graph_threads
     `.pipe(
       NodeSqliteClient.readOnly,
       Effect.orElseSucceed(() => []),
     );
-    const childThreadIds = childRows.map((row) => ThreadId.make(row.child_id));
+    const childThreadIds = [...new Set(childRows.map((row) => ThreadId.make(row.thread_id)))];
     if (childThreadIds.length > 0) {
       yield* backfillMissingRuns(childThreadIds);
     }
@@ -692,6 +715,29 @@ const make = Effect.gen(function* () {
     } satisfies GraphCostSummary;
   });
 
+  const notifyBudgetThreshold: RunCostLedgerService["Service"]["notifyBudgetThreshold"] =
+    Effect.fnUntraced(function* (input) {
+      if (Option.isNone(notifications)) return;
+      // Key dedupe by active cap tuple so raising a budget automatically re-arms alerts for the new threshold.
+      const dedupeKey = `${input.scopeKey}:${input.state}:${input.maxCostUsd ?? "none"}:${input.maxTotalTokens ?? "none"}`;
+      if (notifiedThresholds.has(dedupeKey)) return;
+      notifiedThresholds.add(dedupeKey);
+      if (notifiedThresholds.size > 1024) notifiedThresholds.clear();
+      yield* notifications.value
+        .notify({
+          event: input.state === "exceeded" ? "budget.exceeded" : "budget.warning",
+          threadId: input.threadId,
+          projectId: input.projectId,
+          title:
+            input.title ??
+            (input.state === "exceeded"
+              ? "Execution budget limit reached"
+              : "Execution budget warning"),
+          summary: `Estimated cost $${input.estimatedCostUsd.toFixed(2)} · ${input.totalTokens.toLocaleString("en-US")} tokens.`,
+        })
+        .pipe(Effect.ignore);
+    });
+
   const maybeNotifyBudgetThreshold = Effect.fnUntraced(function* (entry: RunCostLedgerEntry) {
     if (Option.isNone(notifications)) return;
     if (entry.graphThreadId !== null) {
@@ -701,23 +747,20 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.orElseSucceed(() => null));
       const budget = graphSummary?.budget;
       if (budget && (budget.state === "warning" || budget.state === "exceeded")) {
-        const dedupeKey = `graph:${entry.graphThreadId}:${budget.state}`;
-        if (!notifiedThresholds.has(dedupeKey)) {
-          notifiedThresholds.add(dedupeKey);
-          if (notifiedThresholds.size > 1024) notifiedThresholds.clear();
-          yield* notifications.value
-            .notify({
-              event: budget.state === "exceeded" ? "budget.exceeded" : "budget.warning",
-              threadId: entry.graphThreadId,
-              projectId: entry.projectId,
-              title:
-                budget.state === "exceeded"
-                  ? "Task graph budget limit reached"
-                  : "Task graph budget warning",
-              summary: `Estimated cost $${graphSummary.summary.estimatedCostUsd.toFixed(2)} · ${graphSummary.summary.totalTokens.toLocaleString("en-US")} tokens.`,
-            })
-            .pipe(Effect.ignore);
-        }
+        yield* notifyBudgetThreshold({
+          scopeKey: `graph:${entry.graphThreadId}`,
+          projectId: entry.projectId,
+          threadId: entry.graphThreadId,
+          state: budget.state,
+          estimatedCostUsd: graphSummary.summary.estimatedCostUsd,
+          totalTokens: graphSummary.summary.totalTokens,
+          maxCostUsd: budget.maxCostUsd,
+          maxTotalTokens: budget.maxTotalTokens,
+          title:
+            budget.state === "exceeded"
+              ? "Task graph budget limit reached"
+              : "Task graph budget warning",
+        });
       }
       return;
     }
@@ -728,20 +771,17 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.orElseSucceed(() => null));
     const budget = threadSummary?.budget;
     if (!budget || (budget.state !== "warning" && budget.state !== "exceeded")) return;
-    const dedupeKey = `thread:${entry.rootThreadId}:${budget.state}`;
-    if (notifiedThresholds.has(dedupeKey)) return;
-    notifiedThresholds.add(dedupeKey);
-    if (notifiedThresholds.size > 1024) notifiedThresholds.clear();
-    yield* notifications.value
-      .notify({
-        event: budget.state === "exceeded" ? "budget.exceeded" : "budget.warning",
-        threadId: entry.rootThreadId,
-        projectId: entry.projectId,
-        title:
-          budget.state === "exceeded" ? "Thread budget limit reached" : "Thread budget warning",
-        summary: `Estimated cost $${threadSummary.summary.estimatedCostUsd.toFixed(2)} · ${threadSummary.summary.totalTokens.toLocaleString("en-US")} tokens.`,
-      })
-      .pipe(Effect.ignore);
+    yield* notifyBudgetThreshold({
+      scopeKey: `thread:${entry.rootThreadId}`,
+      projectId: entry.projectId,
+      threadId: entry.rootThreadId,
+      state: budget.state,
+      estimatedCostUsd: threadSummary.summary.estimatedCostUsd,
+      totalTokens: threadSummary.summary.totalTokens,
+      maxCostUsd: budget.maxCostUsd,
+      maxTotalTokens: budget.maxTotalTokens,
+      title: budget.state === "exceeded" ? "Thread budget limit reached" : "Thread budget warning",
+    });
   });
 
   const start: RunCostLedgerService["Service"]["start"] = Option.isNone(events)
@@ -784,6 +824,7 @@ const make = Effect.gen(function* () {
     recordRun,
     getThreadSummary,
     getGraphSummary,
+    notifyBudgetThreshold,
     start,
   });
 });

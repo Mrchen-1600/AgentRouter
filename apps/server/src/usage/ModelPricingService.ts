@@ -11,8 +11,10 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
@@ -71,6 +73,7 @@ export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const httpClient = yield* HttpClient.HttpClient;
+  const serviceScope = yield* Effect.serviceOption(Scope.Scope);
 
   const ratesCachePath = path.join(config.stateDir, "usage-model-rates.json");
   const writeCacheFile = (filePath: string, contents: string) =>
@@ -83,6 +86,8 @@ export const make = Effect.gen(function* () {
   let ratesFetchedAtMs: number | null = null;
   let ratesLastFailedAtMs: number | null = null;
   let ratesStatus: UsagePricing["status"] = "unavailable";
+  let diskCacheChecked = false;
+  let backgroundRefreshInFlight = false;
   const ratesLock = yield* Semaphore.make(1);
 
   const pricing = (): UsagePricing => ({
@@ -96,6 +101,23 @@ export const make = Effect.gen(function* () {
   const snapshot = (): ModelPricingSnapshot => ({
     rates,
     pricing: pricing(),
+  });
+
+  const loadDiskCache = Effect.fnUntraced(function* () {
+    if (diskCacheChecked || ratesFetchedAtMs !== null) return;
+    diskCacheChecked = true;
+    const fromDisk = yield* fileSystem.readFileString(ratesCachePath).pipe(
+      Effect.flatMap((raw) => decodeRatesCache(raw)),
+      Effect.catchCause(() => Effect.succeed(null)),
+    );
+    if (fromDisk !== null) {
+      const parsed = parseRateTable(fromDisk.document);
+      if (parsed.size > 0) {
+        rates = parsed;
+        ratesFetchedAtMs = fromDisk.fetchedAtMs;
+        ratesStatus = "cached";
+      }
+    }
   });
 
   const fetchRates = (url: string, accept = "application/json") =>
@@ -115,21 +137,8 @@ export const make = Effect.gen(function* () {
     const maxAgeMs = force ? RATES_REFRESH_FLOOR_MS : RATES_TTL_MS;
     if (ratesFetchedAtMs !== null && now - ratesFetchedAtMs < maxAgeMs) return snapshot();
 
-    if (ratesFetchedAtMs === null) {
-      const fromDisk = yield* fileSystem.readFileString(ratesCachePath).pipe(
-        Effect.flatMap((raw) => decodeRatesCache(raw)),
-        Effect.catchCause(() => Effect.succeed(null)),
-      );
-      if (fromDisk !== null) {
-        const parsed = parseRateTable(fromDisk.document);
-        if (parsed.size > 0) {
-          rates = parsed;
-          ratesFetchedAtMs = fromDisk.fetchedAtMs;
-          ratesStatus = "cached";
-          if (now - fromDisk.fetchedAtMs < maxAgeMs) return snapshot();
-        }
-      }
-    }
+    yield* loadDiskCache();
+    if (ratesFetchedAtMs !== null && now - ratesFetchedAtMs < maxAgeMs) return snapshot();
 
     if (ratesLastFailedAtMs !== null && now - ratesLastFailedAtMs < RATES_REFRESH_FLOOR_MS) {
       return snapshot();
@@ -159,6 +168,27 @@ export const make = Effect.gen(function* () {
 
   const ensureRates = (force = false) => ratesLock.withPermit(loadRates(force));
 
+  const triggerBackgroundRefresh = Effect.fnUntraced(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    if (backgroundRefreshInFlight) return;
+    if (ratesFetchedAtMs !== null && now - ratesFetchedAtMs < RATES_TTL_MS) return;
+    if (ratesLastFailedAtMs !== null && now - ratesLastFailedAtMs < RATES_REFRESH_FLOOR_MS) return;
+    backgroundRefreshInFlight = true;
+    const task = ensureRates(false).pipe(
+      Effect.asVoid,
+      Effect.ensuring(
+        Effect.sync(() => {
+          backgroundRefreshInFlight = false;
+        }),
+      ),
+    );
+    if (Option.isSome(serviceScope)) {
+      yield* Effect.forkIn(task, serviceScope.value);
+    } else {
+      yield* Effect.forkDetach(task);
+    }
+  });
+
   const refreshRates = ensureRates(true).pipe(
     Effect.map((current) => current.pricing),
     Effect.withSpan("ModelPricingService.refreshRates"),
@@ -169,7 +199,10 @@ export const make = Effect.gen(function* () {
   const priceRecord = Effect.fn("ModelPricingService.priceRecord")(function* (
     input: PriceRecordInput,
   ) {
-    const { rates: activeRates } = yield* ensureRates(false);
+    // Keep hot orchestration/finalization paths local-first: read disk cache synchronously and refresh rates offline in background.
+    yield* loadDiskCache();
+    yield* triggerBackgroundRefresh();
+    const activeRates = rates;
     const settings = yield* settingsService.getSettings.pipe(
       Effect.orElseSucceed(() => DEFAULT_SERVER_SETTINGS),
     );

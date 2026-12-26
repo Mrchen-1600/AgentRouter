@@ -40,6 +40,7 @@ import {
 } from "@agentrouter/client-runtime/state/task-graphs";
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentQuery } from "../../state/query";
+import { orchestrationEnvironment } from "../../state/orchestration";
 import { serverEnvironment } from "../../state/server";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { TraceDetailDrawer } from "./TraceDetailDrawer";
@@ -148,7 +149,7 @@ export default function AgentRouterGitTree({
       : null,
   );
   const threadCostQuery = useEnvironmentQuery(
-    serverEnvironment.threadCostSummary({
+    orchestrationEnvironment.threadCostSummary({
       environmentId: threadRef.environmentId,
       input: { threadId: threadRef.threadId, includeSubagents: true },
     }),

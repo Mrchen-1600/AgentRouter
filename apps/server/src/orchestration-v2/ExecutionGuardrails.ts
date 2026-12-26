@@ -18,7 +18,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import * as OutboundNotificationService from "../notifications/OutboundNotificationService.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as RunCostLedgerService from "../usage/RunCostLedgerService.ts";
@@ -114,10 +113,6 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const settings = yield* ServerSettings.ServerSettingsService;
   const costLedger = yield* Effect.serviceOption(RunCostLedgerService.RunCostLedgerService);
-  const notifications = yield* Effect.serviceOption(
-    OutboundNotificationService.OutboundNotificationService,
-  );
-  const notifiedBudgetAlerts = new Set<string>();
 
   const readSettings = settings.getSettings.pipe(
     Effect.orElseSucceed(() => DEFAULT_SERVER_SETTINGS),
@@ -140,24 +135,11 @@ const make = Effect.gen(function* () {
     readonly state: "warning" | "exceeded";
     readonly estimatedCostUsd: number;
     readonly totalTokens: number;
+    readonly maxCostUsd: number | null;
+    readonly maxTotalTokens: number | null;
   }) {
-    if (Option.isNone(notifications)) return;
-    const key = `${input.scopeKey}:${input.state}`;
-    if (notifiedBudgetAlerts.has(key)) return;
-    notifiedBudgetAlerts.add(key);
-    if (notifiedBudgetAlerts.size > 1024) notifiedBudgetAlerts.clear();
-    yield* notifications.value
-      .notify({
-        event: input.state === "exceeded" ? "budget.exceeded" : "budget.warning",
-        threadId: input.threadId,
-        projectId: input.projectId,
-        title:
-          input.state === "exceeded"
-            ? "Execution budget limit reached"
-            : "Execution budget warning",
-        summary: `Estimated cost $${input.estimatedCostUsd.toFixed(2)} · ${input.totalTokens.toLocaleString("en-US")} tokens.`,
-      })
-      .pipe(Effect.ignore);
+    if (Option.isNone(costLedger)) return;
+    yield* costLedger.value.notifyBudgetThreshold(input).pipe(Effect.ignore);
   });
 
   const enforceBudget = Effect.fnUntraced(function* (input: {
@@ -187,6 +169,8 @@ const make = Effect.gen(function* () {
         state: "exceeded",
         estimatedCostUsd: input.estimatedCostUsd,
         totalTokens: input.totalTokens,
+        maxCostUsd: budget.maxCostUsd,
+        maxTotalTokens: budget.maxTotalTokens,
       });
       return yield* new ExecutionGuardrailExceededError({
         kind: "max_cost_usd",
@@ -204,6 +188,8 @@ const make = Effect.gen(function* () {
         state: "exceeded",
         estimatedCostUsd: input.estimatedCostUsd,
         totalTokens: input.totalTokens,
+        maxCostUsd: budget.maxCostUsd,
+        maxTotalTokens: budget.maxTotalTokens,
       });
       return yield* new ExecutionGuardrailExceededError({
         kind: "max_total_tokens",
@@ -221,6 +207,8 @@ const make = Effect.gen(function* () {
         state: "warning",
         estimatedCostUsd: input.estimatedCostUsd,
         totalTokens: input.totalTokens,
+        maxCostUsd: budget.maxCostUsd,
+        maxTotalTokens: budget.maxTotalTokens,
       });
       return { state: "warning", budget };
     }

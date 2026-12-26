@@ -1,6 +1,8 @@
 import {
   ORCHESTRATION_V2_WS_METHODS,
+  WS_METHODS,
   type EnvironmentId,
+  type ThreadCostSummaryInput,
   type ThreadId,
   type OrchestrationV2ThreadLinkMetadata,
   type OrchestrationGetTurnDiffResult,
@@ -31,10 +33,12 @@ import { fetchEnvironmentThreadTranscript } from "./threadTranscriptHttp.ts";
 export function createOrchestrationEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | HttpClient.HttpClient | R, E>,
   options: {
-    /** Re-checks `threadTitles` when one of their threads leaves the shell. */
+    /** Re-checks `threadTitles` and `threadCostSummary` as threads change in the shell. */
     readonly shellState?: (
       environmentId: EnvironmentId,
-    ) => Atom.Atom<Pick<EnvironmentShellState, "removedAt">>;
+    ) => Atom.Atom<
+      Pick<EnvironmentShellState, "removedAt"> & Partial<Pick<EnvironmentShellState, "snapshot">>
+    >;
     /** Runs on each turn-range and full-thread diff the server answers. */
     readonly onCheckpointDiffAnswer?: QueryAnswerHandler<
       { readonly ignoreWhitespace?: boolean },
@@ -59,6 +63,37 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
     return Atom.make((get) => {
       const { removedAt } = get(state);
       return Math.max(-1, ...input.threadIds.map((threadId) => removedAt.get(threadId) ?? -1));
+    });
+  };
+  const refreshThreadCost = ({
+    environmentId,
+    input,
+  }: {
+    readonly environmentId: EnvironmentId;
+    readonly input: ThreadCostSummaryInput;
+  }) => {
+    if (shellState === undefined) return undefined;
+    const state = shellState(environmentId);
+    return Atom.make((get) => {
+      const snapshotOption = get(state).snapshot;
+      if (snapshotOption === undefined || Option.isNone(snapshotOption)) return "";
+      const threads = snapshotOption.value.threads;
+      const target = threads.find((thread) => thread.id === input.threadId);
+      const rootId = target?.lineage?.rootThreadId ?? input.threadId;
+      const includeSubagents = input.includeSubagents !== false;
+      const parts: string[] = [];
+      for (const thread of threads) {
+        const matches = includeSubagents
+          ? thread.id === rootId || thread.lineage?.rootThreadId === rootId
+          : thread.id === input.threadId;
+        if (!matches) continue;
+        if (thread.latestRunId !== null || thread.activeRunId !== null) {
+          parts.push(
+            `${thread.id}:${thread.latestRunId ?? ""}:${thread.activeRunId ?? ""}:${thread.status}`,
+          );
+        }
+      }
+      return [...parts].sort().join("|");
     });
   };
   return {
@@ -218,6 +253,13 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       tag: ORCHESTRATION_V2_WS_METHODS.getWorktreeThreadIds,
       staleTimeMs: 0,
       idleTtlMs: 0,
+    }),
+    threadCostSummary: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:thread-cost-summary",
+      tag: WS_METHODS.costLedgerGetThreadSummary,
+      staleTimeMs: 0,
+      idleTtlMs: 30_000,
+      refreshTrigger: refreshThreadCost,
     }),
   };
 }

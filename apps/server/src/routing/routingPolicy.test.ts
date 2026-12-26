@@ -232,4 +232,59 @@ describe("routingPolicy", () => {
     expect(decision?.strategy).toBe("explicit");
     expect(decision?.selection.instanceId).toBe("claude-1");
   });
+
+  it("never pool-switches across different drivers even when they expose the same model slug", () => {
+    const claudePrimary = makeProvider({
+      instanceId: "claudeAgent",
+      driver: "claudeAgent",
+      models: ["claude-sonnet-4-5"],
+      usedPercent: 92,
+      resetsInMins: 120,
+    });
+    const cursorAlt = makeProvider({
+      instanceId: "cursor",
+      driver: "cursor",
+      models: ["claude-sonnet-4-5"],
+      usedPercent: 5,
+      resetsInMins: 120,
+    });
+
+    const settings: ServerSettings = {
+      ...DEFAULT_SERVER_SETTINGS,
+      providerInstances: {
+        [ProviderInstanceId.make("claudeAgent")]: {
+          driver: ProviderDriverKind.make("claudeAgent"),
+          enabled: true,
+        },
+        [ProviderInstanceId.make("cursor")]: {
+          driver: ProviderDriverKind.make("cursor"),
+          enabled: true,
+        },
+      },
+      modelRouting: {
+        ...DEFAULT_SERVER_SETTINGS.modelRouting,
+        tiers: {
+          fast: null,
+          balanced: {
+            instanceId: ProviderInstanceId.make("claudeAgent"),
+            model: "claude-sonnet-4-5",
+            options: [{ id: "effort", value: "high" }],
+          },
+          strong: null,
+        },
+      },
+    };
+
+    const decision = resolveModelRouting({
+      settings,
+      providers: [claudePrimary, cursorAlt],
+      now: NOW,
+      taskKind: "task_graph_node",
+      roleId: "implementation",
+    });
+
+    expect(decision?.strategy).toBe("tier_policy");
+    expect(decision?.selection.instanceId).toBe("claudeAgent");
+    expect(decision?.selection.model).toBe("claude-sonnet-4-5");
+  });
 });

@@ -1129,6 +1129,25 @@ const make = Effect.gen(function* () {
                   const maxRounds = node.verifyMaxRounds ?? 2;
                   const currentRound = current.verifyRound ?? 0;
                   if (currentRound < maxRounds) {
+                    const verifyBudget = yield* checkGraphBudget(g);
+                    if (!verifyBudget.ok) {
+                      g = yield* put(
+                        setNode(g, {
+                          ...withoutVerifying,
+                          state: "failed",
+                          failureKind: "budget_exceeded",
+                          completedAt: nowIso,
+                          verification: report,
+                          stage: "已达到任务图预算上限，停止节点自检回炉",
+                          result: verifyBudget.message,
+                        }),
+                      );
+                      yield* advance(g);
+                      return;
+                    }
+                    if (verifyBudget.warning && !g.budgetWarningSent) {
+                      g = yield* put({ ...g, budgetWarningSent: true });
+                    }
                     const nextRound = currentRound + 1;
                     const sentFix = yield* threads
                       .sendToThread({
@@ -2397,6 +2416,91 @@ const make = Effect.gen(function* () {
           );
         }
         if (!old || old.phase === "draft") return yield* fail("任务图尚未启动。");
+        if (action.type === "update_budget") {
+          if (old.phase === "completed") return yield* fail("任务图已完成，无需调整预算。");
+          const {
+            maxCostUsd: _oldCost,
+            maxTotalTokens: _oldTokens,
+            budgetSoftAlertPercent: _oldSoft,
+            ...basePlan
+          } = old.plan;
+          const nextSoft = action.budgetSoftAlertPercent ?? old.plan.budgetSoftAlertPercent;
+          const nextPlan: GraphPlan = {
+            ...basePlan,
+            ...(action.maxCostUsd !== null ? { maxCostUsd: action.maxCostUsd } : {}),
+            ...(action.maxTotalTokens !== null ? { maxTotalTokens: action.maxTotalTokens } : {}),
+            ...(nextSoft !== undefined ? { budgetSoftAlertPercent: nextSoft } : {}),
+          };
+          const { budgetWarningSent: _clearedWarning, ...baseRecord } = old;
+          let candidate: GraphRecord = {
+            ...baseRecord,
+            plan: nextPlan,
+            lastChange,
+          };
+          const resumeBlocked = action.resumeBlockedNodes !== false;
+          const archived: GraphAttempt[] = [];
+          if (resumeBlocked) {
+            const budgetCheck = yield* checkGraphBudget(candidate);
+            if (!budgetCheck.ok) {
+              return yield* fail(
+                `新预算上限仍低于当前累计消耗：${budgetCheck.message}`,
+                "GRAPH_GUARDRAIL_EXCEEDED",
+              );
+            }
+            if (budgetCheck.warning) {
+              candidate = { ...candidate, budgetWarningSent: true };
+            }
+            const resumedNodeIds: string[] = [];
+            const nextAttempts = candidate.attempts.map((attempt): GraphAttempt => {
+              if (attempt.state !== "failed" || attempt.failureKind !== "budget_exceeded") {
+                return attempt;
+              }
+              resumedNodeIds.push(attempt.id);
+              if (attempt.child) {
+                archived.push(attempt);
+                const planNode = nextPlan.nodes.find((item) => item.id === attempt.id);
+                const kind = planNode ? graphNodeKind(planNode) : (attempt.nodeKind ?? "agent");
+                return {
+                  id: attempt.id,
+                  ...(kind === "agent" ? {} : { nodeKind: kind }),
+                  model: attempt.model,
+                  rolePrompt: attempt.rolePrompt,
+                  ...(attempt.renderedRolePrompt ? { renderedRolePrompt: true } : {}),
+                  roleLabel: attempt.roleLabel,
+                  mode: attempt.mode,
+                  attempt: attempt.attempt + 1,
+                  state: "pending",
+                  stage: "预算已调整，重新排队执行",
+                };
+              }
+              const {
+                completedAt: _ca,
+                failureKind: _fk,
+                result: _res,
+                nextRetryAt: _nr,
+                ...cleanAttempt
+              } = attempt;
+              return {
+                ...cleanAttempt,
+                state: "pending",
+                stage: "预算已调整，等待继续执行",
+              };
+            });
+            candidate = { ...candidate, attempts: nextAttempts };
+            for (const nodeId of resumedNodeIds) {
+              candidate = resetSkippedDependents(candidate, nodeId);
+            }
+            if (resumedNodeIds.length > 0) {
+              candidate = {
+                ...candidate,
+                phase: "active",
+                generation: old.generation + 1,
+              };
+            }
+          }
+          const saved = yield* put(candidate, archived.length > 0 ? archived : undefined);
+          return resumeBlocked ? yield* advance(saved) : saved;
+        }
         if (!old.completionRule && (action.type !== "cancel" || old.phase === "completed"))
           return yield* fail("历史运行没有显式交接，请复制为新草稿。");
         const n = old.attempts.find((a) => a.id === action.node);

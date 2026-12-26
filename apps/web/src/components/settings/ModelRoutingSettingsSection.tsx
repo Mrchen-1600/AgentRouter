@@ -80,6 +80,7 @@ export function ModelRoutingSettingsSection() {
     updateSettings({
       modelRouting: {
         tiers: {
+          ...routing.tiers,
           [tier]: matched.selection,
         },
       },

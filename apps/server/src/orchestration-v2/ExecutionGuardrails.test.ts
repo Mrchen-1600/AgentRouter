@@ -18,7 +18,6 @@ import * as TestClock from "effect/testing/TestClock";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
-import * as OutboundNotificationService from "../notifications/OutboundNotificationService.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as RunCostLedgerService from "../usage/RunCostLedgerService.ts";
@@ -37,7 +36,6 @@ function makeHarness(input: {
   readonly guardrails: ExecutionGuardrailsSettings;
   readonly shells?: ReadonlyMap<ThreadId, OrchestrationV2ThreadShell>;
   readonly costLedger?: Partial<RunCostLedgerService.RunCostLedgerService["Service"]>;
-  readonly onNotify?: (payload: OutboundNotificationService.OutboundNotificationPayload) => void;
   readonly onInterrupt?: (args: {
     readonly threadId: ThreadId;
     readonly runId: RunId;
@@ -73,27 +71,14 @@ function makeHarness(input: {
       }),
   } as unknown as ThreadManagement.ThreadManagementService["Service"]);
 
-  const optionalLayers = [
-    ...(input.costLedger
-      ? [
-          Layer.succeed(
-            RunCostLedgerService.RunCostLedgerService,
-            input.costLedger as unknown as RunCostLedgerService.RunCostLedgerService["Service"],
-          ),
-        ]
-      : []),
-    ...(input.onNotify
-      ? [
-          Layer.succeed(OutboundNotificationService.OutboundNotificationService, {
-            notify: (payload: OutboundNotificationService.OutboundNotificationPayload) =>
-              Effect.sync(() => {
-                input.onNotify?.(payload);
-                return true;
-              }),
-          } as unknown as OutboundNotificationService.OutboundNotificationService["Service"]),
-        ]
-      : []),
-  ];
+  const optionalLayers = input.costLedger
+    ? [
+        Layer.succeed(RunCostLedgerService.RunCostLedgerService, {
+          notifyBudgetThreshold: () => Effect.void,
+          ...input.costLedger,
+        } as unknown as RunCostLedgerService.RunCostLedgerService["Service"]),
+      ]
+    : [];
 
   return executionGuardrailsLayer.pipe(
     Layer.provide(
@@ -250,7 +235,7 @@ it.effect("enforces maxTurnsPerThread and interrupts runs exceeding maxRunWallCl
 it.effect("enforces cost and token budget soft warnings and hard gates on thread and graph", () =>
   Effect.gen(function* () {
     const threadId = ThreadId.make("budget-thread");
-    const notifications: OutboundNotificationService.OutboundNotificationPayload[] = [];
+    const notifications: RunCostLedgerService.BudgetNotificationInput[] = [];
     let currentCostUsd = 8.5;
     let currentTotalTokens = 400_000;
 
@@ -269,8 +254,11 @@ it.effect("enforces cost and token budget soft warnings and hard gates on thread
         maxTotalTokensPerThread: 1_000_000,
         budgetSoftAlertPercent: 80,
       },
-      onNotify: (payload) => notifications.push(payload),
       costLedger: {
+        notifyBudgetThreshold: (payload) =>
+          Effect.sync(() => {
+            notifications.push(payload);
+          }),
         getThreadSummary: () =>
           Effect.succeed({
             threadId,
@@ -313,14 +301,11 @@ it.effect("enforces cost and token budget soft warnings and hard gates on thread
     yield* Effect.gen(function* () {
       const guardrails = yield* ExecutionGuardrails;
 
-      // At 85% of $10 -> allowed, emits one soft warning notification.
+      // At 85% of $10 -> allowed, forwards soft warning with active cap tuple to ledger notifier.
       yield* guardrails.assertCanStartThreadRun({ threadId, projectId });
       assert.equal(notifications.length, 1);
-      assert.equal(notifications[0]?.event, "budget.warning");
-
-      // Repeated check does not spam duplicate warning.
-      yield* guardrails.assertCanStartThreadRun({ threadId, projectId });
-      assert.equal(notifications.length, 1);
+      assert.equal(notifications[0]?.state, "warning");
+      assert.equal(notifications[0]?.maxCostUsd, 10);
 
       // Graph override limit of $8 -> blocked with max_cost_usd.
       const graphFailure = yield* Effect.flip(

@@ -265,6 +265,17 @@ export function planScopedSettingsPatch(
                   continue;
                 }
                 const base: unknown = effective[key as keyof ServerSettings];
+                // Preserve sibling tier selections when patching a single tier at project scope.
+                if (key === "modelRouting" && isPlainObject(value) && isPlainObject(base)) {
+                  const baseTiers = isPlainObject(base.tiers) ? base.tiers : {};
+                  const valueTiers = isPlainObject(value.tiers) ? value.tiers : undefined;
+                  next[key] = {
+                    ...base,
+                    ...value,
+                    ...(valueTiers !== undefined ? { tiers: { ...baseTiers, ...valueTiers } } : {}),
+                  };
+                  continue;
+                }
                 // A new model must not inherit the previous model's options.
                 if (
                   isPlainObject(value) &&

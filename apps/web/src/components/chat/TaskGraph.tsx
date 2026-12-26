@@ -98,6 +98,83 @@ import {
   DialogTrigger,
 } from "../ui/dialog";
 
+function OptionalNumberInput({
+  value,
+  min,
+  max,
+  step,
+  allowDecimal,
+  placeholder,
+  disabled,
+  ariaLabel,
+  onCommit,
+}: {
+  value: number | undefined;
+  min: number;
+  max: number;
+  step?: number;
+  allowDecimal?: boolean;
+  placeholder?: string;
+  disabled?: boolean;
+  ariaLabel?: string;
+  onCommit: (next: number | undefined) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const display = draft ?? (value === undefined ? "" : String(value));
+
+  const parseValue = (rawValue: string): number | undefined => {
+    const trimmed = rawValue.trim();
+    if (trimmed === "") return undefined;
+    const parsed = allowDecimal ? Number.parseFloat(trimmed) : Number.parseInt(trimmed, 10);
+    if (!Number.isFinite(parsed) || parsed < min) return undefined;
+    return Math.min(max, allowDecimal ? Math.round(parsed * 100) / 100 : parsed);
+  };
+
+  return (
+    <Input
+      size="sm"
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      value={display}
+      onChange={(event) => {
+        const raw = event.target.value;
+        setDraft(raw);
+        if (raw.trim() === "") {
+          if (value !== undefined) onCommit(undefined);
+          return;
+        }
+        const parsed = parseValue(raw);
+        if (parsed !== undefined && parsed !== value) {
+          onCommit(parsed);
+        }
+      }}
+      onBlur={(event) => {
+        const raw = event.target.value;
+        const trimmed = raw.trim();
+        if (trimmed === "") {
+          if (value !== undefined) onCommit(undefined);
+        } else {
+          const parsed = parseValue(trimmed);
+          if (parsed !== undefined && parsed !== value) {
+            onCommit(parsed);
+          }
+        }
+        setDraft(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
 const WORKSPACES = {
   shared: "共享父工作区",
   worktree: "独立 Git 工作区",
@@ -800,6 +877,12 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
   const [quickPrompt, setQuickPrompt] = useState("");
   const [plannerModelKey, setPlannerModelKey] = useState("");
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [adjustBudgetOpen, setAdjustBudgetOpen] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState<{
+    maxCostUsd: number | undefined;
+    maxTotalTokens: number | undefined;
+  }>({ maxCostUsd: undefined, maxTotalTokens: undefined });
+  const [budgetDialogError, setBudgetDialogError] = useState("");
   const [savePlaybookOpen, setSavePlaybookOpen] = useState(false);
   const [loadPlaybookOpen, setLoadPlaybookOpen] = useState(false);
   const [savedHint, setSavedHint] = useState("");
@@ -1292,6 +1375,55 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                   {graphCost.budget.state === "exceeded" ? "超出预算" : "预算预警"}
                 </span>
               )}
+              {record.phase !== "completed" &&
+                operate &&
+                (graphCost?.budget !== null ||
+                  record.attempts.some((item) => item.failureKind === "budget_exceeded")) && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={
+                      graphCost?.budget?.state === "exceeded" ||
+                      record.attempts.some((item) => item.failureKind === "budget_exceeded")
+                        ? "secondary"
+                        : "ghost-muted"
+                    }
+                    disabled={busy}
+                    onClick={() => {
+                      const spentUsd = graphCost?.summary.estimatedCostUsd ?? 0;
+                      const currentUsd =
+                        record.plan.maxCostUsd ?? graphCost?.budget?.maxCostUsd ?? undefined;
+                      const suggestedUsd =
+                        graphCost?.budget?.state === "exceeded" && currentUsd !== undefined
+                          ? Math.min(
+                              10_000,
+                              Math.ceil(Math.max(spentUsd, currentUsd) * 1.5 * 100) / 100,
+                            )
+                          : record.plan.maxCostUsd;
+                      const spentTokens = graphCost?.summary.totalTokens ?? 0;
+                      const currentTokens =
+                        record.plan.maxTotalTokens ??
+                        graphCost?.budget?.maxTotalTokens ??
+                        undefined;
+                      const suggestedTokens =
+                        graphCost?.budget?.state === "exceeded" && currentTokens !== undefined
+                          ? Math.min(
+                              1_000_000_000,
+                              Math.ceil((Math.max(spentTokens, currentTokens) * 1.5) / 10_000) *
+                                10_000,
+                            )
+                          : record.plan.maxTotalTokens;
+                      setBudgetDraft({
+                        maxCostUsd: suggestedUsd,
+                        maxTotalTokens: suggestedTokens,
+                      });
+                      setBudgetDialogError("");
+                      setAdjustBudgetOpen(true);
+                    }}
+                  >
+                    调整预算
+                  </Button>
+                )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {attention && attention.attentionNodes.length > 0 && (
@@ -1571,48 +1703,32 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                         />
                       </Field>
                       <Field label="整图估算费用上限（USD）">
-                        <Input
-                          size="sm"
-                          type="number"
+                        <OptionalNumberInput
                           min={0.01}
                           max={10000}
                           step={0.5}
+                          allowDecimal
                           placeholder="沿用项目默认"
                           disabled={!operate || busy}
-                          value={plan.maxCostUsd ?? ""}
-                          onChange={(event) => {
-                            const raw = event.target.value.trim();
-                            const parsed = raw === "" ? undefined : Number.parseFloat(raw);
+                          value={plan.maxCostUsd}
+                          onCommit={(next) => {
                             const { maxCostUsd: _prev, ...rest } = plan;
-                            updatePlan(
-                              parsed !== undefined && Number.isFinite(parsed) && parsed > 0
-                                ? {
-                                    ...rest,
-                                    maxCostUsd: Math.min(10000, Math.round(parsed * 100) / 100),
-                                  }
-                                : rest,
-                            );
+                            updatePlan(next !== undefined ? { ...rest, maxCostUsd: next } : rest);
                           }}
                         />
                       </Field>
                       <Field label="整图总 Token 上限">
-                        <Input
-                          size="sm"
-                          type="number"
+                        <OptionalNumberInput
                           min={1000}
                           max={1000000000}
                           step={10000}
                           placeholder="沿用项目默认"
                           disabled={!operate || busy}
-                          value={plan.maxTotalTokens ?? ""}
-                          onChange={(event) => {
-                            const raw = event.target.value.trim();
-                            const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                          value={plan.maxTotalTokens}
+                          onCommit={(next) => {
                             const { maxTotalTokens: _prev, ...rest } = plan;
                             updatePlan(
-                              parsed !== undefined && Number.isFinite(parsed) && parsed >= 1000
-                                ? { ...rest, maxTotalTokens: Math.min(1_000_000_000, parsed) }
-                                : rest,
+                              next !== undefined ? { ...rest, maxTotalTokens: next } : rest,
                             );
                           }}
                         />
@@ -1736,6 +1852,98 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
               onClick={() => void handleConfirmClear()}
             >
               {action === "clear" ? "清空中…" : "确认清空"}
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
+      <Dialog open={adjustBudgetOpen} onOpenChange={setAdjustBudgetOpen}>
+        <DialogPopup className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>调整任务图预算上限</DialogTitle>
+            <DialogDescription>
+              当前累计消耗：
+              {graphCost
+                ? `${formatTokens(graphCost.summary.totalTokens)} tok${
+                    graphCost.summary.costSource !== "unpriced"
+                      ? ` · ${formatUsd(graphCost.summary.estimatedCostUsd)}`
+                      : ""
+                  }`
+                : "暂无统计"}
+              。提高上限后将自动恢复因超预算暂停的节点。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel>
+            <div className="space-y-3">
+              <Field label="估算费用上限（USD，留空沿用项目默认）">
+                <OptionalNumberInput
+                  min={0.01}
+                  max={10000}
+                  step={0.5}
+                  allowDecimal
+                  placeholder="沿用项目默认"
+                  disabled={busy}
+                  value={budgetDraft.maxCostUsd}
+                  onCommit={(maxCostUsd) => setBudgetDraft((prev) => ({ ...prev, maxCostUsd }))}
+                />
+              </Field>
+              <Field label="总 Token 上限（留空沿用项目默认）">
+                <OptionalNumberInput
+                  min={1000}
+                  max={1000000000}
+                  step={10000}
+                  placeholder="沿用项目默认"
+                  disabled={busy}
+                  value={budgetDraft.maxTotalTokens}
+                  onCommit={(maxTotalTokens) =>
+                    setBudgetDraft((prev) => ({ ...prev, maxTotalTokens }))
+                  }
+                />
+              </Field>
+              {budgetDialogError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {budgetDialogError}
+                </p>
+              ) : null}
+            </div>
+          </DialogPanel>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setAdjustBudgetOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              disabled={busy || !operate || !record}
+              onClick={async () => {
+                if (!record) return;
+                setAction("update_budget");
+                setBudgetDialogError("");
+                const res = await change({
+                  environmentId: p.environmentId,
+                  input: {
+                    ...address,
+                    revision: record.revision,
+                    action: {
+                      type: "update_budget",
+                      maxCostUsd: budgetDraft.maxCostUsd ?? null,
+                      maxTotalTokens: budgetDraft.maxTotalTokens ?? null,
+                      resumeBlockedNodes: true,
+                    },
+                  },
+                });
+                setAction(null);
+                if (res._tag === "Failure") {
+                  setBudgetDialogError(String(squashAtomCommandFailure(res)));
+                  return;
+                }
+                setAdjustBudgetOpen(false);
+              }}
+            >
+              {action === "update_budget" ? "保存中…" : "保存并继续执行"}
             </Button>
           </DialogFooter>
         </DialogPopup>

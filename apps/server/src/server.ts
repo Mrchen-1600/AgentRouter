@@ -517,7 +517,6 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
   Layer.provide(layerCustomAutomationService),
   Layer.provide(layerFileMetadataService),
   Layer.provide(layerRunCostLedger),
-  Layer.provide(layerOutboundNotificationService),
   Layer.provide(
     RunFinalizationService.layerObserver.pipe(
       Layer.provide(ProjectionStoreV2.layer),

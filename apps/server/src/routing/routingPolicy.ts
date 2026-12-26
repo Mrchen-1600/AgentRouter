@@ -227,11 +227,8 @@ export function resolveModelRouting(input: ResolveModelRoutingInput): RoutingDec
     let bestScore = currentScore;
     for (const candidateProvider of input.providers) {
       if (candidateProvider.instanceId === selection.instanceId) continue;
-      if (
-        currentProvider !== undefined &&
-        candidateProvider.driver !== currentProvider.driver &&
-        !candidateProvider.models.some((entry) => entry.slug === selection.model)
-      ) {
+      // Pool switching stays within the same driver so sandbox, hooks, MCP, and options remain compatible.
+      if (currentProvider !== undefined && candidateProvider.driver !== currentProvider.driver) {
         continue;
       }
       const candidateSelection: ModelSelection = {
