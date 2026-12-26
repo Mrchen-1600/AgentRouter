@@ -1910,6 +1910,10 @@ code {
 
 /* Chat markdown rendering */
 
+.chat-markdown {
+  line-height: 1.72;
+}
+
 .chat-markdown > :first-child {
   margin-top: 0;
 }
@@ -2278,7 +2282,7 @@ code {
    flush with the surrounding prose. */
 .chat-markdown th,
 .chat-markdown td {
-  padding: 0.45rem 0.75rem;
+  padding: 0.6rem 0.75rem;
   text-wrap: pretty;
   text-align: start;
   vertical-align: top;
@@ -2293,13 +2297,19 @@ code {
 }
 
 .chat-markdown thead th {
-  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 60%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 65%, transparent);
   padding-block: 0.55rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
 }
 
 .chat-markdown tbody td {
-  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 60%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 55%, transparent);
+}
+
+.chat-markdown tbody tr:last-child td {
+  border-bottom: none;
 }
 
 /* Caps a long path, URL, or chip at 24rem; text past the cap wraps. */

@@ -422,13 +422,9 @@ export function DraftHeroHeadline({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
+    <div className="mx-auto flex w-full max-w-2xl flex-col items-center pb-2">
       {hasResolvedProject && !isScratchDraft ? (
-        <DraftHeroProjectHeading
-          projectName={activeProjectTitle ?? t("draftHeroHeadline.chooseProject")}
-        >
-          {projectSelector}
-        </DraftHeroProjectHeading>
+        <DraftHeroProjectHeading>{projectSelector}</DraftHeroProjectHeading>
       ) : (
         <h1 className="w-full text-center font-semibold text-2xl tracking-tight text-foreground sm:text-3xl">
           {isScratchDraft ? (
@@ -444,7 +440,7 @@ export function DraftHeroHeadline({
         </h1>
       )}
       {scratchWorkspaceRoot === null ? null : (
-        <p className="mt-2 flex h-6 w-full items-center justify-center text-sm">
+        <p className="mt-2.5 flex h-6 w-full items-center justify-center text-xs text-muted-foreground">
           {isScratchDraft ? projectSelector : orStartWithoutProject}
         </p>
       )}

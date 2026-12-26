@@ -501,10 +501,10 @@ export default function AgentRouterGitTree({
                     {laneProvider ? (
                       <span
                         className={cn(
-                          "inline-flex max-w-full items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-3xs font-medium ring-1",
+                          "inline-flex max-w-full items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-3xs font-medium",
                           lane.isSubagent
-                            ? "bg-guest-surface text-guest-foreground ring-guest/25"
-                            : "bg-primary/10 text-primary ring-primary/20",
+                            ? "bg-guest-surface text-guest-foreground"
+                            : "bg-primary/10 text-primary",
                         )}
                       >
                         {lane.isSubagent ? (
@@ -516,7 +516,7 @@ export default function AgentRouterGitTree({
                       </span>
                     ) : null}
                     {showSeparateModel ? (
-                      <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-muted/85 px-1.5 py-0.5 text-3xs font-medium text-foreground/85 ring-1 ring-border/50">
+                      <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-secondary px-1.5 py-0.5 text-3xs font-medium text-foreground/85">
                         {!laneProvider ? (
                           lane.isSubagent ? (
                             <BotIcon
@@ -571,7 +571,7 @@ export default function AgentRouterGitTree({
           <div className="relative space-y-1">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute top-4 bottom-4 left-5 w-px bg-border/80"
+              className="pointer-events-none absolute top-4 bottom-4 left-4.5 w-px bg-border/85"
             />
             {visibleEvents.map((event) => {
               const style = resolveTraceNodeStyle(event);
@@ -603,17 +603,17 @@ export default function AgentRouterGitTree({
                     className={cn(
                       "group relative flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 text-left transition-colors",
                       compact && "items-center py-1.5",
-                      isSelected ? "bg-secondary" : "hover:bg-accent/55",
+                      isSelected ? "bg-card shadow-2xs" : "hover:bg-accent/55",
                     )}
                   >
                     <span
                       className={cn(
-                        "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-lg bg-background ring-2 ring-background",
+                        "relative z-10 flex size-5 shrink-0 items-center justify-center rounded-full",
                         !compact && "mt-0.5",
                         style.badgeClass,
                       )}
                     >
-                      <Icon className="size-3.5" aria-hidden="true" />
+                      <Icon className="size-3" aria-hidden="true" />
                     </span>
 
                     <div className="min-w-0 flex-1">

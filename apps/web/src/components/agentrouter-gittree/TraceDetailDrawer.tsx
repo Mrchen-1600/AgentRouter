@@ -196,7 +196,7 @@ export function TraceDetailDrawer({
             <div className="text-2xs font-medium text-muted-foreground">
               {t("gittree.sectionFiles")}
             </div>
-            <div className="divide-y divide-border/50 overflow-hidden rounded-lg border border-border/70 bg-muted/25">
+            <div className="divide-y divide-border/50 overflow-hidden rounded-lg bg-muted/50">
               {detail.changedFiles.map((file) => (
                 <div
                   key={`${file.operation}:${file.path}`}

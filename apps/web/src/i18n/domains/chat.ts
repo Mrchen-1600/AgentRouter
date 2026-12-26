@@ -594,4 +594,8 @@ export const chatMessages = {
   "draftHero.whatShouldWeBuildIn": { en: "What should we build in", "zh-CN": "今天想做什么：" },
   "draftHero.inConnector": { en: " in", "zh-CN": "：" },
   "draftHero.questionMark": { en: "?", "zh-CN": "？" },
+  "draftHero.subtitle": {
+    en: "Describe a task, reference files with @, or switch to TaskGraph for multi-agent work.",
+    "zh-CN": "描述你的目标、用 @ 引用项目文件，或在顶部切换任务图进行多 Agent 协同。",
+  },
 } as const satisfies MessageCatalog;

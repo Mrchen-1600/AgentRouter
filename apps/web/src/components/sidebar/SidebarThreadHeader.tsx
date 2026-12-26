@@ -11,6 +11,7 @@ import { cn } from "~/lib/utils";
 import { useDomainI18n } from "../../i18n";
 import { sidebarMessages } from "../../i18n/domains/sidebar";
 import { Button } from "../ui/button";
+import { Kbd } from "../ui/kbd";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
@@ -69,80 +70,119 @@ export function SidebarThreadHeader({
     : t("header.newThreadInCurrentProjectHint");
 
   return (
-    <div className="flex items-center gap-1">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg bg-sidebar-control-surface px-2.5 py-1.5 text-sm font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-active focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/50">
-        <SearchIcon className="size-3.5 shrink-0 text-(--sidebar-icon-color)" />
-        <SidebarInput
-          ref={searchInputRef}
-          nativeInput
-          type="search"
-          value={searchQuery}
-          onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
-          onKeyDown={onSearchKeyDown}
-          placeholder={t("header.searchPlaceholder")}
-          aria-label={t("header.searchAriaLabel")}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={resultsVisible}
-          aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
-          aria-activedescendant={
-            activeResultExists
-              ? `sidebar-thread-search-result-${activeSearchResultIndex}`
-              : undefined
-          }
-          className="min-w-0 flex-1"
-        />
-        {isSearching ? (
-          <Button
-            type="button"
-            size="icon-micro"
-            variant="ghost-muted"
-            className="shrink-0"
-            aria-label={t("header.clearSearch")}
-            onClick={() => {
-              onClearSearch();
-              searchInputRef.current?.focus();
-            }}
-          >
-            <XIcon className="size-3" />
-          </Button>
-        ) : null}
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-1">
+        <div className="flex h-8.5 min-w-0 flex-1 items-center gap-2 rounded-lg bg-sidebar-control-surface px-2.5 py-1.5 text-sm font-normal text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-active focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/40">
+          <SearchIcon className="size-3.5 shrink-0 text-(--sidebar-icon-color)" />
+          <SidebarInput
+            ref={searchInputRef}
+            nativeInput
+            type="search"
+            value={searchQuery}
+            onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
+            onKeyDown={onSearchKeyDown}
+            placeholder={t("header.searchPlaceholder")}
+            aria-label={t("header.searchAriaLabel")}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={resultsVisible}
+            aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
+            aria-activedescendant={
+              activeResultExists
+                ? `sidebar-thread-search-result-${activeSearchResultIndex}`
+                : undefined
+            }
+            className="min-w-0 flex-1"
+          />
+          {isSearching ? (
+            <Button
+              type="button"
+              size="icon-micro"
+              variant="ghost-muted"
+              className="shrink-0"
+              aria-label={t("header.clearSearch")}
+              onClick={() => {
+                onClearSearch();
+                searchInputRef.current?.focus();
+              }}
+            >
+              <XIcon className="size-3" />
+            </Button>
+          ) : null}
+        </div>
+        {hasProjects ? <div className="flex shrink-0 items-center">{projectScope}</div> : null}
       </div>
-      <div className="flex shrink-0 items-center">
-        {onOpenKnowledge ? (
-          <SidebarHeaderIconButton
-            label={t("header.knowledge")}
-            onClick={onOpenKnowledge}
-            variant={knowledgeActive ? "outline" : "default"}
+
+      <nav aria-label={t("header.newThread")} className="flex flex-col gap-0.5">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                disabled={newThreadDisabled}
+                onClick={onNewThread}
+                className="flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-normal text-sidebar-foreground/85 outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45"
+              />
+            }
           >
-            <BookOpenIcon />
-          </SidebarHeaderIconButton>
-        ) : null}
-        {hasProjects ? (
-          projectScope
-        ) : (
-          <SidebarHeaderIconButton label={t("header.addProject")} onClick={onNewProject}>
-            <FolderPlusIcon />
-          </SidebarHeaderIconButton>
-        )}
-        <SidebarHeaderIconButton
-          label={t("header.newThread")}
-          tooltip={
-            showNewThreadInProjectHint ? (
+            <SquarePenIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 text-sidebar-muted-foreground"
+            />
+            <span className="min-w-0 flex-1 truncate">{t("header.newThread")}</span>
+            {newThreadShortcutLabel ? (
+              <Kbd className="shrink-0">{newThreadShortcutLabel}</Kbd>
+            ) : null}
+          </TooltipTrigger>
+          <TooltipPopup side="right">
+            {showNewThreadInProjectHint ? (
               <span className="flex flex-col gap-0.5">
                 <span>{newThreadLabel}</span>
                 <span className="text-muted-foreground">{newThreadInCurrentProjectHint}</span>
               </span>
             ) : (
               newThreadLabel
-            )
-          }
-          disabled={newThreadDisabled}
-          onClick={onNewThread}
-        >
-          <SquarePenIcon />
-        </SidebarHeaderIconButton>
-      </div>
+            )}
+          </TooltipPopup>
+        </Tooltip>
+
+        {onOpenKnowledge ? (
+          <button
+            type="button"
+            aria-current={knowledgeActive ? "page" : undefined}
+            onClick={onOpenKnowledge}
+            className={cn(
+              "relative flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              knowledgeActive
+                ? "bg-sidebar-row-active font-medium text-sidebar-foreground shadow-2xs before:pointer-events-none before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-foreground"
+                : "font-normal text-sidebar-foreground/85 hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
+            )}
+          >
+            <BookOpenIcon
+              aria-hidden="true"
+              className={cn(
+                "size-4 shrink-0",
+                knowledgeActive ? "text-sidebar-foreground" : "text-sidebar-muted-foreground",
+              )}
+            />
+            <span className="min-w-0 flex-1 truncate">{t("header.knowledge")}</span>
+          </button>
+        ) : null}
+
+        {!hasProjects ? (
+          <button
+            type="button"
+            onClick={onNewProject}
+            className="flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-normal text-sidebar-foreground/85 outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <FolderPlusIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 text-sidebar-muted-foreground"
+            />
+            <span className="min-w-0 flex-1 truncate">{t("header.addProject")}</span>
+          </button>
+        ) : null}
+      </nav>
     </div>
   );
 }

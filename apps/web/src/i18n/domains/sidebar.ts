@@ -73,6 +73,9 @@ export const sidebarMessages = {
   "chrome.settings": { en: "Settings", "zh-CN": "设置" },
   "chrome.pullRequests": { en: "Pull requests", "zh-CN": "PR 列表" },
   "chrome.usage": { en: "Usage", "zh-CN": "用量" },
+  "chrome.themeSwitchAria": { en: "Appearance theme", "zh-CN": "切换浅色或深色外观" },
+  "chrome.themeLight": { en: "Light", "zh-CN": "浅色" },
+  "chrome.themeDark": { en: "Dark", "zh-CN": "深色" },
 
   "folder.dot.attention": { en: ", needs you", "zh-CN": "，需要你处理" },
   "folder.dot.failed": { en: ", failed", "zh-CN": "，失败" },
@@ -87,7 +90,7 @@ export const sidebarMessages = {
     en: "New thread ({shortcut})",
     "zh-CN": "新建会话（{shortcut}）",
   },
-  "header.searchPlaceholder": { en: "Search", "zh-CN": "搜索" },
+  "header.searchPlaceholder": { en: "Search threads…", "zh-CN": "搜索会话…" },
   "header.searchAriaLabel": { en: "Search threads", "zh-CN": "搜索会话" },
   "header.clearSearch": { en: "Clear thread search", "zh-CN": "清除会话搜索" },
   "header.addProject": { en: "Add project", "zh-CN": "添加项目" },
