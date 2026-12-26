@@ -405,12 +405,17 @@ export function getStandardThemeColors(appearance: ThemeAppearance): ThemeColors
 }
 
 const STANDARD_WEB_PAINTED_COLORS: Record<ThemeAppearance, Partial<ThemeColors>> = {
-  light: { canvas: "#ffffff", surfaceRaised: "#fefefe", messageSurface: "#e4f1fb" },
+  light: {
+    canvas: "#fbfbf9",
+    surface: "#ffffff",
+    surfaceRaised: "#ffffff",
+    messageSurface: "#efefe9",
+  },
   dark: {
-    canvas: "#11131b",
-    surface: "#151823",
-    surfaceRaised: "#171a26",
-    messageSurface: "#1b3146",
+    canvas: "#1c1e22",
+    surface: "#22252b",
+    surfaceRaised: "#23262c",
+    messageSurface: "#252830",
   },
 };
 
