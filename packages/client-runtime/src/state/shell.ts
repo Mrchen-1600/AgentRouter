@@ -33,6 +33,7 @@ import * as ShellSnapshotLoader from "./shellSnapshotHttp.ts";
 import type { DeferredShellSnapshot } from "./shellPullRequests.ts";
 import {
   applyShellStreamEvents,
+  applyThreadRefresh,
   type ShellStreamEvent,
   mergeShellSnapshotProjects,
   reuseUnchangedThreadShells,
@@ -298,6 +299,21 @@ export const makeEnvironmentShellState = Effect.fn("EnvironmentShellState.make")
     for (const item of items) {
       if (item.kind === "snapshot-required") {
         snapshotRequired = true;
+        continue;
+      }
+      if (item.kind === "thread.refreshed") {
+        flushDeltas();
+        if (Option.isSome(next.snapshot)) {
+          const refreshed = applyThreadRefresh(next.snapshot.value, item);
+          if (refreshed !== next.snapshot.value) {
+            next = {
+              ...next,
+              snapshot: Option.some(refreshed),
+              status: waiting ? "synchronizing" : "live",
+              error: Option.none(),
+            };
+          }
+        }
         continue;
       }
       if (item.kind !== "snapshot" && item.kind !== "synchronized") {

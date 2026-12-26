@@ -71,6 +71,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   FolderIcon,
+  FolderPlusIcon,
   ListFilterIcon,
   PlusIcon,
   SettingsIcon,
@@ -165,6 +166,8 @@ import { environmentProjects } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
+import { knowledgeListProposalsQuery } from "../state/knowledge";
+import { useEnvironmentQuery } from "../state/query";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import {
@@ -335,6 +338,7 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 
 const SETTLED_TAIL_INITIAL_COUNT = 10;
 const SETTLED_TAIL_PAGE_COUNT = 25;
+const FOLDER_INITIAL_THREAD_LIMIT = 6;
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
@@ -432,6 +436,8 @@ function useSidebarThreads(input: {
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
+  readonly projectsSectionExpanded: boolean;
+  readonly expandedFolderKeys: ReadonlySet<string>;
 }) {
   const {
     projectScopeKey,
@@ -444,6 +450,8 @@ function useSidebarThreads(input: {
     routeRowThreadKey,
     folderGroups,
     keepEmptyFolders: keepEmpty,
+    projectsSectionExpanded,
+    expandedFolderKeys,
   } = input;
   // Folders already separate the work, so boring mode has no Working shelf.
   const workingShelfEnabled =
@@ -537,13 +545,37 @@ function useSidebarThreads(input: {
             projectExpandedById,
             sidebarFolderExpansionKeys(folder.group),
           );
+          const expandedThreads = collapsed
+            ? routeThreadOnly(folder.threads, routeRowThreadKey)
+            : folder.threads;
+          const visibleThreads = !projectsSectionExpanded
+            ? EMPTY_THREADS
+            : collapsed ||
+                expandedFolderKeys.has(folder.group.projectKey) ||
+                expandedThreads.length <= FOLDER_INITIAL_THREAD_LIMIT
+              ? expandedThreads
+              : (() => {
+                  const head = expandedThreads.slice(0, FOLDER_INITIAL_THREAD_LIMIT);
+                  if (
+                    routeRowThreadKey !== null &&
+                    !head.some((candidate) => threadShellKey(candidate) === routeRowThreadKey)
+                  ) {
+                    const activeCandidate = expandedThreads.find(
+                      (candidate) => threadShellKey(candidate) === routeRowThreadKey,
+                    );
+                    if (activeCandidate) return [...head, activeCandidate];
+                  }
+                  return head;
+                })();
           return {
             group: folder.group,
             collapsed,
             // A closed folder still shows the open thread, and hints at the rest.
-            threads: collapsed
-              ? routeThreadOnly(folder.threads, routeRowThreadKey)
-              : folder.threads,
+            threads: visibleThreads,
+            hiddenOverflowCount:
+              !projectsSectionExpanded || collapsed
+                ? 0
+                : Math.max(0, expandedThreads.length - visibleThreads.length),
             hiddenThreads: collapsed
               ? folder.threads.filter((thread) => threadShellKey(thread) !== routeRowThreadKey)
               : EMPTY_THREADS,
@@ -1147,8 +1179,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     },
   });
-  const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
+  const [projectsSectionExpanded, setProjectsSectionExpanded] = useState(true);
+  const [expandedFolderKeys, setExpandedFolderKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
@@ -1506,14 +1541,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threads,
     delegatedUnderParent,
     routeRowThreadKey,
-    folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
+    folderGroups:
+      scopedProjectGroups.length === 0
         ? // An archived project keeps a folder for its active threads, below the rest.
           [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-        : scopedProjectGroups
-      : null,
-    keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+        : scopedProjectGroups,
+    keepEmptyFolders: (group) => scopedProjectGroups.length > 0 || !group.archived,
+    projectsSectionExpanded,
+    expandedFolderKeys,
   });
 
   // Ranked across environments as the palette ranks them, so one
@@ -3263,6 +3298,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const attentionThreads = isSearchingThreads
     ? []
     : filterSidebarV2VisibleThreads(threads, scopedProjectKeys, delegatedUnderParent);
+  const pendingKnowledgeProposals = useEnvironmentQuery(
+    primaryEnvironmentId !== null && connectedEnvironmentIds.includes(primaryEnvironmentId)
+      ? knowledgeListProposalsQuery({
+          environmentId: primaryEnvironmentId,
+          input: { targetScope: "all", projectId: null, status: "pending" },
+        })
+      : null,
+  );
+  const pendingKnowledgeProposalCount = pendingKnowledgeProposals.data?.proposals.length ?? 0;
   return (
     <>
       <ThreadContextDragGhost />
@@ -3278,6 +3322,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 void router.navigate({ to: "/knowledge" });
               }}
               knowledgeActive={router.state.location.pathname === "/knowledge"}
+              pendingKnowledgeProposalCount={pendingKnowledgeProposalCount}
               projectScope={
                 <Combobox
                   items={projectScopeItems}
@@ -3788,26 +3833,88 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           continue;
                         }
                         if (projectFolders !== null && item.marker === "active-placeholder") {
-                          for (const folder of projectFolders) {
+                          if (projectFolders.length > 0) {
                             items.push(
-                              <SidebarProjectFolderHeader
-                                key={`project-folder:${folder.group.projectKey}`}
-                                group={folder.group}
-                                collapsed={folder.collapsed}
-                                hiddenThreads={folder.hiddenThreads}
-                                onToggle={toggleProjectFolder}
-                                onNewThread={startThreadInProjectFolder}
-                                onContextMenu={handleProjectFolderContextMenu}
-                              />,
+                              <li
+                                key="projects-section-header"
+                                className="mt-1.5 mb-0.5 flex list-none items-center justify-between px-2 py-1"
+                              >
+                                <button
+                                  type="button"
+                                  aria-expanded={projectsSectionExpanded}
+                                  onClick={() => setProjectsSectionExpanded((value) => !value)}
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md py-0.5 text-xs font-medium text-sidebar-muted-foreground transition-colors hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                                >
+                                  <span>{t("folder.projectsSection")}</span>
+                                  <ChevronDownIcon
+                                    aria-hidden
+                                    className={cn(
+                                      "size-3 transition-transform",
+                                      !projectsSectionExpanded && "-rotate-90",
+                                    )}
+                                  />
+                                </button>
+                                <Button
+                                  type="button"
+                                  size="icon-xs"
+                                  variant="ghost-muted"
+                                  aria-label={t("header.addProject")}
+                                  onClick={openAddProjectCommandPalette}
+                                >
+                                  <FolderPlusIcon aria-hidden />
+                                </Button>
+                              </li>,
                             );
-                            for (const thread of folder.threads) {
+                          }
+                          if (projectsSectionExpanded) {
+                            for (const folder of projectFolders) {
+                              const folderEnvLabel =
+                                folder.group.environmentPresence === "remote-only"
+                                  ? (folder.group.remoteEnvironmentLabels[0] ?? null)
+                                  : null;
                               items.push(
-                                renderThreadRow(
-                                  thread,
-                                  "active",
-                                  sidebarFolderRowId(folder.group.projectKey),
-                                ),
+                                <SidebarProjectFolderHeader
+                                  key={`project-folder:${folder.group.projectKey}`}
+                                  group={folder.group}
+                                  environmentLabel={folderEnvLabel}
+                                  collapsed={folder.collapsed}
+                                  hiddenThreads={folder.hiddenThreads}
+                                  onToggle={toggleProjectFolder}
+                                  onNewThread={startThreadInProjectFolder}
+                                  onContextMenu={handleProjectFolderContextMenu}
+                                />,
                               );
+                              for (const thread of folder.threads) {
+                                items.push(
+                                  renderThreadRow(
+                                    thread,
+                                    "active",
+                                    sidebarFolderRowId(folder.group.projectKey),
+                                  ),
+                                );
+                              }
+                              if (!folder.collapsed && folder.hiddenOverflowCount > 0) {
+                                items.push(
+                                  <li
+                                    key={`project-folder-more:${folder.group.projectKey}`}
+                                    className="list-none"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedFolderKeys((current) => {
+                                          const next = new Set(current);
+                                          next.add(folder.group.projectKey);
+                                          return next;
+                                        })
+                                      }
+                                      className="flex h-8 w-full cursor-pointer items-center rounded-lg ps-8 pe-2.5 text-left text-xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                                    >
+                                      {t("folder.showMore", { count: folder.hiddenOverflowCount })}
+                                    </button>
+                                  </li>,
+                                );
+                              }
                             }
                           }
                           continue;

@@ -5,6 +5,7 @@ import { v2Project, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2Test
 import {
   applyShellStreamEvent,
   applyShellStreamEvents,
+  applyThreadRefresh,
   type ShellStreamEvent,
   mergeShellSnapshotProjects,
   reuseUnchangedThreadShells,
@@ -428,5 +429,41 @@ describe("applyShellStreamEvents", () => {
     expect(applyShellStreamEvents(v2ShellSnapshot, events)).toEqual(
       events.reduce(applyShellStreamEvent, v2ShellSnapshot),
     );
+  });
+
+  it("applies metadata-only thread refreshes without advancing snapshotSequence", () => {
+    const seed = { ...v2ShellSnapshot, threads: [a, b], snapshotSequence: 4 };
+    const refreshedA = {
+      ...a,
+      taskGraphSummary: {
+        phase: "active" as const,
+        totalCount: 5,
+        doneCount: 3,
+        runningCount: 1,
+        needsHumanCount: 1,
+      },
+    };
+    const next = applyThreadRefresh(seed, {
+      kind: "thread.refreshed",
+      location: "active",
+      thread: refreshedA,
+    });
+    expect(next.snapshotSequence).toBe(4);
+    expect(next.threads[0]).toEqual(refreshedA);
+    expect(next.threads[1]).toBe(b);
+    expect(
+      applyThreadRefresh(next, {
+        kind: "thread.refreshed",
+        location: "active",
+        thread: { ...refreshedA },
+      }),
+    ).toBe(next);
+    expect(
+      applyThreadRefresh(seed, {
+        kind: "thread.refreshed",
+        location: "active",
+        thread: added,
+      }),
+    ).toBe(seed);
   });
 });

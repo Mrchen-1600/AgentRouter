@@ -273,7 +273,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     <button
       type={showResume ? "button" : "submit"}
       className={cn(
-        "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl transition-[transform,opacity,box-shadow,filter] duration-150 enabled:cursor-pointer enabled:nebula-send-surface enabled:hover:-translate-y-px enabled:hover:brightness-105 enabled:active:scale-95 disabled:pointer-events-none disabled:bg-foreground/10 disabled:text-muted-foreground disabled:shadow-none sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
+        "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg transition-[transform,opacity,background-color] duration-150 enabled:cursor-pointer enabled:bg-message-action enabled:text-message-action-foreground enabled:hover:bg-message-action-hover enabled:active:scale-95 disabled:pointer-events-none disabled:bg-foreground/12 disabled:text-foreground/40 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
       )}
       {...pointerFocusProps}
       onClick={showResume ? onResume : onSubmitMessage}

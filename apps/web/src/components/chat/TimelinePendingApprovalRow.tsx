@@ -8,7 +8,6 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { ToolActivityIconView, type WorkEntryIconName } from "./TimelineToolActivityIcon";
 import { TimelineRowCtx } from "./timelineRowContext";
-import { WorkLogRow } from "./WorkLog";
 
 const APPROVAL_PRESENTATION = {
   command: {
@@ -58,20 +57,31 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
   const canRespond = approval.responseCapability === "live";
   const fullAccessOverrideQuestion = t("approval.fullAccessOverride.question");
   return (
-    <WorkLogRow
+    <div
       role="group"
       aria-label={presentationLabel}
       data-v2-item-type="approval_request"
-      wrapLabel
-      icon={
+      className="my-2 rounded-xl border-0 border-l-4 border-l-warning bg-warning-surface p-4 shadow-composer dark:shadow-composer-dark"
+    >
+      <div className="flex items-center gap-2 text-xs font-semibold text-warning-foreground">
+        <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true" />
         <ToolActivityIconView
           icon={undefined}
           fallbackName={presentation.icon}
-          className="block size-4 shrink-0 stroke-2 text-icon-muted"
-          muted
+          className="block size-3.5 shrink-0 stroke-2"
+          muted={false}
         />
-      }
-      label={
+        <span>{presentationLabel}</span>
+        {approval.appName ? (
+          <>
+            <span aria-hidden="true" className="font-normal text-muted-foreground">
+              ·
+            </span>
+            <span className="font-normal text-muted-foreground">{approval.appName}</span>
+          </>
+        ) : null}
+      </div>
+      <div className="mt-2.5 rounded-lg bg-card p-3">
         <code
           aria-label={presentationDetailLabel}
           className="block max-h-40 min-w-0 overflow-auto whitespace-pre-wrap font-mono text-xs leading-5 text-foreground select-text! wrap-anywhere [scrollbar-width:thin] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
@@ -80,63 +90,57 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
         >
           {approval.detail || presentationLabel}
         </code>
-      }
-    >
-      <div className="ms-7.5 flex min-w-0 flex-col gap-1 pb-1 text-xs">
-        {approval.appName ? (
-          <span className="text-muted-foreground wrap-anywhere">{approval.appName}</span>
-        ) : null}
         {approval.reason ? (
-          <span className="text-muted-foreground select-text wrap-anywhere">{approval.reason}</span>
+          <p className="mt-1.5 text-xs text-muted-foreground select-text wrap-anywhere">
+            {approval.reason}
+          </p>
         ) : null}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {canRespond ? (
-            <>
-              <span className="inline-flex items-center gap-1 text-warning">
-                <ShieldIcon aria-hidden className="size-3 shrink-0" />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        {canRespond ? (
+          <>
+            {onRespondToApproval ? (
+              <ComposerPendingApprovalActions
+                presentation="inline"
+                requestId={approval.requestId}
+                disabled={!canOperateThread}
+                isResponding={respondingRequestIds.includes(approval.requestId)}
+                canRespond={canRespond}
+                options={approval.options}
+                onRespondToApproval={onRespondToApproval}
+              />
+            ) : (
+              <span className="inline-flex items-center gap-1 font-medium text-warning-foreground">
+                <ShieldIcon aria-hidden className="size-3.5 shrink-0" />
                 {t("approval.waiting")}
               </span>
-              {onRespondToApproval ? (
-                <>
-                  <span aria-hidden className="text-muted-foreground">
-                    ·
-                  </span>
-                  <ComposerPendingApprovalActions
-                    presentation="inline"
-                    requestId={approval.requestId}
-                    disabled={!canOperateThread}
-                    isResponding={respondingRequestIds.includes(approval.requestId)}
-                    canRespond={canRespond}
-                    options={approval.options}
-                    onRespondToApproval={onRespondToApproval}
-                  />
-                </>
-              ) : null}
-            </>
-          ) : (
-            <span className="text-warning">{t("approval.runProcessGone")}</span>
-          )}
-          {approval.fullAccessOverride ? (
-            <Popover>
-              <PopoverTrigger openOnHover render={<InlineButton tone="muted" />}>
-                {fullAccessOverrideQuestion}
-              </PopoverTrigger>
-              <PopoverPopup
-                aria-label={fullAccessOverrideQuestion}
-                tooltipStyle
-                side="top"
-                className="max-w-[min(22rem,calc(100vw-2rem))] whitespace-normal"
-              >
-                {t(
-                  approval.fullAccessOverride === "ask_rule"
-                    ? "approval.fullAccessOverride.askRule"
-                    : "approval.fullAccessOverride.safetyCheck",
-                )}
-              </PopoverPopup>
-            </Popover>
-          ) : null}
-        </div>
+            )}
+          </>
+        ) : (
+          <span className="font-medium text-warning-foreground">
+            {t("approval.runProcessGone")}
+          </span>
+        )}
+        {approval.fullAccessOverride ? (
+          <Popover>
+            <PopoverTrigger openOnHover render={<InlineButton tone="muted" />}>
+              {fullAccessOverrideQuestion}
+            </PopoverTrigger>
+            <PopoverPopup
+              aria-label={fullAccessOverrideQuestion}
+              tooltipStyle
+              side="top"
+              className="max-w-[min(22rem,calc(100vw-2rem))] whitespace-normal"
+            >
+              {t(
+                approval.fullAccessOverride === "ask_rule"
+                  ? "approval.fullAccessOverride.askRule"
+                  : "approval.fullAccessOverride.safetyCheck",
+              )}
+            </PopoverPopup>
+          </Popover>
+        ) : null}
       </div>
-    </WorkLogRow>
+    </div>
   );
 });

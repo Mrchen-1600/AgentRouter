@@ -85,7 +85,7 @@ export function TraceDetailDrawer({
     <aside
       aria-label={t("gittree.traceDetailTitle")}
       data-testid="trace-node-detail"
-      className="flex max-h-1/2 min-h-0 shrink-0 flex-col border-t border-border bg-card shadow-lg"
+      className="flex max-h-1/2 min-h-0 shrink-0 flex-col border-t border-border bg-background"
     >
       <div className="flex items-start gap-2.5 border-b border-border/70 px-3.5 py-2.5">
         <span
@@ -126,18 +126,18 @@ export function TraceDetailDrawer({
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3">
         <div className="flex flex-wrap items-center gap-1.5 text-2xs">
-          <span className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/45 px-2 py-0.5 font-mono tabular-nums text-foreground">
+          <span className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 font-mono tabular-nums text-foreground">
             <Clock3Icon className="size-3 text-muted-foreground" aria-hidden="true" />
             {event.durationLabel ?? t("gittree.unknownDuration")}
           </span>
-          <span className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/45 px-2 py-0.5 text-muted-foreground">
+          <span className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-muted-foreground">
             {t(EVENT_KIND_KEYS[event.kind])}
             {detail?.toolName ? (
               <span className="font-mono text-foreground/85">· {detail.toolName}</span>
             ) : null}
           </span>
           {detail?.providerName || detail?.modelName ? (
-            <span className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-muted/45 px-2 py-0.5 text-foreground/90">
+            <span className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-foreground/90">
               <CpuIcon className="size-3 text-muted-foreground" aria-hidden="true" />
               {detail.providerName && detail.modelName && detail.providerName !== detail.modelName
                 ? `${detail.providerName} · ${detail.modelName}`
@@ -157,7 +157,7 @@ export function TraceDetailDrawer({
             </span>
           ) : null}
           {timing ? (
-            <span className="inline-flex items-center rounded-md border border-border/60 bg-background/70 px-2 py-0.5 font-mono text-3xs tabular-nums text-muted-foreground">
+            <span className="inline-flex items-center rounded-md bg-secondary px-2 py-0.5 font-mono text-3xs tabular-nums text-muted-foreground">
               {timing}
             </span>
           ) : null}
@@ -196,7 +196,7 @@ export function TraceDetailDrawer({
             <div className="text-2xs font-medium text-muted-foreground">
               {t("gittree.sectionFiles")}
             </div>
-            <div className="divide-y divide-border/50 overflow-hidden rounded-lg border border-border/70 bg-muted/25">
+            <div className="divide-y divide-border/50 overflow-hidden rounded-lg bg-muted/50">
               {detail.changedFiles.map((file) => (
                 <div
                   key={`${file.operation}:${file.path}`}
@@ -252,7 +252,7 @@ export function TraceDetailDrawer({
                     type="button"
                     aria-label={t("gittree.openFile", { path })}
                     onClick={() => onOpenFile(path)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border/80 bg-background px-2 py-1 font-mono text-2xs text-primary transition-colors hover:border-primary/40 hover:bg-primary/5"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-info/10 px-2 py-1 font-mono text-2xs text-info-foreground transition-colors hover:bg-info/16"
                   >
                     <FileCode2Icon className="size-3 shrink-0" aria-hidden="true" />
                     <span className="max-w-56 truncate">{path}</span>
@@ -269,7 +269,7 @@ export function TraceDetailDrawer({
             <button
               type="button"
               onClick={() => onInspectSubagent(subagentLaneId)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-guest/30 bg-guest-surface px-2.5 py-1.5 text-xs font-medium text-guest-foreground transition-colors hover:bg-guest/15"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-guest-surface px-2.5 py-1.5 text-xs font-medium text-guest-foreground transition-colors hover:bg-guest/15"
             >
               <GitBranchIcon className="size-3.5" aria-hidden="true" />
               {t("gittree.viewSubagentTrace")}
@@ -280,7 +280,7 @@ export function TraceDetailDrawer({
             <button
               type="button"
               onClick={() => onShowSource(event.source!)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-secondary px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
             >
               {t("gittree.showInTimeline")}
             </button>
@@ -309,11 +309,11 @@ function TraceTextSection({
     <div className="space-y-1">
       <div className="text-2xs font-medium text-muted-foreground">{title}</div>
       {markdown ? (
-        <div className="rounded-lg border border-border/70 bg-background p-2.5">
+        <div className="rounded-lg bg-muted/55 p-2.5">
           <ChatMarkdown text={content} cwd={undefined} parseRawHtml={false} className="text-xs" />
         </div>
       ) : (
-        <pre className="max-h-40 overflow-auto rounded-lg border border-border/70 bg-code p-2.5 font-mono text-2xs leading-relaxed whitespace-pre-wrap break-words text-foreground/90">
+        <pre className="max-h-40 overflow-auto rounded-lg bg-code p-2.5 font-mono text-2xs leading-relaxed whitespace-pre-wrap break-words text-foreground/90">
           {content}
         </pre>
       )}

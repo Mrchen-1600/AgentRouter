@@ -79,17 +79,20 @@ export const sidebarMessages = {
   "folder.dot.unread": { en: ", done", "zh-CN": "，已完成" },
   "folder.dot.working": { en: ", working", "zh-CN": "，运行中" },
   "folder.newThreadIn": { en: "New thread in {project}", "zh-CN": "在 {project} 中新建会话" },
+  "folder.projectsSection": { en: "Projects", "zh-CN": "项目" },
+  "folder.showMore": { en: "Show {count} more", "zh-CN": "再显示 {count} 项" },
 
   "header.newThread": { en: "New thread", "zh-CN": "新建会话" },
   "header.newThreadWithShortcut": {
     en: "New thread ({shortcut})",
     "zh-CN": "新建会话（{shortcut}）",
   },
-  "header.searchPlaceholder": { en: "Search", "zh-CN": "搜索" },
+  "header.searchPlaceholder": { en: "Search threads…", "zh-CN": "搜索会话…" },
   "header.searchAriaLabel": { en: "Search threads", "zh-CN": "搜索会话" },
   "header.clearSearch": { en: "Clear thread search", "zh-CN": "清除会话搜索" },
   "header.addProject": { en: "Add project", "zh-CN": "添加项目" },
   "header.knowledge": { en: "Knowledge base", "zh-CN": "共享知识库" },
+  "header.pendingReviewCount": { en: "{count} pending", "zh-CN": "{count} 待审" },
   "header.newThreadInCurrentProjectHint": {
     en: "New thread in current project: Shift+click",
     "zh-CN": "在当前项目新建会话：Shift + 点击",
@@ -416,6 +419,15 @@ export const sidebarMessages = {
     en: "This connection cannot change one or more selected threads.",
     "zh-CN": "当前连接无权修改所选的一个或多个会话。",
   },
+  "row.taskGraphProgress": { en: "TaskGraph {done}/{total}", "zh-CN": "任务图 {done}/{total}" },
+  "row.taskGraphDraft": {
+    en: "TaskGraph draft · {total}",
+    "zh-CN": "任务图草稿 · {total} 节点",
+  },
+  "row.taskGraphNeedsHuman": { en: "{count} pending decision", "zh-CN": "{count} 项待裁决" },
+  "row.deliveryAccepted": { en: "Delivered", "zh-CN": "已交付" },
+  "row.deliveryPending": { en: "{count} pending review", "zh-CN": "{count} 项待验收" },
+
   "toast.pathCopied": { en: "Path copied", "zh-CN": "已复制路径" },
   "toast.failedCopyPath": { en: "Failed to copy path", "zh-CN": "复制路径失败" },
   "toast.branchCopied": { en: "Branch copied", "zh-CN": "已复制分支名" },

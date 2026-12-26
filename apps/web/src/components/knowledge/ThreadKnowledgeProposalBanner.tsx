@@ -82,78 +82,79 @@ export function ThreadKnowledgeProposalBanner({
           <section
             key={proposal.id}
             aria-label={`知识沉淀确认：${proposal.title}`}
-            className="rounded-xl border border-warning/35 bg-warning-surface/70 px-3 py-2.5 text-xs shadow-2xs backdrop-blur-sm"
+            className="rounded-xl border-0 border-l-4 border-l-warning bg-warning-surface px-4 py-3.5 text-xs shadow-composer dark:shadow-composer-dark"
           >
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <BookOpenIcon className="size-3.5 shrink-0 text-warning-foreground" />
-                  <span className="font-semibold text-foreground">{actionLabel}</span>
+                <div className="flex flex-wrap items-center gap-1.5 text-warning-foreground">
+                  <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true" />
+                  <BookOpenIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="font-semibold">{actionLabel}</span>
                   <Badge size="sm" variant="secondary">
                     {proposal.authorLabel}
                   </Badge>
                 </div>
-                <p className="mt-1 truncate font-medium text-foreground">{proposal.title}</p>
+                <p className="mt-1 truncate text-sm font-semibold text-foreground">
+                  {proposal.title}
+                </p>
                 {proposal.summary ? (
-                  <p className="mt-0.5 line-clamp-2 text-2xs leading-relaxed text-muted-foreground">
+                  <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                     {proposal.summary}
                   </p>
                 ) : null}
               </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setExpandedId(expanded ? null : proposal.id)}
-                >
-                  {expanded ? (
-                    <ChevronDownIcon className="size-3" />
-                  ) : (
-                    <ChevronRightIcon className="size-3" />
-                  )}
-                  预览
-                </Button>
-                <Button
-                  size="xs"
-                  disabled={busy}
-                  onClick={() => void handleReview(proposal, "approve")}
-                >
-                  <CheckIcon className="size-3" />
-                  批准合入
-                </Button>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => void handleReview(proposal, "reject")}
-                >
-                  <XIcon className="size-3" />
-                  忽略
-                </Button>
-              </div>
+              <Button
+                size="xs"
+                variant="ghost-muted"
+                onClick={() => setExpandedId(expanded ? null : proposal.id)}
+              >
+                {expanded ? (
+                  <ChevronDownIcon className="size-3" />
+                ) : (
+                  <ChevronRightIcon className="size-3" />
+                )}
+                预览
+              </Button>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleReview(proposal, "approve")}
+              >
+                <CheckIcon className="size-3.5" />
+                批准合入
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void handleReview(proposal, "reject")}
+              >
+                <XIcon className="size-3.5" />
+                忽略
+              </Button>
+              <Button
+                size="xs"
+                variant="ghost-muted"
+                onClick={() => {
+                  void navigate({ to: "/knowledge" });
+                }}
+              >
+                在知识库中查看
+                <ExternalLinkIcon className="size-3" />
+              </Button>
             </div>
             {expanded ? (
-              <div className="mt-2 border-t border-border/60 pt-2">
+              <div className="mt-3 border-t border-border/60 pt-2.5">
                 {proposal.rationale ? (
-                  <p className="mb-1.5 text-2xs text-muted-foreground">
+                  <p className="mb-1.5 text-xs text-muted-foreground">
                     沉淀理由：{proposal.rationale}
                   </p>
                 ) : null}
-                <pre className="max-h-36 overflow-auto rounded-md border border-border/60 bg-background/90 p-2 font-mono text-2xs leading-relaxed whitespace-pre-wrap break-words text-foreground">
+                <pre className="max-h-36 overflow-auto rounded-lg bg-card p-3 font-mono text-2xs leading-relaxed whitespace-pre-wrap break-words text-foreground">
                   {proposal.content.slice(0, 1_500)}
                 </pre>
-                <div className="mt-1.5 flex justify-end">
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => {
-                      void navigate({ to: "/knowledge" });
-                    }}
-                  >
-                    在知识库中编辑后合入
-                    <ExternalLinkIcon className="size-3" />
-                  </Button>
-                </div>
               </div>
             ) : null}
           </section>

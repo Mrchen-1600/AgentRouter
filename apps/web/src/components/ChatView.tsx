@@ -3259,6 +3259,7 @@ export default function ChatView(props: ChatViewProps) {
     open: boolean;
     nodeId?: string | undefined;
   }>({ threadKey: activeThreadKey, open: false });
+  const rightPanelBeforeTaskGraphRef = useRef<string | null>(null);
   const taskGraphWorkbenchOpen =
     !embedded &&
     serverConfig?.environment.capabilities.taskGraphs === true &&
@@ -3266,10 +3267,20 @@ export default function ChatView(props: ChatViewProps) {
     taskGraphViewState.open;
   const taskGraphFocusNodeId =
     taskGraphViewState.threadKey === activeThreadKey ? taskGraphViewState.nodeId : undefined;
-  const openTaskGraphWorkbench = (nodeId?: string) =>
+  const openTaskGraphWorkbench = (nodeId?: string) => {
+    if (rightPanelOpen && !shouldUsePlanSidebarSheet) {
+      rightPanelBeforeTaskGraphRef.current = activeThreadKey;
+      closePreviewPanelStable();
+    }
     setTaskGraphViewState({ threadKey: activeThreadKey, open: true, nodeId });
-  const closeTaskGraphWorkbench = () =>
+  };
+  const closeTaskGraphWorkbench = () => {
     setTaskGraphViewState({ threadKey: activeThreadKey, open: false });
+    if (rightPanelBeforeTaskGraphRef.current === activeThreadKey) {
+      rightPanelBeforeTaskGraphRef.current = null;
+      if (!rightPanelOpen) toggleRightPanelStable();
+    }
+  };
   const graphAttention = graph ? graphAttentionSummary(graph) : null;
   const graphHasFinalResults = graph ? graphFinalResults(graph).length > 0 : false;
 
@@ -3397,16 +3408,10 @@ export default function ChatView(props: ChatViewProps) {
     addFolders: addDroppedFoldersToComposer,
   });
 
-  const hasInlineRightPanelGap =
-    rightPanelPresent && rightPanelOpen && !rightPanelMaximized && !shouldUsePlanSidebarSheet;
   const content = (
     <div
       ref={setWorkspaceLayoutElement}
-      className={cn(
-        "relative flex min-h-0 min-w-0 flex-1 overflow-hidden workspace-canvas-shell",
-        !embedded && "md:p-2.5 md:pl-1.5",
-        !embedded && hasInlineRightPanelGap && "md:gap-2.5",
-      )}
+      className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
     >
       {embedded ? null : (
         <DeviceSetupDialogHost
@@ -3419,13 +3424,7 @@ export default function ChatView(props: ChatViewProps) {
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-hidden bg-background",
-          rightPanelMaximized
-            ? "w-0 flex-none"
-            : cn(
-                "flex-1",
-                !embedded &&
-                  "md:rounded-2xl md:border md:border-border/90 md:workspace-floating-panel",
-              ),
+          rightPanelMaximized ? "w-0 flex-none" : "flex-1",
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
         data-chat-column
@@ -3436,7 +3435,7 @@ export default function ChatView(props: ChatViewProps) {
             ref={threadPanelPopoverAnchorRef}
             data-chat-header
             className={cn(
-              "relative border-b border-border/45 bg-background/88 backdrop-blur-md [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
+              "relative border-b border-border/75 bg-background [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
               isElectron
                 ? cn(
                     "drag-region flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center px-3 sm:px-5",
@@ -3476,7 +3475,7 @@ export default function ChatView(props: ChatViewProps) {
                   <div
                     role="tablist"
                     aria-label="线程视图切换"
-                    className="inline-flex h-8 items-center gap-0.5 rounded-lg border border-border/75 bg-muted/45 p-0.5 text-xs"
+                    className="inline-flex h-8 items-center gap-0.5 rounded-lg bg-secondary p-0.5 text-xs"
                   >
                     <button
                       type="button"
@@ -3484,10 +3483,10 @@ export default function ChatView(props: ChatViewProps) {
                       aria-selected={!taskGraphWorkbenchOpen}
                       onClick={closeTaskGraphWorkbench}
                       className={cn(
-                        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium transition-colors",
+                        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 transition-colors",
                         !taskGraphWorkbenchOpen
-                          ? "bg-background text-foreground shadow-xs"
-                          : "text-muted-foreground hover:text-foreground",
+                          ? "bg-card font-semibold text-foreground shadow-2xs"
+                          : "font-medium text-muted-foreground hover:text-foreground",
                       )}
                     >
                       <MessageSquareIcon className="size-3.5" aria-hidden="true" />
@@ -3499,24 +3498,24 @@ export default function ChatView(props: ChatViewProps) {
                       aria-selected={taskGraphWorkbenchOpen}
                       onClick={() => openTaskGraphWorkbench()}
                       className={cn(
-                        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium transition-colors",
+                        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 transition-colors",
                         taskGraphWorkbenchOpen
-                          ? "bg-background text-foreground shadow-xs"
-                          : "text-muted-foreground hover:text-foreground",
+                          ? "bg-card font-semibold text-foreground shadow-2xs"
+                          : "font-medium text-muted-foreground hover:text-foreground",
                       )}
                     >
                       <WorkflowIcon className="size-3.5" aria-hidden="true" />
                       <span>任务图</span>
                       {graphAttention && graphAttention.needsHumanCount > 0 ? (
-                        <span className="rounded-full bg-warning/15 px-1.5 text-3xs font-semibold tabular-nums text-warning-foreground">
-                          {graphAttention.needsHumanCount} 待处理
+                        <span className="rounded-full bg-warning-surface px-2 py-0.5 text-2xs font-semibold tabular-nums text-warning-foreground">
+                          {graphAttention.needsHumanCount} 待裁决
                         </span>
                       ) : graphAttention && graph?.phase !== "draft" ? (
-                        <span className="rounded-full bg-muted px-1.5 text-3xs tabular-nums text-muted-foreground">
+                        <span className="rounded-full bg-foreground/[0.06] px-1.5 text-3xs tabular-nums text-muted-foreground">
                           {graphAttention.doneCount}/{graphAttention.totalCount}
                         </span>
                       ) : graph?.phase === "draft" ? (
-                        <span className="rounded-full bg-muted px-1.5 text-3xs text-muted-foreground">
+                        <span className="rounded-full bg-foreground/[0.06] px-1.5 text-3xs text-muted-foreground">
                           草稿
                         </span>
                       ) : null}
@@ -3782,7 +3781,7 @@ export default function ChatView(props: ChatViewProps) {
                         {isDraftHeroState ? (
                           <div className="absolute inset-x-0 bottom-full">
                             <div
-                              className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0"
+                              className="pb-6 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0"
                               style={
                                 forceExpandedMobileComposer
                                   ? {
@@ -3850,6 +3849,25 @@ export default function ChatView(props: ChatViewProps) {
                                   ) : null}
                                   {!composerMounted ? null : (
                                     <ChatComposer
+                                      taskGraphAction={
+                                        !embedded &&
+                                        serverConfig?.environment.capabilities.taskGraphs ===
+                                          true ? (
+                                          <button
+                                            type="button"
+                                            data-task-graph-trigger=""
+                                            onClick={() => openTaskGraphWorkbench()}
+                                            className={cn(
+                                              "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                                              graph
+                                                ? "bg-primary/10 text-primary hover:bg-primary/15"
+                                                : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
+                                            )}
+                                          >
+                                            <span>任务图编排</span>
+                                          </button>
+                                        ) : null
+                                      }
                                       canOperateThread={canOperateThread}
                                       reportedModelSelection={reportedModelSelection}
                                       multipleModelSelections={multipleModelSelections}

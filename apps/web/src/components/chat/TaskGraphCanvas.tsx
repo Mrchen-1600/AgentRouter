@@ -6,11 +6,9 @@ import type { GraphAttempt, GraphNode } from "@agentrouter/contracts";
 import { useId, useRef, useState } from "react";
 import {
   AlertCircleIcon,
-  ArrowRightIcon,
   CheckIcon,
   CircleDotIcon,
   Clock3Icon,
-  GitBranchIcon,
   Link2Icon,
   MinusIcon,
   PlusIcon,
@@ -30,18 +28,35 @@ const WORKSPACE_SHORT = {
 } satisfies Record<GraphNode["workspace"], string>;
 
 const tones = {
-  idle: { icon: Clock3Icon, color: "text-muted-foreground", surface: "bg-muted" },
-  running: { icon: CircleDotIcon, color: "text-primary", surface: "bg-primary/10" },
+  idle: {
+    icon: Clock3Icon,
+    color: "text-muted-foreground",
+    surface: "bg-secondary",
+    stripe: "border-l-border",
+  },
+  running: {
+    icon: CircleDotIcon,
+    color: "text-info-foreground",
+    surface: "bg-info/12",
+    stripe: "border-l-info",
+  },
   waiting: {
     icon: Clock3Icon,
     color: "text-warning-foreground",
-    surface: "bg-warning/12",
+    surface: "bg-warning/14",
+    stripe: "border-l-warning",
   },
-  issue: { icon: AlertCircleIcon, color: "text-destructive", surface: "bg-destructive/10" },
+  issue: {
+    icon: AlertCircleIcon,
+    color: "text-destructive-foreground",
+    surface: "bg-error-surface",
+    stripe: "border-l-destructive",
+  },
   done: {
     icon: CheckIcon,
     color: "text-success-foreground",
     surface: "bg-success/12",
+    stripe: "border-l-success",
   },
 };
 
@@ -92,6 +107,7 @@ export function TaskGraphCanvas({
     role: string;
     execution: string;
     detail?: string | undefined;
+    duration?: string | undefined;
   };
   headerSummary: string;
   onAddNode?: (() => void) | undefined;
@@ -149,12 +165,12 @@ export function TaskGraphCanvas({
 
   return (
     <div
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/24"
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/65"
       onKeyDown={(event) => {
         if (event.key === "Escape" && activeConnectFrom) setConnectFrom(null);
       }}
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-background px-4 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/75 bg-background px-4 py-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <h3 className="shrink-0 text-sm font-semibold">执行关系</h3>
           <span className="truncate text-xs tabular-nums text-muted-foreground">
@@ -162,7 +178,7 @@ export function TaskGraphCanvas({
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <div className="inline-flex items-center rounded-lg border border-border/75 bg-muted/30 p-0.5">
+          <div className="inline-flex items-center rounded-lg bg-secondary p-0.5">
             <Button
               type="button"
               size="icon-xs"
@@ -229,11 +245,11 @@ export function TaskGraphCanvas({
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <svg
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 size-full text-muted-foreground/23"
+          className="pointer-events-none absolute inset-0 size-full text-foreground/10"
         >
           <defs>
-            <pattern id={gridId} width={16} height={16} patternUnits="userSpaceOnUse">
-              <circle cx={8} cy={8} r={0.75} fill="currentColor" />
+            <pattern id={gridId} width={22} height={22} patternUnits="userSpaceOnUse">
+              <circle cx={11} cy={11} r={0.95} fill="currentColor" />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill={`url(#${gridId})`} />
@@ -296,6 +312,16 @@ export function TaskGraphCanvas({
                     transform: zoom === 1 ? undefined : `scale(${zoom})`,
                   }}
                 >
+                  {layout.stages.map((stage) => (
+                    <span
+                      key={stage.level}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-4 text-2xs font-medium text-muted-foreground/85"
+                      style={{ left: stage.x }}
+                    >
+                      阶段 {stage.level + 1}
+                    </span>
+                  ))}
                   <svg
                     width={layout.width}
                     height={layout.height}
@@ -306,20 +332,31 @@ export function TaskGraphCanvas({
                       .toSorted((a, b) => Number(isRelated(a)) - Number(isRelated(b)))
                       .map((edge) => {
                         const sourceAttempt = byAttempt.get(edge.from);
+                        const targetAttempt = byAttempt.get(edge.to);
                         const completedEdge = sourceAttempt?.state === "completed";
+                        const warnEdge =
+                          (targetAttempt ? graphAttemptNeedsHuman(targetAttempt) : false) ||
+                          (sourceAttempt ? graphAttemptNeedsHuman(sourceAttempt) : false);
                         const pendingEdge = attempts.length > 0 && !completedEdge;
                         const interactive = Boolean(onDisconnect && !disabled);
+                        const related = isRelated(edge);
                         return (
                           <g
                             key={`${edge.from}:${edge.to}`}
                             data-graph-edge=""
                             className={cn(
-                              isRelated(edge)
-                                ? "text-primary"
+                              warnEdge
+                                ? "text-warning"
                                 : completedEdge
                                   ? "text-success"
-                                  : "text-muted-foreground/55",
-                              interactive && "cursor-pointer hover:text-destructive",
+                                  : related
+                                    ? "text-info"
+                                    : "text-muted-foreground/50",
+                              selected && !related && "opacity-20",
+                              !selected && completedEdge && "opacity-65",
+                              !selected && warnEdge && "opacity-85",
+                              interactive &&
+                                "cursor-pointer hover:text-destructive hover:opacity-100",
                             )}
                             onClick={
                               interactive ? () => onDisconnect?.(edge.from, edge.to) : undefined
@@ -331,8 +368,8 @@ export function TaskGraphCanvas({
                             <path
                               d={edge.d}
                               stroke="currentColor"
-                              strokeWidth={isRelated(edge) ? 2.2 : 1.6}
-                              strokeDasharray={pendingEdge ? "5 4" : undefined}
+                              strokeWidth={related ? 2.2 : 1.5}
+                              strokeDasharray={warnEdge || pendingEdge ? "4 4" : undefined}
                               fill="none"
                               strokeLinejoin="round"
                             />
@@ -352,11 +389,6 @@ export function TaskGraphCanvas({
                         ? nodes.filter((item) => item.after.includes(node.id))
                         : [];
                       const tone = graphStateTone(attempt?.state);
-                      const Icon = attempt
-                        ? tone.icon
-                        : dependencies.length
-                          ? ArrowRightIcon
-                          : GitBranchIcon;
                       const secondary = caption(node, attempt);
                       const summary = attempt
                         ? graphAttemptLabel(attempt)
@@ -389,60 +421,70 @@ export function TaskGraphCanvas({
                             onClick={() => handleCardSelect(node.id)}
                             disabled={disabled}
                             className={cn(
-                              "flex size-full min-w-0 flex-col justify-between rounded-xl border bg-popover p-3 text-start shadow-xs outline-none hover:border-muted-foreground/55 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default",
+                              "flex size-full min-w-0 flex-col justify-between rounded-xl border border-border/75 border-l-4 p-3.5 text-start shadow-composer outline-none transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default dark:shadow-composer-dark",
+                              needsHuman ? "bg-warning-surface" : "bg-card",
                               current
-                                ? "border-primary/80 ring-2 ring-inset ring-primary/15"
+                                ? "task-graph-node-selected border-t-ring/65 border-r-ring/65 border-b-ring/65"
                                 : isConnectSource
-                                  ? "border-primary"
+                                  ? "border-t-info/70 border-r-info/70 border-b-info/70"
                                   : canConnectTarget
-                                    ? "border-dashed border-primary/70"
-                                    : "border-border",
+                                    ? "border-t-info/50 border-r-info/50 border-b-info/50"
+                                    : "",
+                              attempt
+                                ? tone.stripe
+                                : dependencies.length
+                                  ? "border-l-info/70"
+                                  : "border-l-success",
                             )}
                           >
                             <span
                               className={cn(
-                                "flex items-center justify-between gap-1.5 text-2xs font-medium",
+                                "flex items-start justify-between gap-2",
                                 onDelete && "pe-6",
                               )}
                             >
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-semibold leading-snug text-foreground">
+                                  {title(node)}
+                                </span>
+                                <span className="mt-0.5 block truncate text-2xs leading-tight text-muted-foreground">
+                                  {secondary.role}
+                                </span>
+                              </span>
                               <span
                                 className={cn(
-                                  "flex min-w-0 items-center gap-1.5",
-                                  attempt ? tone.color : "text-muted-foreground",
+                                  "shrink-0 rounded-md px-1.5 py-0.5 text-3xs font-semibold",
+                                  attempt
+                                    ? cn(tone.surface, tone.color)
+                                    : dependencies.length
+                                      ? "bg-info/10 text-info-foreground"
+                                      : "bg-success/12 text-success-foreground",
                                 )}
                               >
-                                <span
-                                  className={cn(
-                                    "grid size-5 shrink-0 place-items-center rounded-md",
-                                    attempt ? tone.surface : "bg-muted",
-                                  )}
-                                >
-                                  <Icon className="size-3" aria-hidden="true" />
-                                </span>
-                                <span className="truncate">{summary}</span>
-                              </span>
-                              <span className="shrink-0 rounded border border-border/75 px-1.5 py-0.5 text-3xs text-muted-foreground">
-                                {WORKSPACE_SHORT[node.workspace]}
-                                {attempt?.sha ? ` · ${attempt.sha.slice(0, 6)}` : ""}
-                              </span>
-                            </span>
-                            <span className="min-w-0">
-                              <span className="block truncate text-sm font-semibold leading-tight">
-                                {title(node)}
-                              </span>
-                              <span className="mt-0.5 block truncate text-2xs leading-tight text-muted-foreground">
-                                {secondary.role} · {secondary.execution}
+                                {summary}
                               </span>
                             </span>
                             <span
                               className={cn(
-                                "block truncate border-t border-border/60 pt-1.5 text-2xs leading-tight",
+                                "line-clamp-2 text-xs leading-relaxed",
                                 needsHuman
                                   ? "font-medium text-warning-foreground"
                                   : "text-muted-foreground",
                               )}
                             >
                               {secondary.detail || node.task.trim() || "点击配置任务内容"}
+                            </span>
+                            <span className="flex items-center justify-between gap-2 border-t border-border/60 pt-2 font-mono text-3xs text-muted-foreground">
+                              <span className="min-w-0 truncate">
+                                {secondary.execution} · {WORKSPACE_SHORT[node.workspace]}
+                              </span>
+                              {secondary.duration ? (
+                                <span className="shrink-0 tabular-nums">{secondary.duration}</span>
+                              ) : attempt?.sha ? (
+                                <span className="shrink-0 tabular-nums">
+                                  {attempt.sha.slice(0, 6)}
+                                </span>
+                              ) : null}
                             </span>
                           </button>
                           {onDelete && (

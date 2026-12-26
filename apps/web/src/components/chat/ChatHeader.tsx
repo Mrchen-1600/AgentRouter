@@ -10,7 +10,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@agentrouter/client-runtime/state/runtime";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, FolderIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -295,10 +295,7 @@ export const ChatHeader = memo(function ChatHeader({
     >
       <WorkspaceBreadcrumb
         ariaLabel={t("chatHeader.breadcrumbAriaLabel")}
-        className={cn(
-          "flex-1 overflow-clip [overflow-clip-margin:2px]",
-          taskGraphViewToggle && "md:max-w-[calc(50%-7.5rem)]",
-        )}
+        className="flex-1 overflow-clip [overflow-clip-margin:2px]"
       >
         {activeProject ? (
           <>
@@ -312,12 +309,19 @@ export const ChatHeader = memo(function ChatHeader({
                         project: activeProjectName ?? "",
                       })}
                       onClick={onNewThreadInProject}
-                      className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     />
                   }
                 >
-                  <ProjectFavicon project={activeProject} className="size-3.5" />
-                  <WorkspaceBreadcrumbText className="max-w-40">
+                  {activeProject.projectIcon ? (
+                    <ProjectFavicon project={activeProject} className="size-3.5" />
+                  ) : (
+                    <FolderIcon
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-muted-foreground/75"
+                    />
+                  )}
+                  <WorkspaceBreadcrumbText className="max-w-44">
                     {activeProjectName}
                   </WorkspaceBreadcrumbText>
                 </TooltipTrigger>
@@ -403,7 +407,7 @@ export const ChatHeader = memo(function ChatHeader({
                     onClick={openMenuFromTitle}
                     onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
                     onBlur={cancelPendingTitleMenu}
-                    className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-left transition-colors hover:bg-accent/60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   />
                 }
               >
@@ -447,9 +451,7 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {taskGraphViewToggle ? (
-        <div className="shrink-0 [-webkit-app-region:no-drag] md:absolute md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2">
-          {taskGraphViewToggle}
-        </div>
+        <div className="shrink-0 [-webkit-app-region:no-drag]">{taskGraphViewToggle}</div>
       ) : null}
     </div>
   );

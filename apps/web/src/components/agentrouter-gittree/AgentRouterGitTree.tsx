@@ -259,7 +259,7 @@ export default function AgentRouterGitTree({
 
   return (
     <section
-      className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground"
+      className="flex h-full min-h-0 flex-col overflow-hidden bg-transparent text-foreground"
       aria-label={t("gittree.ariaLabel")}
     >
       {graph && graphActivityItems.length > 0 && !graph.viewedAttempt && (
@@ -311,10 +311,7 @@ export default function AgentRouterGitTree({
                     ? graphFailureKindLabel[attemptRecord.failureKind]
                     : null;
                 return (
-                  <li
-                    key={a.revision}
-                    className="rounded-lg border border-border/60 bg-background/85 px-2.5 py-2 shadow-2xs"
-                  >
+                  <li key={a.revision} className="rounded-lg bg-card/85 px-2.5 py-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                         <span
@@ -439,10 +436,10 @@ export default function AgentRouterGitTree({
           aria-pressed={compact}
           onClick={() => setCompact(!compact)}
           className={cn(
-            "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+            "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
             compact
-              ? "border-foreground/20 bg-muted text-foreground"
-              : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              ? "bg-secondary text-foreground"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground",
           )}
         >
           <LayersIcon className="size-3.5" aria-hidden="true" />
@@ -477,10 +474,10 @@ export default function AgentRouterGitTree({
                   data-trace-lane={lane.id}
                   onClick={() => handleSelectLane(lane.id)}
                   className={cn(
-                    "group relative flex min-w-36 flex-1 cursor-pointer flex-col gap-1.5 rounded-xl border px-2.5 py-2 text-left transition-all",
+                    "group relative flex min-w-36 flex-1 cursor-pointer flex-col gap-1.5 rounded-lg px-2.5 py-2 text-left transition-colors",
                     isSelected
-                      ? "border-foreground/25 bg-background shadow-xs ring-1 ring-foreground/10"
-                      : "border-border/60 bg-background/60 hover:border-border hover:bg-background/90",
+                      ? "bg-card text-foreground shadow-2xs"
+                      : "bg-transparent hover:bg-accent/60",
                   )}
                 >
                   <div className="flex items-center gap-1.5">
@@ -504,10 +501,10 @@ export default function AgentRouterGitTree({
                     {laneProvider ? (
                       <span
                         className={cn(
-                          "inline-flex max-w-full items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-3xs font-medium ring-1",
+                          "inline-flex max-w-full items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-3xs font-medium",
                           lane.isSubagent
-                            ? "bg-guest-surface text-guest-foreground ring-guest/25"
-                            : "bg-primary/10 text-primary ring-primary/20",
+                            ? "bg-guest-surface text-guest-foreground"
+                            : "bg-primary/10 text-primary",
                         )}
                       >
                         {lane.isSubagent ? (
@@ -519,7 +516,7 @@ export default function AgentRouterGitTree({
                       </span>
                     ) : null}
                     {showSeparateModel ? (
-                      <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-muted/85 px-1.5 py-0.5 text-3xs font-medium text-foreground/85 ring-1 ring-border/50">
+                      <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-secondary px-1.5 py-0.5 text-3xs font-medium text-foreground/85">
                         {!laneProvider ? (
                           lane.isSubagent ? (
                             <BotIcon
@@ -574,7 +571,7 @@ export default function AgentRouterGitTree({
           <div className="relative space-y-1">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute top-4 bottom-4 left-5 w-px bg-border/80"
+              className="pointer-events-none absolute top-4 bottom-4 left-4.5 w-px bg-border/85"
             />
             {visibleEvents.map((event) => {
               const style = resolveTraceNodeStyle(event);
@@ -604,21 +601,19 @@ export default function AgentRouterGitTree({
                     aria-pressed={isSelected}
                     onClick={() => handleSelectEvent(event)}
                     className={cn(
-                      "group relative flex w-full cursor-pointer items-start gap-2.5 rounded-xl border px-2 py-2 text-left transition-all",
+                      "group relative flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 text-left transition-colors",
                       compact && "items-center py-1.5",
-                      isSelected
-                        ? cn("bg-muted/70 shadow-2xs", style.ringClass)
-                        : "border-transparent hover:border-border/70 hover:bg-muted/40",
+                      isSelected ? "bg-card shadow-2xs" : "hover:bg-accent/55",
                     )}
                   >
                     <span
                       className={cn(
-                        "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-lg bg-background ring-2 ring-background",
+                        "relative z-10 flex size-5 shrink-0 items-center justify-center rounded-full",
                         !compact && "mt-0.5",
                         style.badgeClass,
                       )}
                     >
-                      <Icon className="size-3.5" aria-hidden="true" />
+                      <Icon className="size-3" aria-hidden="true" />
                     </span>
 
                     <div className="min-w-0 flex-1">
@@ -678,7 +673,7 @@ export default function AgentRouterGitTree({
                               </span>
                             ) : null}
                             {fileLabel ? (
-                              <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md border border-border/60 bg-background/80 px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
+                              <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-secondary px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
                                 <FileCode2Icon className="size-2.5 shrink-0" aria-hidden="true" />
                                 <span className="truncate">
                                   {files.length === 1 ? files[0] : fileLabel}

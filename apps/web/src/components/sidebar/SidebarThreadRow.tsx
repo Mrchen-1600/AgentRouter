@@ -1037,23 +1037,23 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   };
 
   const rowSurfaceClassName = cn(
-    "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-xl text-left outline-none select-none transition-[background-color,box-shadow,color] duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+    "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-lg text-left outline-none select-none transition-[background-color,color] duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*]:text-secondary-label",
     props.isActive
-      ? "bg-sidebar-row-active text-sidebar-foreground shadow-xs ring-1 ring-inset ring-sidebar-border/80 before:pointer-events-none before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-r-full before:bg-primary"
+      ? "bg-sidebar-row-active text-sidebar-foreground shadow-2xs before:pointer-events-none before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-foreground"
       : isSelected || props.sweepAction !== null
-        ? "bg-sidebar-row-selected text-sidebar-foreground shadow-2xs ring-1 ring-inset ring-sidebar-border/75"
+        ? "bg-sidebar-row-selected text-sidebar-foreground"
         : hasUnsentDraft
           ? cn(draftSurfaceClassName, "text-sidebar-foreground")
           : shouldRecede
-            ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+            ? "text-sidebar-muted-foreground/80 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
     shouldRecede &&
       (status === "preparing" || status === "working") &&
-      "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
-    isFileDragOver && "ring-1 ring-inset ring-primary/70",
+      "opacity-75 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
+    isFileDragOver && "ring-1 ring-inset ring-ring/60",
     isFileDragOver && !props.isActive && !isSelected && "bg-sidebar-row-hover",
     props.sortable?.isDragging &&
       "bg-sidebar bg-linear-to-b from-sidebar-row-active to-sidebar-row-active text-sidebar-foreground opacity-100 shadow-lg",
@@ -1108,16 +1108,17 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     <span
       aria-hidden
       className={cn(
-        "min-w-0 flex-1 text-start text-sm transition-opacity motion-reduce:transition-none",
-        shouldRecede ? "font-normal" : "font-medium",
+        "min-w-0 flex-1 text-start text-sm font-normal transition-opacity motion-reduce:transition-none",
         variant !== "slim"
           ? cn(
               "truncate",
               shouldRecede
-                ? "text-foreground/75 group-hover/sidebar-row:text-foreground group-focus-visible/sidebar-row:text-foreground"
-                : status === "failed" && !isUnread && !isWoke
-                  ? "text-foreground/95"
-                  : "text-foreground",
+                ? "text-sidebar-muted-foreground group-hover/sidebar-row:text-sidebar-foreground group-focus-visible/sidebar-row:text-sidebar-foreground"
+                : props.isActive
+                  ? "text-sidebar-foreground"
+                  : status === "failed" && !isUnread && !isWoke
+                    ? "text-sidebar-foreground/90"
+                    : "text-sidebar-foreground/82 group-hover/sidebar-row:text-sidebar-foreground",
             )
           : cn(
               "truncate group-focus-within/sidebar-row:text-foreground group-hover/sidebar-row:text-foreground",
@@ -1226,13 +1227,52 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
       </span>
     ) : null;
   const diff = latestRunDiff(thread);
+  const taskGraphSummary = thread.taskGraphSummary ?? null;
+  const taskDeliverySummary = thread.taskDeliverySummary ?? null;
+  const workflowSummaryLine =
+    taskGraphSummary !== null || taskDeliverySummary !== null ? (
+      <div
+        aria-hidden
+        className="mt-0.5 flex min-w-0 items-center gap-2 text-2xs leading-tight tabular-nums text-sidebar-muted-foreground"
+      >
+        {taskGraphSummary ? (
+          <>
+            <span className="truncate">
+              {taskGraphSummary.phase === "draft"
+                ? t("row.taskGraphDraft", { total: taskGraphSummary.totalCount })
+                : t("row.taskGraphProgress", {
+                    done: taskGraphSummary.doneCount,
+                    total: taskGraphSummary.totalCount,
+                  })}
+            </span>
+            {taskGraphSummary.needsHumanCount > 0 ? (
+              <span className="shrink-0 font-medium text-warning-foreground">
+                {t("row.taskGraphNeedsHuman", { count: taskGraphSummary.needsHumanCount })}
+              </span>
+            ) : null}
+          </>
+        ) : null}
+        {taskDeliverySummary ? (
+          taskDeliverySummary.pendingCount > 0 ? (
+            <span className="shrink-0 font-medium text-warning-foreground">
+              {t("row.deliveryPending", { count: taskDeliverySummary.pendingCount })}
+            </span>
+          ) : taskDeliverySummary.acceptedCount > 0 ? (
+            <span className="shrink-0 text-sidebar-muted-foreground">
+              {t("row.deliveryAccepted")}
+            </span>
+          ) : null
+        ) : null}
+      </div>
+    ) : null;
   // Only the trailing icons would remain, so the row moves them to the title line instead.
   const metaLineEmpty =
     !thread.branch &&
     !showsScratchMachine &&
     prBadge === null &&
     diff === null &&
-    runningTerminalIds.length === 0;
+    runningTerminalIds.length === 0 &&
+    workflowSummaryLine === null;
   const metaLine = metaLineEmpty ? null : (
     <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-secondary-label text-xs">
       {thread.branch ? (
@@ -1287,6 +1327,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
     const inFolder = variant === "folder" || multiline;
+    const hasSecondaryLine = (multiline && metaLine !== null) || workflowSummaryLine !== null;
     return (
       <li
         data-thread-item={threadKey}
@@ -1294,7 +1335,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
-          metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
+          hasSecondaryLine && "[contain-intrinsic-size:auto_--spacing(13.5)]",
           sortable?.isDragging && "relative z-20",
         )}
       >
@@ -1313,11 +1354,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 aria-busy={isRegeneratingTitle || undefined}
                 className={cn(
                   rowSurfaceClassName,
-                  multiline
+                  hasSecondaryLine
                     ? "flex flex-col justify-center px-2.5 py-1.5"
-                    : "flex h-9 items-center gap-2.5 px-2.5",
-                  // Lines titles up with the folder name, past its chevron and icon.
-                  inFolder && "ps-9",
+                    : "flex h-8.5 items-center gap-2 px-2.5",
+                  // Align nested thread titles cleanly past the project folder icon.
+                  inFolder && "ps-8",
                 )}
                 onClick={handleClick}
                 onDoubleClick={handleDoubleClick}
@@ -1327,7 +1368,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
             }
           >
             {/* `contents` keeps one-line rows a single flex row. */}
-            <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            <div className={hasSecondaryLine ? "flex h-6 min-w-0 items-center gap-2" : "contents"}>
               {accessibleTitle}
               {inFolder ? null : (
                 <span
@@ -1475,6 +1516,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               )}
               {props.sweepAction !== null ? dragDestination : null}
             </div>
+            {workflowSummaryLine}
             {multiline ? metaLine : null}
           </TooltipTrigger>
           {detailsTooltip}
@@ -1676,6 +1718,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               ) : null}
               {titleLineIcons}
             </div>
+            {workflowSummaryLine}
             {metaLine}
           </div>
         </TooltipTrigger>

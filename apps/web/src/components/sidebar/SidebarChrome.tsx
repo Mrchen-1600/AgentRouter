@@ -182,12 +182,12 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 function SidebarBrandMark() {
   return (
     <span className="inline-flex min-w-0 items-center gap-2 text-sm font-semibold tracking-tight">
-      <span className="nebula-brand-badge inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-lg">
+      <span className="nebula-brand-badge inline-flex size-5.5 shrink-0 items-center justify-center overflow-hidden rounded-md">
         <img
           src="/apple-touch-icon.png"
           alt=""
-          width={24}
-          height={24}
+          width={22}
+          height={22}
           className="size-full object-cover"
         />
       </span>
@@ -289,8 +289,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           />
         </>
       )}
-      <SidebarThreadUndoNotice />
-      <SidebarUpdatePill />
     </SidebarMenu>
   );
 });
@@ -300,6 +298,10 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
     <SidebarFooter>
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
+      <div className="flex items-center gap-1 empty:hidden">
+        <SidebarThreadUndoNotice />
+        <SidebarUpdatePill />
+      </div>
       <SidebarUtilityMenu />
     </SidebarFooter>
   );

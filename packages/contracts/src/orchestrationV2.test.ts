@@ -484,6 +484,19 @@ describe("thread open stats", () => {
     const opens = { openedAt: 1, score: 1, picks: [{ query: "upl", at: 1 }] };
     expect(decode({ ...shell, opens }).opens).toEqual(opens);
     expect(decode({ ...shell, opens: { openedAt: "2026-10-01", score: 1 } }).opens).toBeNull();
+    const taskGraphSummary = {
+      phase: "active" as const,
+      totalCount: 5,
+      doneCount: 3,
+      runningCount: 1,
+      needsHumanCount: 1,
+    };
+    const taskDeliverySummary = { totalCount: 2, pendingCount: 0, acceptedCount: 2 };
+    expect(decode(shell).taskGraphSummary).toBeUndefined();
+    expect(decode({ ...shell, taskGraphSummary, taskDeliverySummary })).toMatchObject({
+      taskGraphSummary,
+      taskDeliverySummary,
+    });
   });
 });
 

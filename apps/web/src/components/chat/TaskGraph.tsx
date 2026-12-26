@@ -101,12 +101,20 @@ const providerUnavailable = (provider: ServerProvider) =>
   provider.status === "disabled" ||
   provider.auth.status === "unauthenticated";
 
-const ATTENTION_TONE_CLASS = {
-  idle: "bg-muted text-muted-foreground",
-  running: "bg-primary/10 text-primary",
-  waiting: "bg-warning/12 text-warning-foreground",
-  issue: "bg-destructive/10 text-destructive",
-  done: "bg-success/12 text-success-foreground",
+const ATTENTION_DOT_CLASS = {
+  idle: "bg-muted-foreground/60",
+  running: "bg-primary",
+  waiting: "bg-warning",
+  issue: "bg-destructive",
+  done: "bg-success",
+} as const;
+
+const ATTENTION_TEXT_CLASS = {
+  idle: "text-muted-foreground",
+  running: "text-primary",
+  waiting: "text-warning-foreground",
+  issue: "text-destructive",
+  done: "text-success-foreground",
 } as const;
 
 function executionConfig(
@@ -180,7 +188,7 @@ function GraphAnswer({
   const runId = n.runId;
   return (
     <form
-      className="space-y-2"
+      className="space-y-2.5 rounded-xl border-0 border-l-4 border-l-warning bg-warning-surface p-3.5"
       onSubmit={async (e) => {
         e.preventDefault();
         if (!text.trim() || busy || !can) return;
@@ -205,17 +213,28 @@ function GraphAnswer({
         else setText("");
       }}
     >
+      <div className="flex items-center gap-1.5 text-xs font-semibold text-warning-foreground">
+        <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true" />
+        <span>需要人工回复以续跑下游</span>
+      </div>
+      {n.question?.text ? (
+        <p className="text-xs leading-relaxed text-foreground/90">{n.question.text}</p>
+      ) : null}
       <Textarea
         aria-label="回复此节点"
-        placeholder="补充给这个节点…"
+        placeholder="补充说明或确认结论给这个节点…"
         value={text}
         maxLength={8000}
         onChange={(e) => setText(e.target.value)}
       />
-      <Button type="submit" size="sm" disabled={!text.trim() || busy || !can}>
+      <Button type="submit" size="sm" className="w-full" disabled={!text.trim() || busy || !can}>
         回复此节点
       </Button>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
     </form>
   );
 }
@@ -229,39 +248,62 @@ export function TaskGraphStatusBar({
 }) {
   const attention = graphAttentionSummary(g);
   const nextFocusId = attention.attentionNodes[0]?.id ?? attention.pendingApplyNode?.id;
+  const progressPct =
+    attention.totalCount > 0
+      ? Math.min(100, Math.round((attention.doneCount / attention.totalCount) * 100))
+      : 0;
   return (
     <div
       role="region"
       aria-label="任务图状态栏"
-      className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/75 bg-card/70 px-4 py-2 text-xs"
+      className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/75 bg-background px-5 py-2 text-xs"
     >
       <div className="flex min-w-0 items-center gap-2.5">
         <span
           className={cn(
-            "inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 font-medium",
-            ATTENTION_TONE_CLASS[attention.tone],
+            "inline-flex shrink-0 items-center gap-1.5 font-semibold",
+            ATTENTION_TEXT_CLASS[attention.tone],
           )}
         >
-          <WorkflowIcon className="size-3" aria-hidden="true" />
+          <span
+            className={cn("size-2 shrink-0 rounded-full", ATTENTION_DOT_CLASS[attention.tone])}
+            aria-hidden="true"
+          />
           {attention.label}
         </span>
-        <span className="truncate font-medium text-foreground">
-          {g.plan.goal.trim() || "任务图"}
-        </span>
-        <span className="hidden shrink-0 tabular-nums text-muted-foreground sm:inline">
+        {g.phase !== "draft" && attention.totalCount > 0 ? (
+          <span
+            aria-hidden="true"
+            className="hidden h-1 w-20 shrink-0 overflow-hidden rounded-full bg-secondary sm:inline-block"
+          >
+            <span
+              className={cn(
+                "block h-full rounded-full transition-[width] duration-300",
+                ATTENTION_DOT_CLASS[attention.tone],
+              )}
+              style={{ width: `${progressPct}%` }}
+            />
+          </span>
+        ) : null}
+        <span className="truncate text-muted-foreground">{g.plan.goal.trim() || "任务图"}</span>
+        <span className="hidden shrink-0 font-mono text-2xs tabular-nums text-muted-foreground sm:inline">
           {g.phase === "draft"
             ? `${attention.totalCount} 个节点`
-            : `${attention.doneCount}/${attention.totalCount} 已完成`}
+            : `已完成 ${attention.doneCount}/${attention.totalCount}`}
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {nextFocusId && (
-          <Button size="xs" onClick={() => onOpenGraph(nextFocusId)}>
-            {attention.pendingApplyNode ? "审查并应用" : `去处理 (${attention.needsHumanCount})`}
+          <Button size="xs" variant="secondary" onClick={() => onOpenGraph(nextFocusId)}>
+            {attention.pendingApplyNode
+              ? "审查并应用"
+              : attention.needsHumanCount > 0
+                ? `去处理 (${attention.needsHumanCount})`
+                : "去处理"}
           </Button>
         )}
-        <Button size="xs" variant="outline" onClick={() => onOpenGraph()}>
-          打开任务图
+        <Button size="xs" variant="ghost-muted" onClick={() => onOpenGraph()}>
+          任务图 →
         </Button>
       </div>
     </div>
@@ -848,6 +890,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
             </span>
           )}
           <Button
+            size="sm"
             variant="outline"
             disabled={!operate || busy || editing}
             onClick={() => void send({ type: "save", plan })}
@@ -855,6 +898,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
             {action === "save" ? "保存中…" : "保存草稿"}
           </Button>
           <Button
+            size="sm"
             disabled={!operate || busy || editing || stale || !!issue}
             onClick={() =>
               void send({
@@ -924,9 +968,10 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
           </div>
         )}
         {draft ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/70 bg-background px-4 py-2.5 sm:px-5">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/75 bg-background px-4 py-2.5 sm:px-5">
             <div className="min-w-56 flex-1">
               <Input
+                size="sm"
                 aria-label="一句话生成任务图草稿"
                 value={quickPrompt}
                 maxLength={4000}
@@ -941,8 +986,8 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 }}
               />
             </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <div className="w-48">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              <div className="w-56 max-w-full">
                 <SelectField
                   aria-label="生成草稿所用模型"
                   value={plannerModelKey}
@@ -971,7 +1016,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="ghost-muted"
                 disabled={!canClear || busy || editing || !hasClearableContent}
                 onClick={() => setConfirmClearOpen(true)}
               >
@@ -981,19 +1026,22 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
             </div>
           </div>
         ) : (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5 sm:px-5">
-            <div className="min-w-0 flex-1">
-              <span className="text-xs text-muted-foreground">任务目标</span>
-              <p className="max-h-16 overflow-y-auto text-sm font-medium whitespace-pre-wrap wrap-anywhere">
-                {shown.goal}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/75 bg-background px-4 py-2.5 sm:px-5">
+            <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+              <p className="min-w-0 truncate text-sm font-semibold text-foreground">
+                目标：{shown.goal}
               </p>
+              <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                {completed}/{shown.nodes.length} 已完成
+                {attention && attention.needsHumanCount > 0
+                  ? ` · ${attention.needsHumanCount} 待裁决`
+                  : ""}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {attention && attention.attentionNodes.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-warning/12 px-2.5 py-1 text-xs text-warning-foreground">
-                  <span className="font-medium">
-                    需你介入 ({attention.attentionNodes.length})：
-                  </span>
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-warning-surface px-2.5 py-1 text-xs text-warning-foreground">
+                  <span className="font-medium">待裁决：</span>
                   {attention.attentionNodes.map((item) => {
                     const node = shown.nodes.find((candidate) => candidate.id === item.id);
                     return (
@@ -1010,24 +1058,23 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 </div>
               )}
               {attention?.pendingApplyNode && (
-                <Button size="xs" onClick={() => selectNode(attention.pendingApplyNode!.id)}>
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => selectNode(attention.pendingApplyNode!.id)}
+                >
                   前往审查并应用
                 </Button>
               )}
-              <span
-                className={cn(
-                  "shrink-0 rounded-md px-2 py-1 text-xs font-medium",
-                  attention
-                    ? ATTENTION_TONE_CLASS[attention.tone]
-                    : "bg-muted text-muted-foreground",
-                )}
-              >
-                {attention?.label ?? PHASES[record.phase]}
-              </span>
+              {p.onBackToChat && (
+                <Button size="sm" onClick={p.onBackToChat}>
+                  返回对话
+                </Button>
+              )}
             </div>
           </div>
         )}
-        <div className="grid min-w-0 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,38%)]">
+        <div className="grid min-w-0 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(21rem,34%)]">
           <section
             ref={canvasSection}
             tabIndex={-1}
@@ -1058,10 +1105,15 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                     ? `等待 ${graphDependencies(record!, node).join("、")}`
                     : run.stage || graphNodeSummaryText(run)
                   : node.task.trim();
+                const durationMs = run ? graphAttemptDurationMs(run) : null;
                 return {
                   role: run?.roleLabel ?? role?.label ?? "角色已移除",
-                  execution: `${modelName(model, p.providers)} · ${modeLabel(target.mode)}`,
+                  execution: modelName(model, p.providers),
                   detail,
+                  duration:
+                    durationMs !== null
+                      ? (formatDurationCompact(durationMs) ?? undefined)
+                      : undefined,
                 };
               }}
               onSelect={selectNode}
@@ -1165,70 +1217,81 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                     />
                   </Field>
                 )}
-                <div className="space-y-2">
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <Field label="单节点最多运行回合数（可选）">
-                      <Input
-                        type="number"
-                        min={1}
-                        max={100}
-                        placeholder="沿用全局/项目限制"
+                <details className="group rounded-lg bg-muted/55 px-3 py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+                    <span>运行限额与自动交付</span>
+                    <ChevronDownIcon
+                      className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <Field label="单节点回合上限">
+                        <Input
+                          size="sm"
+                          type="number"
+                          min={1}
+                          max={100}
+                          placeholder="沿用默认"
+                          disabled={!operate || busy}
+                          value={plan.maxTurnsPerNode ?? ""}
+                          onChange={(event) => {
+                            const raw = event.target.value.trim();
+                            const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                            const { maxTurnsPerNode: _prev, ...rest } = plan;
+                            updatePlan(
+                              parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
+                                ? { ...rest, maxTurnsPerNode: Math.min(100, parsed) }
+                                : rest,
+                            );
+                          }}
+                        />
+                      </Field>
+                      <Field label="单节点超时（分钟）">
+                        <Input
+                          size="sm"
+                          type="number"
+                          min={1}
+                          max={720}
+                          placeholder="沿用默认"
+                          disabled={!operate || busy}
+                          value={plan.maxWallClockMinutes ?? ""}
+                          onChange={(event) => {
+                            const raw = event.target.value.trim();
+                            const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                            const { maxWallClockMinutes: _prev, ...rest } = plan;
+                            updatePlan(
+                              parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
+                                ? { ...rest, maxWallClockMinutes: Math.min(720, parsed) }
+                                : rest,
+                            );
+                          }}
+                        />
+                      </Field>
+                    </div>
+                    <p className="text-2xs leading-relaxed text-muted-foreground">
+                      「回合上限」限制单次尝试内的来回对话次数；失败自动重试次数可在下方节点配置中设置。
+                    </p>
+                    <label className="flex items-start gap-2.5 rounded-lg bg-card p-2.5 text-xs">
+                      <Checkbox
+                        checked={plan.autoSubmitDelivery === true}
                         disabled={!operate || busy}
-                        value={plan.maxTurnsPerNode ?? ""}
-                        onChange={(event) => {
-                          const raw = event.target.value.trim();
-                          const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
-                          const { maxTurnsPerNode: _prev, ...rest } = plan;
-                          updatePlan(
-                            parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
-                              ? { ...rest, maxTurnsPerNode: Math.min(100, parsed) }
-                              : rest,
-                          );
-                        }}
+                        onCheckedChange={(checked) =>
+                          updatePlan({ ...plan, autoSubmitDelivery: checked === true })
+                        }
                       />
-                    </Field>
-                    <Field label="单节点最长耗时（分钟，可选）">
-                      <Input
-                        type="number"
-                        min={1}
-                        max={720}
-                        placeholder="沿用全局/项目限制"
-                        disabled={!operate || busy}
-                        value={plan.maxWallClockMinutes ?? ""}
-                        onChange={(event) => {
-                          const raw = event.target.value.trim();
-                          const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
-                          const { maxWallClockMinutes: _prev, ...rest } = plan;
-                          updatePlan(
-                            parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
-                              ? { ...rest, maxWallClockMinutes: Math.min(720, parsed) }
-                              : rest,
-                          );
-                        }}
-                      />
-                    </Field>
+                      <span className="grid gap-0.5">
+                        <span className="font-medium text-foreground">
+                          完成后自动提交终点成果为版本交付
+                        </span>
+                        <span className="text-muted-foreground">
+                          任务图全部完成后，自动将最终节点报告提交到「待验收交付」收件箱。
+                        </span>
+                      </span>
+                    </label>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    说明：「运行回合数」指单个节点在同一次尝试中来回对话/续跑的上限，用于防止死循环；失败后的自动重试次数请在下方节点配置中设置。
-                  </p>
-                </div>
-                <label className="flex items-start gap-2.5 rounded-lg border border-border/75 bg-muted/20 p-2.5 text-xs">
-                  <Checkbox
-                    checked={plan.autoSubmitDelivery === true}
-                    disabled={!operate || busy}
-                    onCheckedChange={(checked) =>
-                      updatePlan({ ...plan, autoSubmitDelivery: checked === true })
-                    }
-                  />
-                  <span className="grid gap-0.5">
-                    <span className="font-medium text-foreground">
-                      完成后自动提交终点成果为版本交付
-                    </span>
-                    <span className="text-muted-foreground">
-                      任务图全部完成后，自动将最终节点报告提交到「待验收交付」收件箱。
-                    </span>
-                  </span>
-                </label>
+                </details>
               </section>
             )}
             {draft && current ? (
@@ -1350,8 +1413,8 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-      {label}
+    <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
+      <span>{label}</span>
       {children}
     </label>
   );
@@ -1359,13 +1422,13 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function SelectField(props: React.ComponentProps<"select">) {
   return (
-    <span className="relative min-w-0">
+    <span className="relative block w-full min-w-0">
       <select
         {...props}
-        className="h-9 w-full min-w-0 appearance-none truncate rounded-lg border border-input bg-background ps-2.5 pe-8 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60 sm:text-sm"
+        className="task-graph-select h-8 w-full min-w-0 cursor-pointer appearance-none truncate rounded-lg border border-border/80 bg-card ps-2.5 pe-7 text-sm font-normal text-foreground shadow-2xs outline-none transition-colors hover:bg-secondary/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-55 sm:h-7.5 sm:text-xs"
       />
       <ChevronDownIcon
-        className="pointer-events-none absolute inset-e-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute inset-e-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
         aria-hidden="true"
       />
     </span>
@@ -1683,7 +1746,7 @@ function NodeEditor({
             </SelectField>
           </Field>
           {node.workspace === "worktree" && (
-            <label className="flex items-start gap-2.5 rounded-lg border border-border/75 bg-muted/20 p-2.5 text-xs">
+            <label className="flex items-start gap-2.5 rounded-lg bg-muted/55 p-2.5 text-xs">
               <Checkbox
                 checked={node.autoCapture === true}
                 onCheckedChange={(checked) => replace({ ...node, autoCapture: checked === true })}
@@ -1697,9 +1760,13 @@ function NodeEditor({
             </label>
           )}
         </div>
-        <details className="rounded-lg border border-border/75 bg-muted/15 p-3">
-          <summary className="cursor-pointer text-xs font-semibold text-foreground">
-            异常重试、超时与备用模型
+        <details className="group rounded-lg bg-muted/55 p-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <span>异常重试、超时与备用模型</span>
+            <ChevronDownIcon
+              className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
           </summary>
           <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
             <Field label="失败后最多尝试次数（1–5）">
@@ -1818,7 +1885,7 @@ function NodeEditor({
             </Field>
           ))}
           {preview?.issue && <p className="text-xs text-muted-foreground">{preview.issue}</p>}
-          <details className="group min-w-0 rounded-lg border border-border/70 bg-muted/25">
+          <details className="group min-w-0 rounded-lg bg-muted/55">
             <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <span className="text-sm font-medium">
@@ -1899,17 +1966,15 @@ function RunNode(
   const tone = graphStateTone(attempt.state);
   const StatusIcon = tone.icon;
 
+  const durationMs = graphAttemptDurationMs(attempt);
+
   return (
     <div className="space-y-4">
-      <div>
-        <p className="mb-1 text-xs font-medium text-muted-foreground">
-          运行详情 / 第 {attempt.attempt} 次
-        </p>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h3 className="min-w-0 text-lg font-semibold wrap-anywhere">{node.title}</h3>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
           <span
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium",
+              "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold",
               tone.surface,
               tone.color,
             )}
@@ -1917,8 +1982,16 @@ function RunNode(
             <StatusIcon className="size-3" aria-hidden="true" />
             {graphAttemptLabel(attempt)}
           </span>
+          <span className="font-mono text-2xs tabular-nums text-muted-foreground">
+            #{attempt.attempt}
+            {durationMs !== null ? ` · ${formatDurationCompact(durationMs)}` : ""}
+          </span>
         </div>
-        <div className="mt-3 flex items-center gap-1 rounded-lg border border-border/75 bg-muted/30 p-0.5 text-xs">
+        <h3 className="min-w-0 text-base font-semibold tracking-tight wrap-anywhere text-foreground">
+          {node.title}
+        </h3>
+        <p className="text-xs text-muted-foreground">角色：{attempt.roleLabel}</p>
+        <div className="mt-3 flex items-center gap-0.5 rounded-lg bg-secondary p-0.5 text-xs">
           {(
             [
               ["overview", "概览与操作", true],
@@ -1935,10 +2008,10 @@ function RunNode(
                 aria-pressed={tab === id}
                 onClick={() => setTab(id)}
                 className={cn(
-                  "flex-1 cursor-pointer rounded-md px-2 py-1 font-medium",
+                  "flex-1 cursor-pointer rounded-md px-2 py-1 transition-colors",
                   tab === id
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
+                    ? "bg-card font-semibold text-foreground shadow-2xs"
+                    : "font-medium text-muted-foreground hover:text-foreground",
                 )}
               >
                 {label}
@@ -1978,48 +2051,58 @@ function RunNode(
         <PublishedGraphResult address={record} n={attempt} environmentId={p.environmentId} />
       ) : (
         <div className="space-y-4">
-          <dl className="grid gap-x-4 gap-y-3 rounded-lg border border-border/75 bg-muted/25 p-3 text-xs sm:grid-cols-2">
+          <dl className="grid grid-cols-2 gap-2 text-xs">
             {[
-              ["角色", attempt.roleLabel],
               [
-                "实际模型",
+                "模型",
                 `${modelName(attempt.model, p.providers)}${attempt.fallbackUsed ? "（备用）" : ""}`,
               ],
-              ["运行模式", modeLabel(attempt.mode)],
               ["工作区", WORKSPACES[node.workspace]],
-              ...(graphAttemptDurationMs(attempt) !== null
-                ? [["耗时", formatDurationCompact(graphAttemptDurationMs(attempt)!)]]
-                : []),
+              ["运行模式", modeLabel(attempt.mode)],
               ...(attempt.failureKind
                 ? [["失败分类", graphFailureKindLabel[attempt.failureKind]]]
                 : []),
               ...(attempt.nextRetryAt
-                ? [["下次自动重试", new Date(attempt.nextRetryAt).toLocaleTimeString()]]
+                ? [["下次重试", new Date(attempt.nextRetryAt).toLocaleTimeString()]]
                 : []),
               ...(attempt.deliveryId
                 ? [["版本交付", `已提交 (${attempt.deliveryId.slice(0, 8)})`]]
                 : []),
             ].map(([label, value]) => (
-              <div key={label} className="min-w-0">
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="mt-0.5 font-medium wrap-anywhere">{value}</dd>
+              <div key={label} className="min-w-0 rounded-lg bg-muted/65 px-3 py-2.5">
+                <dt className="text-2xs text-muted-foreground">{label}</dt>
+                <dd className="mt-0.5 font-semibold wrap-anywhere text-foreground">{value}</dd>
               </div>
             ))}
           </dl>
+          {node.task.trim() ? (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-muted-foreground">任务指令</p>
+              <div className="rounded-lg bg-muted/65 p-3 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground/85">
+                {node.task.trim()}
+              </div>
+            </div>
+          ) : null}
           {attempt.state === "pending" && waits.length > 0 && (
-            <p className="rounded-lg border border-border/75 px-3 py-2 text-sm wrap-anywhere">
+            <div className="rounded-lg bg-muted/65 px-3 py-2.5 text-xs text-muted-foreground wrap-anywhere">
               等待 {waits.join("、")} 完成
-            </p>
+            </div>
           )}
-          {attempt.state === "waiting" && child && (
-            <p className={cn("rounded-lg px-3 py-2 text-xs", tone.surface, tone.color)}>
-              {attempt.question?.text ?? "打开节点线程，查看需要回答或批准的请求。"}
-            </p>
+          {attempt.state === "waiting" && child && !attempt.question && (
+            <div className="rounded-xl border-0 border-l-4 border-l-warning bg-warning-surface p-3.5 text-xs text-warning-foreground">
+              打开节点线程，查看需要回答或批准的请求。
+            </div>
           )}
           {attempt.stage && (
-            <p role="status" className="text-xs text-muted-foreground">
-              {attempt.stage}
-            </p>
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-muted-foreground">当前产出</p>
+              <p
+                role="status"
+                className="rounded-lg bg-muted/65 p-3 text-xs leading-relaxed text-foreground/85"
+              >
+                {attempt.stage}
+              </p>
+            </div>
           )}
           {actions.capture && !files.length && (
             <p role="status" className="text-xs">
@@ -2031,7 +2114,7 @@ function RunNode(
             <GraphAnswer g={record} n={attempt} environmentId={p.environmentId} />
           ) : null}
           {attempt.state === "awaiting_artifact" && files.length > 0 && (
-            <fieldset className="min-w-0 space-y-2 rounded-lg border border-warning/35 bg-warning/8 p-3">
+            <fieldset className="min-w-0 space-y-2 rounded-lg border-0 border-l-2 border-l-warning bg-warning-surface p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <legend className="text-sm font-medium">
                   纳入成果的文件（已选 {included.length}/{files.length}）

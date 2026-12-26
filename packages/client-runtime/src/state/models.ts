@@ -10,6 +10,8 @@ import type {
   OrchestrationV2ProviderFailureClass,
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadShell,
+  OrchestrationV2ThreadTaskDeliverySummary,
+  OrchestrationV2ThreadTaskGraphSummary,
   PlanId,
   ProjectId,
   ProviderInstanceId,
@@ -193,6 +195,8 @@ export interface EnvironmentThreadShell {
   /** Server-tracked open history for search ranking. */
   readonly opens?: import("@agentrouter/contracts").OrchestrationV2ThreadOpens | null;
   readonly titleRegeneration?: { readonly requestId: string; readonly startedAt: string } | null;
+  readonly taskGraphSummary?: OrchestrationV2ThreadTaskGraphSummary | null;
+  readonly taskDeliverySummary?: OrchestrationV2ThreadTaskDeliverySummary | null;
   readonly deletedAt: string | null;
   readonly source: OrchestrationV2ThreadShell;
 }
@@ -346,6 +350,10 @@ export function presentThreadShell(
             requestId: thread.titleRegeneration.requestId,
             startedAt: iso(thread.titleRegeneration.startedAt),
           },
+    ...(thread.taskGraphSummary === undefined ? {} : { taskGraphSummary: thread.taskGraphSummary }),
+    ...(thread.taskDeliverySummary === undefined
+      ? {}
+      : { taskDeliverySummary: thread.taskDeliverySummary }),
     deletedAt: nullableIso(thread.deletedAt),
     source: thread,
   };

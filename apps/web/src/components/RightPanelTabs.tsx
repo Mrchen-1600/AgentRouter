@@ -1528,7 +1528,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     >
       <div
         className={cn(
-          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1.5 border-b border-border/50 bg-background/88 pl-2.5 backdrop-blur-md",
+          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1.5 border-b border-border/75 bg-transparent pl-2.5",
           props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3",
           ownsDesktopTitleBar && "drag-region",
           ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
@@ -1541,16 +1541,16 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             aria-label={t("tabs.workspaceAreas")}
             className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [-webkit-app-region:no-drag]"
           >
-            <div className="inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-border/60 bg-muted/45 p-0.5 shadow-2xs">
+            <div className="inline-flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 aria-pressed={focusedSurface?.kind === "gittree"}
                 onClick={() => props.onActivate(tree)}
                 className={cn(
-                  "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs transition-[background-color,color] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                   focusedSurface?.kind === "gittree"
-                    ? "bg-background font-medium text-foreground shadow-xs ring-1 ring-border/50"
-                    : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                    ? "bg-card font-semibold text-foreground shadow-2xs"
+                    : "font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                 )}
               >
                 <GitFork className="size-3.5 shrink-0" />
@@ -1565,10 +1565,10 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 aria-pressed={inFiles}
                 onClick={props.onOpenFilesArea}
                 className={cn(
-                  "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+                  "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs transition-[background-color,color] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
                   inFiles
-                    ? "bg-background font-medium text-foreground shadow-xs ring-1 ring-border/50"
-                    : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                    ? "bg-card font-semibold text-foreground shadow-2xs"
+                    : "font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                 )}
               >
                 <Files className="size-3.5 shrink-0" />
@@ -1580,10 +1580,10 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                   aria-pressed={inKnowledge}
                   onClick={props.onOpenKnowledgeArea}
                   className={cn(
-                    "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs transition-[background-color,color] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     inKnowledge
-                      ? "bg-background font-medium text-foreground shadow-xs ring-1 ring-border/50"
-                      : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                      ? "bg-card font-semibold text-foreground shadow-2xs"
+                      : "font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                   )}
                 >
                   <BookOpen className="size-3.5 shrink-0" />

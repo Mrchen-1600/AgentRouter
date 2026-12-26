@@ -121,12 +121,12 @@ function PreviewPanelShellFrame(
       data-workspace-focus-key={props.workspaceFocusKey}
       data-workspace-unavailable={collapsible && !open ? "true" : undefined}
       className={cn(
-        "relative flex h-full min-h-0 min-w-0 max-w-full flex-col self-stretch overflow-hidden bg-background",
+        "relative flex h-full min-h-0 min-w-0 max-w-full flex-col self-stretch overflow-hidden bg-sidebar/55",
         isInline
           ? maximized
-            ? "flex-1 md:rounded-2xl md:border md:border-border/90 md:workspace-floating-panel"
+            ? "flex-1 bg-background"
             : open
-              ? "shrink-0 md:rounded-2xl md:border md:border-border/90 md:workspace-floating-panel"
+              ? "shrink-0 border-l border-border/80"
               : "shrink-0"
           : "w-full",
         collapsible &&

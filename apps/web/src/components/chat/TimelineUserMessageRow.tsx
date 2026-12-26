@@ -870,7 +870,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       ) : null}
       {editingInline ? (
         <div
-          className="flex w-full max-w-[85%] flex-col gap-2.5 rounded-2xl border border-primary/35 bg-card p-3.5 shadow-sm ring-2 ring-inset ring-primary/10"
+          className="flex w-full max-w-[85%] flex-col gap-2.5 rounded-2xl border border-border bg-card p-3.5 shadow-sm ring-2 ring-inset ring-ring/15"
           data-user-message-inline-editor
         >
           <Textarea
@@ -937,7 +937,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             (mediaAboveText || row.groupedWithPrevious) && "rounded-tr-md",
             row.groupedWithNext && "rounded-br-md",
             BUBBLE_CHIP_CLASS_NAME,
-            !mediaOnly && !fileCardsOnly && !audioOnly && "nebula-user-bubble",
+            !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
             !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "px-3.5 py-2.5",
             folded && expanded && "w-full",
           )}
