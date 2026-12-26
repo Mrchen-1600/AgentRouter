@@ -34,18 +34,17 @@ function countGraphTotalAttempts(graph: Pick<GraphRecord, "attempts">): number {
 }
 
 /**
- * Returns every node strictly on directed paths from `targetNodeId` to `triggerNodeId`
- * (inclusive of both endpoints). Unrelated parallel branches are left untouched.
+ * Returns every node reachable from `targetNodeId` along forward `after` edges (inclusive).
+ * Every descendant directly or transitively depends on `targetNodeId`'s output and must be
+ * invalidated when `targetNodeId` is revised; independent parallel branches outside this set
+ * remain untouched.
  */
-function collectRevisionSubgraph(
+function collectRevisionDescendants(
   plan: Pick<GraphPlan, "nodes">,
   targetNodeId: string,
-  triggerNodeId: string,
 ): ReadonlySet<string> {
   const childrenById = new Map<string, string[]>();
-  const parentsById = new Map<string, readonly string[]>();
   for (const node of plan.nodes) {
-    parentsById.set(node.id, node.after);
     for (const parentId of node.after) {
       const children = childrenById.get(parentId);
       if (children) children.push(node.id);
@@ -54,34 +53,17 @@ function collectRevisionSubgraph(
   }
 
   const forward = new Set<string>([targetNodeId]);
-  const fStack = [targetNodeId];
-  while (fStack.length > 0) {
-    const current = fStack.pop()!;
+  const stack = [targetNodeId];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
     for (const child of childrenById.get(current) ?? []) {
       if (!forward.has(child)) {
         forward.add(child);
-        fStack.push(child);
+        stack.push(child);
       }
     }
   }
-
-  const backward = new Set<string>([triggerNodeId]);
-  const bStack = [triggerNodeId];
-  while (bStack.length > 0) {
-    const current = bStack.pop()!;
-    for (const parent of parentsById.get(current) ?? []) {
-      if (!backward.has(parent)) {
-        backward.add(parent);
-        bStack.push(parent);
-      }
-    }
-  }
-
-  const affected = new Set<string>();
-  for (const id of forward) {
-    if (backward.has(id)) affected.add(id);
-  }
-  return affected;
+  return forward;
 }
 
 export type RevisionEligibility =
@@ -91,7 +73,10 @@ export type RevisionEligibility =
       readonly targetNodeId: string;
       readonly nextEdgeRound: number;
       readonly nextTotalRound: number;
+      /** Nodes whose attempts must be cancelled/archived and reset to pending at attempt + 1. */
       readonly affectedIds: ReadonlySet<string>;
+      /** All forward descendants of targetNodeId (including untouched pending nodes). */
+      readonly allDescendantIds: ReadonlySet<string>;
       readonly workspaceBase: "previous_attempt" | "graph_base";
     }
   | {
@@ -116,9 +101,18 @@ export function evaluateCrossNodeRevision(
   if (!targetNode || graphNodeKind(targetNode) !== "agent") {
     return { allowed: false, reason: "打回目标节点不存在或不是 Agent 节点。" };
   }
-  const affectedIds = collectRevisionSubgraph(graph.plan, policy.targetNodeId, triggerNode.id);
-  if (!affectedIds.has(policy.targetNodeId) || !affectedIds.has(triggerNode.id)) {
+  const allDescendantIds = collectRevisionDescendants(graph.plan, policy.targetNodeId);
+  if (!allDescendantIds.has(policy.targetNodeId) || !allDescendantIds.has(triggerNode.id)) {
     return { allowed: false, reason: "打回目标不是当前节点的上游前置节点。" };
+  }
+
+  const affectedIds = new Set<string>([policy.targetNodeId, triggerNode.id]);
+  for (const attempt of graph.attempts) {
+    if (!allDescendantIds.has(attempt.id)) continue;
+    // Untouched pending descendants stay at attempt 1; any started/terminal descendant is invalidated.
+    if (attempt.state !== "pending" || attempt.attempt > 1) {
+      affectedIds.add(attempt.id);
+    }
   }
 
   const edgeKey = revisionEdgeKey(triggerNode.id, policy.targetNodeId);
@@ -153,6 +147,7 @@ export function evaluateCrossNodeRevision(
     nextEdgeRound: currentEdgeRounds + 1,
     nextTotalRound: currentTotalRounds + 1,
     affectedIds,
+    allDescendantIds,
     workspaceBase: policy.workspaceBase ?? "previous_attempt",
   };
 }

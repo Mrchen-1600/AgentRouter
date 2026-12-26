@@ -2167,6 +2167,7 @@ it.effect(
               yield* webhookTaskInput({
                 id: "scheduled-task:playbook-hook",
                 threadMode: "continue",
+                workspaceStrategy: { type: "worktree", baseRef: "release", startFromOrigin: true },
                 target: {
                   kind: "playbook",
                   playbookRef: { source: "db", id: PlaybookId.make("pb_pr_loop") },
@@ -2175,6 +2176,7 @@ it.effect(
                     event_name: "{{headers.x-event}}",
                   },
                   maxConcurrentGraphs: 1,
+                  allowRepoCommands: true,
                 },
               }),
             );
@@ -2193,6 +2195,13 @@ it.effect(
             );
             assert.equal(accepted._tag, "accepted");
             const firstLaunch = yield* Queue.take(playbookLaunches);
+            assert.equal(firstLaunch.title, task.title);
+            assert.deepEqual(firstLaunch.workspaceStrategy, {
+              type: "worktree",
+              baseRef: "release",
+              startFromOrigin: true,
+            });
+            assert.equal(firstLaunch.allowRepoCommands, true);
             assert.deepEqual(firstLaunch.inputValues, {
               pr_url: "https://github.com/org/repo/pull/45",
               event_name: "pull_request",

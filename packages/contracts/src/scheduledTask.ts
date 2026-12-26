@@ -251,6 +251,7 @@ export const ScheduledTaskTarget = Schema.Union([
     maxConcurrentGraphs: Schema.optionalKey(
       PositiveInt.check(Schema.isBetween({ minimum: 1, maximum: 8 })),
     ),
+    allowRepoCommands: Schema.optionalKey(Schema.Boolean),
   }),
 ]);
 export type ScheduledTaskTarget = typeof ScheduledTaskTarget.Type;

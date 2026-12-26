@@ -1,4 +1,5 @@
 import {
+  CommandId,
   Playbook,
   PlaybookError,
   PlaybookId,
@@ -10,6 +11,7 @@ import {
   extractPlaybookPlaceholders,
   graphNodeKind,
   graphPlanIssue,
+  playbookCommandVerifiers,
   projectAgentRole,
   renderAgentRole,
   renderPlaybookPlanTemplate,
@@ -45,6 +47,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { delegationConstraints } from "../mcp/delegatedTaskModes.ts";
 import { ProviderAdapterRegistryV2 } from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import { TaskGraphService } from "../orchestration-v2/TaskGraphService.ts";
+import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as Projects from "../project/ProjectService.ts";
 import * as Providers from "../provider/ProviderRegistry.ts";
@@ -118,6 +121,7 @@ const make = Effect.gen(function* () {
   const providers = yield* Providers.ProviderRegistry;
   const adapters = yield* ProviderAdapterRegistryV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
+  const threadLaunch = yield* Effect.serviceOption(ThreadLaunchService.ThreadLaunchService);
   const settings = yield* ServerSettings.ServerSettingsService;
   const taskGraphs = yield* TaskGraphService;
 
@@ -182,17 +186,43 @@ const make = Effect.gen(function* () {
     return graphPlanIssue(rendered);
   };
 
+  const isWithinRoot = (rootReal: string, candidate: string) => {
+    const rel = path.relative(rootReal, candidate);
+    return !rel.startsWith("..") && !path.isAbsolute(rel);
+  };
+
+  const rejectSymlinkOrEscape = Effect.fn("PlaybookService.rejectSymlinkOrEscape")(function* (
+    rootReal: string,
+    targetPath: string,
+  ) {
+    // readLink succeeds on any symlink (including dangling ones), blocking symlink escape on write.
+    const linkTarget = yield* fs.readLink(targetPath).pipe(Effect.option);
+    if (Option.isSome(linkTarget)) {
+      return yield* fail("拒绝通过符号链接写入模板文件，请检查 .agentrouter/playbooks 目录。");
+    }
+    const exists = yield* fs.exists(targetPath).pipe(Effect.orElseSucceed(() => false));
+    if (exists) {
+      const real = yield* fs.realPath(targetPath).pipe(Effect.orElseSucceed(() => targetPath));
+      if (!isWithinRoot(rootReal, real)) {
+        return yield* fail("模板文件路径超出项目目录范围。");
+      }
+    }
+  });
+
   const resolveSafeRepoPlaybookPath = Effect.fn("PlaybookService.resolveSafeRepoPlaybookPath")(
     function* (workspaceRoot: string, slug: string) {
       const rootReal = yield* fs
         .realPath(workspaceRoot)
         .pipe(Effect.orElseSucceed(() => path.resolve(workspaceRoot)));
-      const dir = path.join(rootReal, ".agentrouter", "playbooks");
+      const agentrouterDir = path.join(rootReal, ".agentrouter");
+      const dir = path.join(agentrouterDir, "playbooks");
       const filePath = path.resolve(dir, `${slug}.json`);
-      const rel = path.relative(rootReal, filePath);
-      if (rel.startsWith("..") || path.isAbsolute(rel)) {
+      if (!isWithinRoot(rootReal, filePath)) {
         return yield* fail("模板文件路径超出项目目录范围。");
       }
+      yield* rejectSymlinkOrEscape(rootReal, agentrouterDir);
+      yield* rejectSymlinkOrEscape(rootReal, dir);
+      yield* rejectSymlinkOrEscape(rootReal, filePath);
       return { rootReal, dir, filePath, repoPath: `${REPO_PLAYBOOKS_REL_DIR}/${slug}.json` };
     },
   );
@@ -283,6 +313,11 @@ const make = Effect.gen(function* () {
     yield* fs
       .makeDirectory(target.dir, { recursive: true })
       .pipe(Effect.mapError(() => fail("无法创建 .agentrouter/playbooks 目录。")));
+    const realDir = yield* fs.realPath(target.dir).pipe(Effect.orElseSucceed(() => target.dir));
+    if (!isWithinRoot(target.rootReal, realDir)) {
+      return yield* fail("模板目录指向项目工作区之外，已拒绝写入。");
+    }
+    yield* rejectSymlinkOrEscape(target.rootReal, target.filePath);
     yield* fs
       .writeFileString(target.filePath, formatPrettyJson(payload))
       .pipe(Effect.mapError(() => fail(`无法写入模板文件 ${target.repoPath}。`)));
@@ -456,6 +491,18 @@ const make = Effect.gen(function* () {
   const launch: PlaybookService["Service"]["launch"] = Effect.fn("PlaybookService.launch")(
     function* (input, options) {
       const playbook = yield* get({ projectId: input.projectId, ref: input.playbookRef });
+      const shouldStart = input.autoStart !== false;
+      if (
+        shouldStart &&
+        playbook.source === "repo" &&
+        playbookCommandVerifiers(playbook.plan).length > 0 &&
+        input.allowRepoCommands !== true
+      ) {
+        return yield* fail(
+          "该仓库模板包含本地命令检查，直接启动前必须先核对命令并显式确认（或先载入草稿检查后再启动）。",
+        );
+      }
+
       const validated = validatePlaybookInputValues(playbook.inputs, input.inputValues ?? {});
       if (!validated.ok) {
         return yield* fail(validated.issues.join(" "));
@@ -539,7 +586,30 @@ const make = Effect.gen(function* () {
         ThreadId.make(
           yield* random.uuidV4().pipe(Effect.mapError(() => fail("无法生成任务线程 ID。"))),
         );
-      const shouldStart = input.autoStart !== false;
+      if (
+        (input.workspaceStrategy !== undefined || input.title !== undefined) &&
+        Option.isSome(threadLaunch)
+      ) {
+        const existingThread = yield* threads
+          .getThreadShell(threadId)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (existingThread === null) {
+          yield* threadLaunch.value
+            .launch({
+              commandId: CommandId.make(`playbook-root:${threadId}`),
+              threadId,
+              projectId: input.projectId,
+              title: input.title ?? (plan.goal.trim().slice(0, 160) || playbook.name),
+              modelSelection: plan.model,
+              runtimeMode: plan.mode,
+              interactionMode: "default",
+              workspaceStrategy: input.workspaceStrategy ?? { type: "root" },
+              createdBy: "user",
+              creationSource: "server",
+            })
+            .pipe(Effect.mapError((error) => fail(error.message)));
+        }
+      }
       const action = shouldStart
         ? {
             type: "start" as const,

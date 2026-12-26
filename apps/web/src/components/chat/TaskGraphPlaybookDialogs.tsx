@@ -3,6 +3,7 @@ import { squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runt
 import {
   extractPlaybookPlaceholders,
   graphPlanToPlaybookTemplate,
+  playbookCommandVerifiers,
   slugifyPlaybookName,
   type EnvironmentId,
   type GraphPlan,
@@ -475,14 +476,18 @@ export function LoadPlaybookDialog({
   const playbooks = query.data?.playbooks ?? [];
   const [selectedId, setSelectedId] = useState<string>("");
   const [values, setValues] = useState<Record<string, string>>({});
+  const [confirmRepoCommands, setConfirmRepoCommands] = useState(false);
   const [busy, setBusy] = useState<"draft" | "start" | "export" | "delete" | null>(null);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
 
   const active = playbooks.find((item) => item.id === selectedId) ?? playbooks[0] ?? null;
+  const activeCommands = active ? playbookCommandVerifiers(active.plan) : [];
+  const needsRepoCommandApproval = active?.source === "repo" && activeCommands.length > 0;
 
   const selectPlaybook = (playbook: Playbook) => {
     setSelectedId(playbook.id);
+    setConfirmRepoCommands(false);
     setError("");
     setFeedback("");
     const defaults: Record<string, string> = {};
@@ -514,6 +519,9 @@ export function LoadPlaybookDialog({
         model,
         mode,
         autoStart,
+        ...(autoStart && needsRepoCommandApproval && confirmRepoCommands
+          ? { allowRepoCommands: true }
+          : {}),
       },
     });
     setBusy(null);
@@ -558,6 +566,8 @@ export function LoadPlaybookDialog({
       return;
     }
     setSelectedId("");
+    setValues({});
+    setConfirmRepoCommands(false);
     query.refresh();
   };
 
@@ -672,6 +682,42 @@ export function LoadPlaybookDialog({
                     </p>
                   </div>
 
+                  {activeCommands.length > 0 ? (
+                    <div
+                      className={`space-y-2 rounded-lg border p-2.5 ${
+                        needsRepoCommandApproval
+                          ? "border-warning/40 bg-warning/10"
+                          : "border-border/60 bg-muted/20"
+                      }`}
+                    >
+                      <p className="text-2xs font-medium text-foreground">
+                        {needsRepoCommandApproval
+                          ? "注意：该仓库模板包含以下本地命令，启动后会直接在本机执行"
+                          : "模板包含以下本地验收命令"}
+                      </p>
+                      <ul className="space-y-1 font-mono text-2xs text-foreground/90">
+                        {activeCommands.map((entry) => (
+                          <li key={entry.nodeId} className="break-all">
+                            <span className="text-muted-foreground">[{entry.nodeTitle}]</span>{" "}
+                            {entry.args?.length
+                              ? `${entry.command} ${entry.args.join(" ")}`
+                              : entry.command}
+                          </li>
+                        ))}
+                      </ul>
+                      {needsRepoCommandApproval ? (
+                        <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-foreground">
+                          <Checkbox
+                            checked={confirmRepoCommands}
+                            disabled={busy !== null}
+                            onCheckedChange={(checked) => setConfirmRepoCommands(checked === true)}
+                          />
+                          <span>我已核对上述仓库命令并允许直接执行</span>
+                        </label>
+                      ) : null}
+                    </div>
+                  ) : null}
+
                   {active.inputs.length > 0 ? (
                     <div className="space-y-2.5">
                       <p className="text-xs font-medium text-foreground">填写模板参数</p>
@@ -781,7 +827,12 @@ export function LoadPlaybookDialog({
           <Button
             type="button"
             size="sm"
-            disabled={!active || busy !== null || !canLaunch}
+            disabled={
+              !active ||
+              busy !== null ||
+              !canLaunch ||
+              (needsRepoCommandApproval && !confirmRepoCommands)
+            }
             onClick={() => void handleLaunch(true)}
           >
             <PlayIcon aria-hidden="true" />

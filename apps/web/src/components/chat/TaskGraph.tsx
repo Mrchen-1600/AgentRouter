@@ -98,6 +98,21 @@ const WORKSPACES = {
   integrated: "集成前置代码",
 } satisfies Record<GraphNode["workspace"], string>;
 
+function reconcileGateWorkspace(node: GraphNode, nodes: readonly GraphNode[]): GraphNode {
+  if (graphNodeKind(node) === "agent") return node;
+  const hasCodeParent = node.after.some((id) => {
+    const parent = nodes.find((candidate) => candidate.id === id);
+    return parent !== undefined && parent.workspace !== "shared";
+  });
+  if (hasCodeParent && node.workspace === "shared") {
+    return { ...node, workspace: "integrated" };
+  }
+  if (!hasCodeParent && node.workspace === "integrated") {
+    return { ...node, workspace: "shared" };
+  }
+  return node;
+}
+
 const modeLabel = (mode: RuntimeMode) => getRuntimeModeConfig(mode, "zh-CN").label;
 const modelKey = (model: GraphPlan["model"]) => JSON.stringify([model.instanceId, model.model]);
 const providerUnavailable = (provider: ServerProvider) =>
@@ -1309,7 +1324,10 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                         ...old,
                         nodes: old.nodes.map((node) =>
                           node.id === toId && !node.after.includes(fromId)
-                            ? { ...node, after: [...node.after, fromId] }
+                            ? reconcileGateWorkspace(
+                                { ...node, after: [...node.after, fromId] },
+                                old.nodes,
+                              )
                             : node,
                         ),
                       }));
@@ -1323,7 +1341,10 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                         ...old,
                         nodes: old.nodes.map((node) =>
                           node.id === toId
-                            ? { ...node, after: node.after.filter((id) => id !== fromId) }
+                            ? reconcileGateWorkspace(
+                                { ...node, after: node.after.filter((id) => id !== fromId) },
+                                old.nodes,
+                              )
                             : node,
                         ),
                       }));
@@ -2089,6 +2110,25 @@ function NodeEditor({
               <option value="integrated">集成前置代码（合并上游 Worktree 后检查）</option>
             </SelectField>
           </Field>
+          {node.workspace === "shared" &&
+            node.after.some((id) => {
+              const parent = nodes.find((candidate) => candidate.id === id);
+              return parent !== undefined && parent.workspace !== "shared";
+            }) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-2 text-2xs text-warning-foreground">
+                <span>
+                  上游节点在独立 Worktree 改代码，选「共享父工作区」会检查未修改的旧代码。
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => replace({ ...node, workspace: "integrated" })}
+                >
+                  改为集成前置代码
+                </Button>
+              </div>
+            )}
         </section>
       )}
       {kind === "approval_gate" && (
@@ -2133,6 +2173,26 @@ function NodeEditor({
               <option value="integrated">集成前置代码（审批前可直接看合并 Diff）</option>
             </SelectField>
           </Field>
+          {node.workspace === "shared" &&
+            node.after.some((id) => {
+              const parent = nodes.find((candidate) => candidate.id === id);
+              return parent !== undefined && parent.workspace !== "shared";
+            }) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-2 text-2xs text-warning-foreground">
+                <span>
+                  上游节点在独立 Worktree 改代码，建议切换为「集成前置代码」以便审批时查看完整
+                  Diff。
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => replace({ ...node, workspace: "integrated" })}
+                >
+                  改为集成前置代码
+                </Button>
+              </div>
+            )}
         </section>
       )}
       <fieldset className="min-w-0 space-y-2">
@@ -2161,12 +2221,17 @@ function NodeEditor({
                       checked={checked}
                       disabled={wouldCycle}
                       onCheckedChange={(value) =>
-                        replace({
-                          ...node,
-                          after: value
-                            ? [...node.after, candidate.id]
-                            : node.after.filter((id) => id !== candidate.id),
-                        })
+                        replace(
+                          reconcileGateWorkspace(
+                            {
+                              ...node,
+                              after: value
+                                ? [...node.after, candidate.id]
+                                : node.after.filter((id) => id !== candidate.id),
+                            },
+                            nodes,
+                          ),
+                        )
                       }
                     />
                     <span className="truncate">

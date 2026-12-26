@@ -43,6 +43,7 @@ import {
   MAX_WEBHOOK_FILTERS,
   MIN_SCHEDULED_TASK_INTERVAL_MS,
   ProviderInstanceId,
+  playbookCommandVerifiers,
   resolveEnvironmentMachineKind,
   scheduledTaskThreadMode,
 } from "@agentrouter/contracts";
@@ -120,6 +121,7 @@ import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyMedia } from "..
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import {
   Combobox,
   ComboboxEmpty,
@@ -192,6 +194,7 @@ const EMPTY_DRAFT: DraftState = {
   playbookKey: "",
   playbookInputBindings: {},
   maxConcurrentGraphs: "1",
+  allowRepoCommands: false,
   enabled: true,
   scheduleMode: "fixed",
   intervalMinutes: "15",
@@ -1619,6 +1622,11 @@ function ScheduledTaskEditorForm({
             : { source: "db", id: item.id },
         ) === draft.playbookKey,
     ) ?? null;
+  const selectedPlaybookCommands = selectedPlaybook
+    ? playbookCommandVerifiers(selectedPlaybook.plan)
+    : [];
+  const needsRepoCommandApproval =
+    selectedPlaybook?.source === "repo" && selectedPlaybookCommands.length > 0;
   const instanceEntries = providerInstanceEntriesFor(
     providers,
     settings,
@@ -1688,6 +1696,10 @@ function ScheduledTaskEditorForm({
       reportFailure("并发上限无效", "最大并发任务图数必须为 1 到 8 之间的整数。");
       return;
     }
+    if (isPlaybookTarget && needsRepoCommandApproval && !draft.allowRepoCommands) {
+      reportFailure("需要确认仓库命令", "所选仓库模板包含本地命令检查，请先核对命令并勾选确认。");
+      return;
+    }
     const parsedFilters = parseWebhookFilterDrafts(draft.filters);
     if (draft.scheduleMode === "webhook" && "error" in parsedFilters) {
       reportFailure(t("sched.errInvalidFilterTitle"), parsedFilters.error);
@@ -1747,10 +1759,11 @@ function ScheduledTaskEditorForm({
             Object.entries(draft.playbookInputBindings).filter(([, value]) => value.trim() !== ""),
           ),
           maxConcurrentGraphs,
+          ...(draft.allowRepoCommands ? { allowRepoCommands: true } : {}),
         }
       : { kind: "prompt" };
     const effectivePrompt = isPlaybookTarget
-      ? draft.prompt.trim() || `运行任务图模板：${selectedPlaybook?.name ?? draft.title.trim()}`
+      ? `运行任务图模板：${selectedPlaybook?.name ?? draft.title.trim()}`
       : draft.prompt.trim();
     const input: ScheduledTaskUpsertInput = {
       ...(draft.editingId ? { id: draft.editingId as ScheduledTaskId, requireExisting: true } : {}),
@@ -2050,6 +2063,7 @@ function ScheduledTaskEditorForm({
                           ...current,
                           playbookKey: nextKey,
                           playbookInputBindings: nextBindings,
+                          allowRepoCommands: false,
                         };
                       });
                     }}
@@ -2106,6 +2120,47 @@ function ScheduledTaskEditorForm({
                   当前项目还没有任务图模板。请先在任务图界面中保存一个模板，或在仓库的{" "}
                   <code>.agentrouter/playbooks/</code> 目录下添加模板文件。
                 </p>
+              ) : null}
+
+              {selectedPlaybookCommands.length > 0 ? (
+                <div
+                  className={`space-y-2 rounded-lg border p-2.5 ${
+                    needsRepoCommandApproval
+                      ? "border-warning/40 bg-warning/10"
+                      : "border-border/60 bg-muted/20"
+                  }`}
+                >
+                  <p className="text-2xs font-medium text-foreground">
+                    {needsRepoCommandApproval
+                      ? "注意：该仓库模板包含以下本地命令，每次触发时会在本机执行"
+                      : "该模板包含以下本地验收命令"}
+                  </p>
+                  <ul className="space-y-1 font-mono text-2xs text-foreground/90">
+                    {selectedPlaybookCommands.map((entry) => (
+                      <li key={entry.nodeId} className="break-all">
+                        <span className="text-muted-foreground">[{entry.nodeTitle}]</span>{" "}
+                        {entry.args?.length
+                          ? `${entry.command} ${entry.args.join(" ")}`
+                          : entry.command}
+                      </li>
+                    ))}
+                  </ul>
+                  {needsRepoCommandApproval ? (
+                    <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-foreground">
+                      <Checkbox
+                        checked={draft.allowRepoCommands}
+                        disabled={saving}
+                        onCheckedChange={(checked) =>
+                          setDraft((current) => ({
+                            ...current,
+                            allowRepoCommands: checked === true,
+                          }))
+                        }
+                      />
+                      <span>我已核对上述仓库命令并允许该定时任务自动执行</span>
+                    </label>
+                  ) : null}
+                </div>
               ) : null}
 
               {selectedPlaybook && selectedPlaybook.inputs.length > 0 ? (
@@ -2217,7 +2272,9 @@ function ScheduledTaskEditorForm({
                               savedRunAt: suggested.toISOString(),
                             }),
                         prompt:
-                          mode === "webhook" && !current.prompt.trim()
+                          mode === "webhook" &&
+                          current.targetKind !== "playbook" &&
+                          !current.prompt.trim()
                             ? DEFAULT_WEBHOOK_PROMPT
                             : current.prompt,
                       };

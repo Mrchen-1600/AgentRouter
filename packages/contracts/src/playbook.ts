@@ -8,6 +8,7 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { OrchestrationV2ThreadLaunchWorkspaceStrategy } from "./orchestrationV2.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
 import {
   GraphNodeKind,
@@ -188,13 +189,41 @@ export type PlaybookExportRepoResult = typeof PlaybookExportRepoResult.Type;
 export const PlaybookLaunchInput = Schema.Struct({
   projectId: ProjectId,
   threadId: Schema.optionalKey(ThreadId),
+  title: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(160))),
+  workspaceStrategy: Schema.optionalKey(OrchestrationV2ThreadLaunchWorkspaceStrategy),
   playbookRef: PlaybookRef,
   inputValues: Schema.optionalKey(Schema.Record(Schema.String, VariableValue)),
   model: Schema.optionalKey(ModelSelection),
   mode: Schema.optionalKey(RuntimeMode),
   autoStart: Schema.optionalKey(Schema.Boolean),
+  allowRepoCommands: Schema.optionalKey(Schema.Boolean),
 });
 export type PlaybookLaunchInput = typeof PlaybookLaunchInput.Type;
+
+export interface PlaybookCommandVerifierSummary {
+  readonly nodeId: string;
+  readonly nodeTitle: string;
+  readonly nodeKind: GraphNodeKind;
+  readonly command: string;
+  readonly args?: readonly string[];
+}
+
+export function playbookCommandVerifiers(
+  plan: Pick<PlaybookPlanTemplate, "nodes">,
+): ReadonlyArray<PlaybookCommandVerifierSummary> {
+  const commands: PlaybookCommandVerifierSummary[] = [];
+  for (const node of plan.nodes) {
+    if (node.verifier?.kind !== "command") continue;
+    commands.push({
+      nodeId: node.id,
+      nodeTitle: node.title.trim() || node.id,
+      nodeKind: graphNodeKind(node),
+      command: node.verifier.command,
+      ...(node.verifier.args ? { args: node.verifier.args } : {}),
+    });
+  }
+  return commands;
+}
 
 export class PlaybookError extends Schema.TaggedError<PlaybookError>()("PlaybookError", {
   message: Schema.String,

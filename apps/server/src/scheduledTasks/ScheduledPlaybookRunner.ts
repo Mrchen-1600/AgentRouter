@@ -1,6 +1,7 @@
 import {
   ScheduledTaskError,
   type ModelSelection,
+  type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   type PlaybookRef,
   type ProjectId,
   type RuntimeMode,
@@ -17,10 +18,13 @@ export interface ScheduledPlaybookLaunchInput {
   readonly taskId: ScheduledTaskId;
   readonly projectId: ProjectId;
   readonly threadId: ThreadId;
+  readonly title?: string | undefined;
+  readonly workspaceStrategy?: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
   readonly playbookRef: PlaybookRef;
   readonly inputValues: Readonly<Record<string, string>>;
   readonly model: ModelSelection;
   readonly mode: RuntimeMode;
+  readonly allowRepoCommands?: boolean | undefined;
   readonly untrustedFrameId?: string | undefined;
 }
 

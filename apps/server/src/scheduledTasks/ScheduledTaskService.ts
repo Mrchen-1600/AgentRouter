@@ -1004,10 +1004,13 @@ export const layer = Layer.effect(
               taskId: active.id,
               projectId: active.projectId,
               threadId,
+              title: active.title,
+              workspaceStrategy: active.workspaceStrategy,
               playbookRef: target.playbookRef,
               inputValues,
               model: active.modelSelection,
               mode: active.runtimeMode,
+              ...(target.allowRepoCommands ? { allowRepoCommands: true } : {}),
               ...(webhook?.frameId ? { untrustedFrameId: webhook.frameId } : {}),
             });
           },

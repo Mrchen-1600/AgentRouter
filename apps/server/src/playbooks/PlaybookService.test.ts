@@ -4,6 +4,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   ThreadId,
+  playbookCommandVerifiers,
   type GraphChange,
   type GraphRecord,
   type PlaybookPlanTemplate,
@@ -20,6 +21,7 @@ import * as Path from "effect/Path";
 
 import { ProviderAdapterRegistryV2 } from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import { TaskGraphService } from "../orchestration-v2/TaskGraphService.ts";
+import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Projects from "../project/ProjectService.ts";
@@ -106,12 +108,14 @@ const withPlaybookEnv = <A, E>(
     readonly service: PlaybookService.PlaybookService["Service"];
     readonly workspaceRoot: string;
     readonly recordedChanges: GraphChange[];
+    readonly threadLaunches: ThreadLaunchService.ThreadLaunchInput[];
   }) => Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "agentrouter-playbooks-" });
     const recordedChanges: GraphChange[] = [];
+    const threadLaunches: ThreadLaunchService.ThreadLaunchInput[] = [];
 
     const mockDeps = Layer.mergeAll(
       SqlitePersistence.layerMemory,
@@ -144,6 +148,17 @@ const withPlaybookEnv = <A, E>(
       Layer.mock(ThreadManagement.ThreadManagementService)({
         isProviderInstanceEnabledForProject: ({ instanceId }) =>
           Effect.succeed(instanceId === AVAILABLE_MODEL.instanceId),
+        getThreadShell: () => Effect.succeed(null),
+      }),
+      Layer.mock(ThreadLaunchService.ThreadLaunchService)({
+        launch: (input) =>
+          Effect.sync(() => {
+            threadLaunches.push(input);
+            return {
+              threadId: input.threadId ?? ThreadId.make("launched"),
+              resumed: false,
+            } as never;
+          }),
       }),
       Layer.mock(ServerSettings.ServerSettingsService)({
         getSettings: Effect.succeed({
@@ -181,7 +196,7 @@ const withPlaybookEnv = <A, E>(
     const layer = PlaybookService.layer.pipe(Layer.provide(mockDeps));
     return yield* Effect.gen(function* () {
       const service = yield* PlaybookService.PlaybookService;
-      return yield* body({ service, workspaceRoot, recordedChanges });
+      return yield* body({ service, workspaceRoot, recordedChanges, threadLaunches });
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
@@ -307,6 +322,74 @@ describe("PlaybookService", () => {
             assert.equal(gateNode.verifier.command, "vp test {{input.ticket_id}}");
             assert.deepEqual(gateNode.verifier.args, ["{{input.target_file}}"]);
           }
+        }),
+      ),
+  );
+
+  it.effect(
+    "requires explicit allowRepoCommands to auto-start repo playbooks with shell commands and forwards workspaceStrategy",
+    () =>
+      withPlaybookEnv(({ service, threadLaunches }) =>
+        Effect.gen(function* () {
+          assert.equal(playbookCommandVerifiers(samplePlanTemplate).length, 1);
+          yield* service.upsert({
+            scope: "project",
+            projectId: PROJECT_ID,
+            slug: "repo-with-cmd",
+            name: "仓库命令模板",
+            inputs: [
+              { name: "ticket_id", label: "工单号", type: "string", required: true },
+              { name: "issue_url", label: "工单链接", type: "url", required: true },
+              { name: "target_file", label: "目标文件", type: "repo_path", required: true },
+            ],
+            plan: samplePlanTemplate,
+            exportToRepo: true,
+          });
+
+          const validInputs = {
+            ticket_id: "INC-9",
+            issue_url: "https://example.com/issues/9",
+            target_file: "src/index.ts",
+          };
+
+          // Auto-starting a repo playbook with command verifiers MUST fail without allowRepoCommands.
+          const blocked = yield* service
+            .launch({
+              projectId: PROJECT_ID,
+              playbookRef: { source: "repo", slug: "repo-with-cmd" },
+              inputValues: validInputs,
+              autoStart: true,
+            })
+            .pipe(Effect.flip);
+          assert.include(blocked.message, "本地命令检查");
+
+          // Loading into a draft does not execute anything, so it succeeds without allowRepoCommands.
+          const draft = yield* service.launch({
+            projectId: PROJECT_ID,
+            playbookRef: { source: "repo", slug: "repo-with-cmd" },
+            inputValues: validInputs,
+            autoStart: false,
+          });
+          assert.equal(draft.phase, "draft");
+
+          // With allowRepoCommands: true and workspaceStrategy, parent thread is launched on that strategy.
+          const started = yield* service.launch({
+            projectId: PROJECT_ID,
+            title: "Nightly Audit",
+            workspaceStrategy: { type: "worktree", baseRef: "release", startFromOrigin: true },
+            playbookRef: { source: "repo", slug: "repo-with-cmd" },
+            inputValues: validInputs,
+            autoStart: true,
+            allowRepoCommands: true,
+          });
+          assert.equal(started.phase, "active");
+          assert.equal(threadLaunches.length, 1);
+          assert.equal(threadLaunches[0]?.title, "Nightly Audit");
+          assert.deepEqual(threadLaunches[0]?.workspaceStrategy, {
+            type: "worktree",
+            baseRef: "release",
+            startFromOrigin: true,
+          });
         }),
       ),
   );

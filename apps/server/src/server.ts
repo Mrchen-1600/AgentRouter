@@ -746,11 +746,14 @@ const layerMakeRoutes = Layer.mergeAll(
             {
               projectId: input.projectId,
               threadId: input.threadId,
+              ...(input.title ? { title: input.title } : {}),
+              ...(input.workspaceStrategy ? { workspaceStrategy: input.workspaceStrategy } : {}),
               playbookRef: input.playbookRef,
               inputValues: input.inputValues,
               model: input.model,
               mode: input.mode,
               autoStart: true,
+              ...(input.allowRepoCommands ? { allowRepoCommands: true } : {}),
             },
             { untrustedFrameId: input.untrustedFrameId },
           )

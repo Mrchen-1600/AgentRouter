@@ -211,6 +211,8 @@ export const GraphAttempt = Schema.Struct({
   nudgeCount: Schema.optionalKey(NonNegativeInt),
   verification: Schema.optionalKey(VerificationReport),
   verifyRound: Schema.optionalKey(NonNegativeInt),
+  verifyingRunId: Schema.optionalKey(RunId),
+  verifiedRunId: Schema.optionalKey(RunId),
   approval: Schema.optionalKey(
     Schema.Struct({
       decision: Schema.Literals(["approved", "rejected"]),

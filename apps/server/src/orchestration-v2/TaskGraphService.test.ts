@@ -1098,10 +1098,15 @@ it.effect(
         });
 
         yield* graphs.recover({ projectId, threadId: selfVerifyThread });
+        const duringSelfVerify = yield* graphs.load({ projectId, threadId: selfVerifyThread });
+        assert.equal(duringSelfVerify?.attempts[0]?.state, "running");
+        assert.equal(duringSelfVerify?.attempts[0]?.verifyingRunId, RunId.make("run-agent-1"));
+        yield* graphs.awaitPendingGates;
         const afterSelfFail = yield* graphs.load({ projectId, threadId: selfVerifyThread });
         const devAfterFail = afterSelfFail?.attempts[0];
         assert.equal(devAfterFail?.state, "running");
         assert.equal(devAfterFail?.verifyRound, 1);
+        assert.isUndefined(devAfterFail?.verifyingRunId);
         assert.isUndefined(devAfterFail?.submission);
         assert.equal(sentMessages.at(-1)?.threadId, selfChild);
         assert.include(sentMessages.at(-1)?.text ?? "", "Property foo does not exist");
@@ -1253,6 +1258,204 @@ it.effect(
         assert.equal(afterReviewRev?.revisionCount, 1);
         assert.equal(afterReviewRev?.attempts.find((a) => a.id === "impl")?.attempt, 2);
         assert.include(launchedPrompts.at(-1)?.text ?? "", "src/parser.ts:42");
+
+        // 6. Test-role agent node with revision triggers cross-node revision on changes_requested
+        const testRevThread = ThreadId.make("thread-test-rev");
+        const testChild = ThreadId.make("child-test-rev-1");
+        const testRevRecord: GraphRecord = {
+          projectId,
+          threadId: testRevThread,
+          revision: 1,
+          phase: "active",
+          completionRule: "explicit",
+          generation: 1,
+          plan: {
+            goal: "Test verdict revision",
+            model: primaryModel,
+            mode: "full-access",
+            nodes: [
+              {
+                id: "impl",
+                title: "Implement",
+                task: "Build feature",
+                role: "implementation",
+                after: [],
+                workspace: "shared",
+              },
+              {
+                id: "qa",
+                title: "QA test",
+                task: "Run integration tests",
+                role: "test",
+                after: ["impl"],
+                workspace: "shared",
+                revision: { targetNodeId: "impl", maxRounds: 2 },
+              },
+            ],
+          },
+          attempts: [
+            {
+              id: "impl",
+              attempt: 1,
+              state: "completed",
+              rolePrompt: "Build feature",
+              roleLabel: "开发",
+              model: primaryModel,
+              mode: "full-access",
+              child: ThreadId.make("child-test-impl-1"),
+              handoff: { entryId: "ke_tr1" as never, historyId: "kh_tr1" as never },
+              submission: { key: "ktr1", summary: "Done v1", runId: RunId.make("r-tr-1") },
+            },
+            {
+              id: "qa",
+              attempt: 1,
+              state: "running",
+              rolePrompt: "Run integration tests",
+              roleLabel: "测试验证",
+              model: primaryModel,
+              mode: "full-access",
+              child: testChild,
+              dispatched: true,
+              runId: RunId.make("run-agent-1"),
+              submission: {
+                key: "k-qa-1",
+                summary: "Login test failed with 500",
+                runId: RunId.make("run-agent-1"),
+                verdict: "changes_requested",
+              },
+            },
+          ],
+        };
+        yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${testRevThread}, ${projectId}, 1, 'active', ${encodeGraph(testRevRecord)})`;
+        yield* sql`INSERT INTO task_graph_children(child_id, thread_id, node_id, attempt) VALUES(${testChild}, ${testRevThread}, 'qa', 1)`;
+        yield* sql`INSERT INTO task_graph_reports(child_id, report_key, run_id, body) VALUES(${testChild}, 'k-qa-1', 'run-agent-1', ${JSON.stringify({ action: "submit", key: "k-qa-1", summary: "Login test failed with 500", body: "POST /login returned 500 on empty email" })})`;
+
+        yield* graphs.recover({ projectId, threadId: testRevThread });
+        const afterTestRev = yield* graphs.load({ projectId, threadId: testRevThread });
+        assert.equal(afterTestRev?.revisionCount, 1);
+        assert.equal(afterTestRev?.attempts.find((a) => a.id === "impl")?.attempt, 2);
+        assert.include(launchedPrompts.at(-1)?.text ?? "", "POST /login returned 500");
+
+        // 7. Forked graph revision invalidates sibling descendants of target while keeping independent branches intact
+        const forkThread = ThreadId.make("thread-fork-rev");
+        const forkRecord: GraphRecord = {
+          projectId,
+          threadId: forkThread,
+          revision: 1,
+          phase: "blocked",
+          completionRule: "explicit",
+          generation: 1,
+          applied: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          plan: {
+            goal: "Forked revision invalidation",
+            model: primaryModel,
+            mode: "full-access",
+            nodes: [
+              {
+                id: "impl",
+                title: "Implement",
+                task: "Build feature",
+                role: "implementation",
+                after: [],
+                workspace: "shared",
+              },
+              {
+                id: "sibling",
+                title: "Sibling docs",
+                task: "Write docs for impl",
+                role: "general",
+                after: ["impl"],
+                workspace: "shared",
+              },
+              {
+                id: "approve",
+                kind: "approval_gate",
+                title: "Sign off",
+                task: "",
+                role: "review",
+                after: ["impl"],
+                workspace: "shared",
+                revision: { targetNodeId: "impl", maxRounds: 2 },
+              },
+              {
+                id: "independent",
+                title: "Independent branch",
+                task: "Unrelated task",
+                role: "general",
+                after: [],
+                workspace: "shared",
+              },
+            ],
+          },
+          attempts: [
+            {
+              id: "impl",
+              attempt: 1,
+              state: "completed",
+              rolePrompt: "Build feature",
+              roleLabel: "开发",
+              model: primaryModel,
+              mode: "full-access",
+              child: ThreadId.make("child-fork-impl-1"),
+              handoff: { entryId: "ke_fi1" as never, historyId: "kh_fi1" as never },
+              submission: { key: "kfi1", summary: "Done v1", runId: RunId.make("r-fi-1") },
+            },
+            {
+              id: "sibling",
+              attempt: 1,
+              state: "completed",
+              rolePrompt: "Write docs",
+              roleLabel: "通用",
+              model: primaryModel,
+              mode: "full-access",
+              child: ThreadId.make("child-fork-sib-1"),
+              sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              handoff: { entryId: "ke_fs1" as never, historyId: "kh_fs1" as never },
+              submission: { key: "kfs1", summary: "Docs v1", runId: RunId.make("r-fs-1") },
+            },
+            {
+              id: "approve",
+              nodeKind: "approval_gate",
+              attempt: 1,
+              state: "waiting_approval",
+              rolePrompt: "",
+              roleLabel: "人工审批",
+              model: primaryModel,
+              mode: "full-access",
+            },
+            {
+              id: "independent",
+              attempt: 1,
+              state: "completed",
+              rolePrompt: "Unrelated task",
+              roleLabel: "通用",
+              model: primaryModel,
+              mode: "full-access",
+              child: ThreadId.make("child-fork-ind-1"),
+              handoff: { entryId: "ke_find1" as never, historyId: "kh_find1" as never },
+              submission: { key: "kfind1", summary: "Ind done", runId: RunId.make("r-find-1") },
+            },
+          ],
+        };
+        yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${forkThread}, ${projectId}, 1, 'blocked', ${encodeGraph(forkRecord)})`;
+        const afterForkReject = yield* graphs.change({
+          projectId,
+          threadId: forkThread,
+          revision: 1,
+          action: { type: "reject", node: "approve", reason: "Fix API shape" },
+        });
+        assert.equal(afterForkReject.attempts.find((a) => a.id === "impl")?.attempt, 2);
+        // Sibling descendant depending on impl must also be invalidated to attempt 2 pending
+        assert.equal(afterForkReject.attempts.find((a) => a.id === "sibling")?.attempt, 2);
+        assert.equal(afterForkReject.attempts.find((a) => a.id === "sibling")?.state, "pending");
+        // Stale applied SHA from invalidated descendant must be cleared
+        assert.isUndefined(afterForkReject.applied);
+        // Truly independent branch stays untouched
+        assert.equal(afterForkReject.attempts.find((a) => a.id === "independent")?.attempt, 1);
+        assert.equal(
+          afterForkReject.attempts.find((a) => a.id === "independent")?.state,
+          "completed",
+        );
       }).pipe(Effect.provide(testLayer));
     }),
 );

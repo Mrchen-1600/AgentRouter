@@ -41,6 +41,7 @@ import {
   isGraphResultFilePath,
 } from "@agentrouter/shared/graphResultReferences";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
 import * as Fiber from "effect/Fiber";
@@ -269,6 +270,31 @@ const make = Effect.gen(function* () {
   const verification = yield* VerificationService.VerificationService;
   const postSubmitTimers = new Set<string>();
   const activeGateFibers = new Map<string, Fiber.Fiber<void, never>>();
+  const commandGateKey = (threadId: ThreadId, nodeId: string, attempt: number) =>
+    `gate:${threadId}:${nodeId}:${attempt}`;
+  const agentVerifyKey = (threadId: ThreadId, nodeId: string, attempt: number, runId: RunId) =>
+    `verify:${threadId}:${nodeId}:${attempt}:${runId}`;
+  // Synchronize fiber start via a Deferred so the map entry is always registered before ensuring(delete) can run.
+  const registerGateFiber = Effect.fnUntraced(function* (
+    gateKey: string,
+    work: Effect.Effect<void>,
+  ) {
+    if (activeGateFibers.has(gateKey)) return;
+    const started = yield* Deferred.make<void>();
+    const fiber = yield* Deferred.await(started).pipe(
+      Effect.andThen(work),
+      Effect.ensuring(Effect.sync(() => activeGateFibers.delete(gateKey))),
+      Effect.forkIn(scope),
+    );
+    activeGateFibers.set(gateKey, fiber);
+    yield* Deferred.succeed(started, undefined);
+  });
+  const interruptGateFiber = Effect.fnUntraced(function* (gateKey: string) {
+    const runningFiber = activeGateFibers.get(gateKey);
+    if (!runningFiber) return;
+    activeGateFibers.delete(gateKey);
+    yield* Fiber.interrupt(runningFiber).pipe(Effect.forkIn(scope), Effect.asVoid);
+  });
   const folders = yield* ManagedProjectFolders;
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -492,6 +518,11 @@ const make = Effect.gen(function* () {
       n.rolePrompt,
       graphReportInstructions,
       ...(n.renderedRolePrompt ? [] : [`总目标：${g.plan.goal}`, `当前节点：${node.task}`]),
+      ...(node.role === "test" && node.revision
+        ? [
+            "本节点已配置自动打回返工：若全部测试与验收均通过，请在报告首行写 NO_ISSUES；若发现需要上游修复的失败用例或缺陷，请写清复现步骤与错误日志（不要写 NO_ISSUES），系统将自动打回上游修复。",
+          ]
+        : []),
       ...(n.revisionFeedback ? [buildCrossNodeRevisionFeedbackPrompt(n.revisionFeedback)] : []),
       ...parents.map(
         (p) =>
@@ -690,6 +721,32 @@ const make = Effect.gen(function* () {
     if (!eligibility.allowed) {
       return { triggered: false as const, reason: eligibility.reason };
     }
+    for (const existing of g.attempts) {
+      if (!eligibility.affectedIds.has(existing.id)) continue;
+      yield* interruptGateFiber(commandGateKey(g.threadId, existing.id, existing.attempt));
+      if (existing.verifyingRunId) {
+        yield* interruptGateFiber(
+          agentVerifyKey(g.threadId, existing.id, existing.attempt, existing.verifyingRunId),
+        );
+      }
+      if (
+        existing.child &&
+        existing.runId &&
+        ["running", "starting", "waiting", "cancelling"].includes(existing.state)
+      ) {
+        yield* threads
+          .interruptThread({
+            projectId: g.projectId,
+            threadId: existing.child,
+            commandId: CommandId.make(
+              `graph:revision-cancel:${keyed(g, existing)}:${eligibility.nextTotalRound}`,
+            ),
+            runId: existing.runId,
+            reason: `上游节点「${eligibility.targetNodeId}」正在返工，自动终止当前分支旧版本运行。`,
+          })
+          .pipe(Effect.ignore);
+      }
+    }
     const archived: GraphAttempt[] = [];
     const nextAttempts = g.attempts.map((existing) => {
       if (!eligibility.affectedIds.has(existing.id)) return existing;
@@ -730,8 +787,15 @@ const make = Effect.gen(function* () {
             }),
       } satisfies GraphAttempt;
     });
+    const appliedInvalidated =
+      g.applied !== undefined &&
+      g.attempts.some(
+        (existing) => eligibility.allDescendantIds.has(existing.id) && existing.sha === g.applied,
+      );
+    const { applied: _staleApplied, ...baseGraph } = g;
     const nextGraph: GraphRecord = {
-      ...g,
+      ...baseGraph,
+      ...(appliedInvalidated || g.applied === undefined ? {} : { applied: g.applied }),
       phase: "active",
       generation: g.generation + 1,
       attempts: nextAttempts,
@@ -774,110 +838,262 @@ const make = Effect.gen(function* () {
   ) {
     const spec = node.verifier;
     if (!spec) return;
-    const gateKey = `${address.threadId}:${node.id}:${attempt.attempt}`;
-    if (activeGateFibers.has(gateKey)) return;
-    const fiber = yield* verification
-      .verify({
-        cwd,
-        spec,
-        env: {
-          AGENTROUTER_PROJECT_ID: address.projectId,
-          AGENTROUTER_THREAD_ID: address.threadId,
-          AGENTROUTER_GRAPH_NODE_ID: node.id,
-          AGENTROUTER_GRAPH_ATTEMPT: String(attempt.attempt),
-        },
-      })
-      .pipe(
-        Effect.flatMap((report) =>
-          locked(
-            address,
-            Effect.gen(function* () {
-              let g = yield* load(address);
-              if (!g || g.phase === "draft") return;
-              const current = g.attempts.find((candidate) => candidate.id === node.id);
-              if (!current || current.attempt !== attempt.attempt || current.state !== "running") {
-                return;
-              }
-              const nowIso = DateTime.formatIso(yield* DateTime.now);
-              if (report.status === "passed") {
-                const content = formatVerificationReportMarkdown(node, report);
-                let settled: GraphAttempt = {
-                  ...current,
-                  state: "completed",
-                  verification: report,
-                  completedAt: nowIso,
-                  stage: "检查通过",
-                  ...(current.inputSha ? { sha: current.inputSha } : {}),
-                };
-                settled = yield* publishGateHandoff(
-                  g,
-                  node,
-                  settled,
-                  report.summary,
-                  content,
-                  "agent",
-                ).pipe(
-                  Effect.catch((e) =>
-                    Effect.succeed({
-                      ...settled,
-                      state: "handoff_failed" as const,
-                      failureKind: "handoff_failed" as const,
-                      result: e.message.slice(0, 8000),
-                    }),
-                  ),
-                );
-                g = yield* put(setNode(g, settled));
-                yield* advance(g);
-                return;
-              }
-              const failureSummary = formatVerificationFailureSummary(report);
-              const failedAttempt: GraphAttempt = {
-                ...current,
-                state: "failed",
-                failureKind: "verification_failed",
-                verification: report,
-                completedAt: nowIso,
-                stage: report.status === "error" ? "检查运行异常" : "检查未通过",
-                result: failureSummary,
-              };
-              g = yield* put(setNode(g, failedAttempt));
-              if (report.status === "failed" && node.revision) {
-                const revised = yield* triggerCrossNodeRevision(
-                  g,
-                  node,
-                  "verification_failed",
-                  failureSummary,
-                  nowIso,
-                );
-                if (revised.triggered) {
-                  yield* advance(revised.graph);
+    const gateKey = commandGateKey(address.threadId, node.id, attempt.attempt);
+    yield* registerGateFiber(
+      gateKey,
+      verification
+        .verify({
+          cwd,
+          spec,
+          env: {
+            AGENTROUTER_PROJECT_ID: address.projectId,
+            AGENTROUTER_THREAD_ID: address.threadId,
+            AGENTROUTER_GRAPH_NODE_ID: node.id,
+            AGENTROUTER_GRAPH_ATTEMPT: String(attempt.attempt),
+          },
+        })
+        .pipe(
+          Effect.flatMap((report) =>
+            locked(
+              address,
+              Effect.gen(function* () {
+                let g = yield* load(address);
+                if (!g || g.phase === "draft") return;
+                const current = g.attempts.find((candidate) => candidate.id === node.id);
+                if (
+                  !current ||
+                  current.attempt !== attempt.attempt ||
+                  current.state !== "running"
+                ) {
                   return;
                 }
-                g = yield* put(
-                  setNode(g, {
-                    ...failedAttempt,
-                    stage: `检查未通过（${revised.reason}）`.slice(0, 160),
-                  }),
-                );
-              }
-              if (node.policy?.onExhausted === "skip_dependents") {
-                g = yield* put(markSkippedDependents(g, node.id, nowIso));
-              }
-              yield* advance(g);
+                const nowIso = DateTime.formatIso(yield* DateTime.now);
+                if (report.status === "passed") {
+                  const content = formatVerificationReportMarkdown(node, report);
+                  let settled: GraphAttempt = {
+                    ...current,
+                    state: "completed",
+                    verification: report,
+                    completedAt: nowIso,
+                    stage: "检查通过",
+                    ...(current.inputSha ? { sha: current.inputSha } : {}),
+                  };
+                  settled = yield* publishGateHandoff(
+                    g,
+                    node,
+                    settled,
+                    report.summary,
+                    content,
+                    "agent",
+                  ).pipe(
+                    Effect.catch((e) =>
+                      Effect.succeed({
+                        ...settled,
+                        state: "handoff_failed" as const,
+                        failureKind: "handoff_failed" as const,
+                        result: e.message.slice(0, 8000),
+                      }),
+                    ),
+                  );
+                  g = yield* put(setNode(g, settled));
+                  yield* advance(g);
+                  return;
+                }
+                const failureSummary = formatVerificationFailureSummary(report);
+                const failedAttempt: GraphAttempt = {
+                  ...current,
+                  state: "failed",
+                  failureKind: "verification_failed",
+                  verification: report,
+                  completedAt: nowIso,
+                  stage: report.status === "error" ? "检查运行异常" : "检查未通过",
+                  result: failureSummary,
+                };
+                g = yield* put(setNode(g, failedAttempt));
+                if (report.status === "failed" && node.revision) {
+                  const revised = yield* triggerCrossNodeRevision(
+                    g,
+                    node,
+                    "verification_failed",
+                    failureSummary,
+                    nowIso,
+                  );
+                  if (revised.triggered) {
+                    yield* advance(revised.graph);
+                    return;
+                  }
+                  g = yield* put(
+                    setNode(g, {
+                      ...failedAttempt,
+                      stage: `检查未通过（${revised.reason}）`.slice(0, 160),
+                    }),
+                  );
+                }
+                if (node.policy?.onExhausted === "skip_dependents") {
+                  g = yield* put(markSkippedDependents(g, node.id, nowIso));
+                }
+                yield* advance(g);
+              }),
+            ),
+          ),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Command gate execution failed", {
+              threadId: address.threadId,
+              nodeId: node.id,
+              cause,
             }),
           ),
         ),
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Command gate execution failed", {
-            threadId: address.threadId,
-            nodeId: node.id,
-            cause,
-          }),
+    );
+  });
+
+  const startAgentVerifier = Effect.fn("TaskGraph.startAgentVerifier")(function* (
+    address: GraphAddress,
+    node: GraphNode,
+    attempt: GraphAttempt,
+    runId: RunId,
+    cwd: string,
+  ) {
+    const spec = node.verifier;
+    if (!spec) return;
+    const verifyKey = agentVerifyKey(address.threadId, node.id, attempt.attempt, runId);
+    yield* registerGateFiber(
+      verifyKey,
+      verification
+        .verify({
+          cwd,
+          spec,
+          env: {
+            AGENTROUTER_PROJECT_ID: address.projectId,
+            AGENTROUTER_THREAD_ID: address.threadId,
+            AGENTROUTER_GRAPH_NODE_ID: node.id,
+            AGENTROUTER_GRAPH_ATTEMPT: String(attempt.attempt),
+          },
+        })
+        .pipe(
+          Effect.flatMap((report) =>
+            locked(
+              address,
+              Effect.gen(function* () {
+                let g = yield* load(address);
+                if (!g || g.phase === "draft") return;
+                const current = g.attempts.find((candidate) => candidate.id === node.id);
+                if (
+                  !current ||
+                  current.attempt !== attempt.attempt ||
+                  current.state !== "running" ||
+                  current.verifyingRunId !== runId
+                ) {
+                  return;
+                }
+                const nowIso = DateTime.formatIso(yield* DateTime.now);
+                const { verifyingRunId: _vr, ...withoutVerifying } = current;
+                if (report.status === "passed") {
+                  g = yield* put(
+                    setNode(g, {
+                      ...withoutVerifying,
+                      verifiedRunId: runId,
+                      verification: report,
+                      stage: "节点自检通过",
+                    }),
+                  );
+                  yield* advance(g);
+                  return;
+                }
+                if (report.status === "failed" && current.child) {
+                  const maxRounds = node.verifyMaxRounds ?? 2;
+                  const currentRound = current.verifyRound ?? 0;
+                  if (currentRound < maxRounds) {
+                    const nextRound = currentRound + 1;
+                    const sentFix = yield* threads
+                      .sendToThread({
+                        projectId: g.projectId,
+                        threadId: current.child,
+                        commandId: CommandId.make(
+                          `graph:verify-fix:${keyed(g, current)}:${nextRound}`,
+                        ),
+                        messageId: MessageId.make(
+                          `graph-verify-fix:${keyed(g, current)}:${nextRound}`,
+                        ),
+                        mode: "queue",
+                        createdBy: "system",
+                        creationSource: "server",
+                        attachments: [],
+                        text: buildInNodeVerifyFeedbackPrompt(report, nextRound, maxRounds),
+                      })
+                      .pipe(Effect.option);
+                    if (Option.isSome(sentFix)) {
+                      const {
+                        submission: _sub,
+                        completedAt: _ca,
+                        failureKind: _fk,
+                        ...runningRest
+                      } = withoutVerifying;
+                      g = yield* put(
+                        setNode(g, {
+                          ...runningRest,
+                          state: "running",
+                          runId: sentFix.value.run.id,
+                          verification: report,
+                          verifyRound: nextRound,
+                          stage: `节点自检未通过，自动回炉修复（第 ${nextRound}/${maxRounds} 轮）`,
+                        }),
+                      );
+                      yield* advance(g);
+                      return;
+                    }
+                  }
+                }
+                const failureSummary = formatVerificationFailureSummary(report);
+                const maxRounds = node.verifyMaxRounds ?? 2;
+                const failedAttempt: GraphAttempt = {
+                  ...withoutVerifying,
+                  state: "failed",
+                  failureKind: "verification_failed",
+                  verification: report,
+                  completedAt: nowIso,
+                  stage:
+                    report.status === "error"
+                      ? "节点自检运行异常"
+                      : `节点自检未通过（已达 ${maxRounds} 轮修复上限）`,
+                  result: report.status === "error" ? report.summary : failureSummary,
+                };
+                g = yield* put(setNode(g, failedAttempt));
+                if (report.status === "failed" && node.revision) {
+                  const revised = yield* triggerCrossNodeRevision(
+                    g,
+                    node,
+                    "verification_failed",
+                    failureSummary,
+                    nowIso,
+                  );
+                  if (revised.triggered) {
+                    yield* advance(revised.graph);
+                    return;
+                  }
+                  g = yield* put(
+                    setNode(g, {
+                      ...failedAttempt,
+                      stage: `节点自检未通过（${revised.reason}）`.slice(0, 160),
+                    }),
+                  );
+                }
+                if (node.policy?.onExhausted === "skip_dependents") {
+                  g = yield* put(markSkippedDependents(g, node.id, nowIso));
+                }
+                yield* advance(g);
+              }),
+            ),
+          ),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Agent verifier execution failed", {
+              threadId: address.threadId,
+              nodeId: node.id,
+              cause,
+            }),
+          ),
         ),
-        Effect.ensuring(Effect.sync(() => activeGateFibers.delete(gateKey))),
-        Effect.forkIn(scope),
-      );
-    activeGateFibers.set(gateKey, fiber);
+    );
   });
 
   const awaitPendingGates: Effect.Effect<void> = Effect.suspend(() => {
@@ -1031,7 +1247,7 @@ const make = Effect.gen(function* () {
         continue;
       }
       if (kind === "command_gate") {
-        const gateKey = `${g.threadId}:${node.id}:${n.attempt}`;
+        const gateKey = commandGateKey(g.threadId, node.id, n.attempt);
         if (n.state === "pending" && isReady(g, node)) {
           const ctx = yield* root(g);
           let verifyCwd = ctx.root;
@@ -1170,6 +1386,21 @@ const make = Effect.gen(function* () {
         !["starting", "running", "waiting", "needs_report", "cancelling"].includes(n.state)
       )
         continue;
+      if (n.state === "running" && n.verifyingRunId) {
+        const verifyKey = agentVerifyKey(g.threadId, node.id, n.attempt, n.verifyingRunId);
+        if (!activeGateFibers.has(verifyKey)) {
+          const { verifyingRunId: _vr, ...withoutVerifying } = n;
+          g = yield* put(
+            setNode(g, {
+              ...withoutVerifying,
+              state: "interrupted",
+              completedAt: nowIso,
+              stage: "节点自检因服务中断未完成，请重试",
+            }),
+          );
+        }
+        continue;
+      }
       if (n.state === "cancelling") {
         if (!(yield* threads.getThreadShell(n.child).pipe(Effect.mapError(storageError)))) {
           g = yield* put(setNode(g, { ...n, state: "cancelled" }));
@@ -1274,6 +1505,37 @@ const make = Effect.gen(function* () {
                 stage: "已收件，强制收尾完成",
               };
               settled = yield* enforceReadOnlyAttempt(g, node, settled, nowIso);
+              if (
+                settled.state === "completed" &&
+                node.verifier &&
+                n.child &&
+                n.verifiedRunId !== run.id
+              ) {
+                const verifyCwd =
+                  node.workspace !== "shared"
+                    ? ((yield* threads
+                        .getThreadShell(n.child)
+                        .pipe(Effect.orElseSucceed(() => null)))?.worktreePath ??
+                      (yield* rootContext(g)).root)
+                    : (yield* rootContext(g)).root;
+                const { completedAt: _ca, failureKind: _fk, ...verifyingRest } = settled;
+                const verifyingAttempt: GraphAttempt = {
+                  ...verifyingRest,
+                  state: "running",
+                  runId: run.id,
+                  verifyingRunId: run.id,
+                  stage: "正在执行节点自检…",
+                };
+                g = yield* put(setNode(g, verifyingAttempt));
+                yield* startAgentVerifier(
+                  { projectId: g.projectId, threadId: g.threadId },
+                  node,
+                  verifyingAttempt,
+                  run.id,
+                  verifyCwd,
+                );
+                continue;
+              }
               if (settled.state === "completed" && node.workspace !== "shared") {
                 settled = yield* capture(g, settled);
               }
@@ -1488,9 +1750,11 @@ const make = Effect.gen(function* () {
                 : "停止期间运行失败"
             : submitted && run.status !== "completed"
               ? "已收件，自动收尾完成"
-              : terminalFailureKind === "timeout"
-                ? "运行超时，已自动中断"
-                : "本轮已结束",
+              : n.verifiedRunId === run.id
+                ? "节点自检通过"
+                : terminalFailureKind === "timeout"
+                  ? "运行超时，已自动中断"
+                  : "本轮已结束",
       };
       if (
         n.state === "needs_report" &&
@@ -1526,85 +1790,29 @@ const make = Effect.gen(function* () {
       if (n.state === "completed") {
         n = yield* enforceReadOnlyAttempt(g, node, n, nowIso);
       }
-      if (n.state === "completed" && node.verifier && n.child) {
+      if (n.state === "completed" && node.verifier && n.child && n.verifiedRunId !== run.id) {
         const verifyCwd =
           node.workspace !== "shared"
             ? ((yield* threads.getThreadShell(n.child).pipe(Effect.orElseSucceed(() => null)))
                 ?.worktreePath ?? (yield* rootContext(g)).root)
             : (yield* rootContext(g)).root;
-        const report = yield* verification.verify({
-          cwd: verifyCwd,
-          spec: node.verifier,
-          env: {
-            AGENTROUTER_PROJECT_ID: g.projectId,
-            AGENTROUTER_THREAD_ID: g.threadId,
-            AGENTROUTER_GRAPH_NODE_ID: node.id,
-            AGENTROUTER_GRAPH_ATTEMPT: String(n.attempt),
-          },
-        });
-        if (report.status === "passed") {
-          n = { ...n, verification: report, stage: "节点自检通过" };
-        } else if (report.status === "failed") {
-          const maxRounds = node.verifyMaxRounds ?? 2;
-          const currentRound = n.verifyRound ?? 0;
-          if (currentRound < maxRounds) {
-            const nextRound = currentRound + 1;
-            const sentFix = yield* threads
-              .sendToThread({
-                projectId: g.projectId,
-                threadId: n.child,
-                commandId: CommandId.make(`graph:verify-fix:${keyed(g, n)}:${nextRound}`),
-                messageId: MessageId.make(`graph-verify-fix:${keyed(g, n)}:${nextRound}`),
-                mode: "queue",
-                createdBy: "system",
-                creationSource: "server",
-                attachments: [],
-                text: buildInNodeVerifyFeedbackPrompt(report, nextRound, maxRounds),
-              })
-              .pipe(Effect.option);
-            if (Option.isSome(sentFix)) {
-              const { submission: _sub, completedAt: _ca, failureKind: _fk, ...runningRest } = n;
-              n = {
-                ...runningRest,
-                state: "running",
-                runId: sentFix.value.run.id,
-                verification: report,
-                verifyRound: nextRound,
-                stage: `节点自检未通过，自动回炉修复（第 ${nextRound}/${maxRounds} 轮）`,
-              };
-            } else {
-              n = {
-                ...n,
-                state: "failed",
-                failureKind: "verification_failed",
-                verification: report,
-                completedAt: nowIso,
-                stage: "节点自检未通过，无法派发修复消息",
-                result: formatVerificationFailureSummary(report),
-              };
-            }
-          } else {
-            n = {
-              ...n,
-              state: "failed",
-              failureKind: "verification_failed",
-              verification: report,
-              completedAt: nowIso,
-              stage: `节点自检未通过（已达 ${maxRounds} 轮修复上限）`,
-              result: formatVerificationFailureSummary(report),
-            };
-          }
-        } else {
-          n = {
-            ...n,
-            state: "failed",
-            failureKind: "verification_failed",
-            verification: report,
-            completedAt: nowIso,
-            stage: "节点自检运行异常",
-            result: report.summary,
-          };
-        }
+        const { completedAt: _ca, failureKind: _fk, ...verifyingRest } = n;
+        const verifyingAttempt: GraphAttempt = {
+          ...verifyingRest,
+          state: "running",
+          runId: run.id,
+          verifyingRunId: run.id,
+          stage: "正在执行节点自检…",
+        };
+        g = yield* put(setNode(g, verifyingAttempt));
+        yield* startAgentVerifier(
+          { projectId: g.projectId, threadId: g.threadId },
+          node,
+          verifyingAttempt,
+          run.id,
+          verifyCwd,
+        );
+        continue;
       }
       if (n.state === "completed" && node.workspace !== "shared") {
         n = yield* capture(g, n);
@@ -1636,7 +1844,7 @@ const make = Effect.gen(function* () {
       g = yield* put(setNode(g, n));
       if (
         n.state === "completed" &&
-        node.role === "review" &&
+        (node.role === "review" || node.role === "test") &&
         n.submission?.verdict === "changes_requested" &&
         node.revision
       ) {
@@ -1867,7 +2075,9 @@ const make = Effect.gen(function* () {
           return yield* fail("问题不能超过 8000 个字符。");
         const planNode = g.plan.nodes.find((candidate) => candidate.id === n.id);
         const verdict =
-          input.action === "submit" && planNode?.role === "review"
+          input.action === "submit" &&
+          (planNode?.role === "review" ||
+            (planNode?.role === "test" && planNode.revision !== undefined))
             ? deriveReviewVerdict({ summary: input.summary, body: input.body })
             : undefined;
         const updated: GraphAttempt =
@@ -2168,16 +2378,23 @@ const make = Effect.gen(function* () {
           ].includes(n.state)
         ) {
           if (nodeKind === "command_gate" && n.state === "running") {
-            const gateKey = `${old.threadId}:${n.id}:${n.attempt}`;
-            const runningFiber = activeGateFibers.get(gateKey);
-            if (runningFiber) {
-              yield* Fiber.interrupt(runningFiber);
-              activeGateFibers.delete(gateKey);
-            }
+            yield* interruptGateFiber(commandGateKey(old.threadId, n.id, n.attempt));
             updated = {
               ...n,
               stopRequest: (n.stopRequest ?? 0) + 1,
               stage: "操作人已取消检查",
+              completedAt: DateTime.formatIso(yield* DateTime.now),
+              state: "cancelled",
+            };
+          } else if (n.verifyingRunId && n.state === "running") {
+            yield* interruptGateFiber(
+              agentVerifyKey(old.threadId, n.id, n.attempt, n.verifyingRunId),
+            );
+            const { verifyingRunId: _vr, ...withoutVerifying } = n;
+            updated = {
+              ...withoutVerifying,
+              stopRequest: (n.stopRequest ?? 0) + 1,
+              stage: "操作人已取消节点自检",
               completedAt: DateTime.formatIso(yield* DateTime.now),
               state: "cancelled",
             };
