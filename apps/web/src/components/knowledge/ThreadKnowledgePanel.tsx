@@ -287,7 +287,7 @@ export function ThreadKnowledgePanel({
     return (
       <div
         key={entry.id}
-        className="overflow-hidden rounded-xl border border-border/65 bg-card/60 shadow-2xs transition-[border-color,background-color,box-shadow] duration-150 hover:border-border hover:bg-card"
+        className="overflow-hidden rounded-lg bg-card transition-colors hover:bg-accent/40"
       >
         <button
           type="button"

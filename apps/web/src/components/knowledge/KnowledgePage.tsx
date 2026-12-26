@@ -409,7 +409,7 @@ export function KnowledgePage() {
           />
           <Button
             size="sm"
-            variant="outline"
+            variant="secondary"
             disabled={!activeBucket || busy}
             onClick={() => fileInputRef.current?.click()}
           >
@@ -419,7 +419,7 @@ export function KnowledgePage() {
           {activeBucket?.scope === "project" ? (
             <Button
               size="sm"
-              variant="outline"
+              variant="secondary"
               disabled={busy}
               onClick={() => setShowMountInput((prev) => !prev)}
             >
@@ -462,7 +462,7 @@ export function KnowledgePage() {
       ) : null}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="flex w-56 shrink-0 flex-col border-r border-border/70 bg-muted/15 p-3">
+        <aside className="flex w-52 shrink-0 flex-col border-r border-border/75 bg-sidebar/55 p-3">
           <div className="mb-1.5 px-2 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
             知识范围
           </div>
@@ -532,7 +532,7 @@ export function KnowledgePage() {
 
           <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
             {pendingProposals.length > 0 ? (
-              <div className="mb-3 rounded-lg border border-warning/30 bg-warning-surface p-2.5">
+              <div className="mb-3 rounded-lg border-0 border-l-2 border-l-warning bg-warning-surface p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-xs font-semibold text-warning-foreground">
                     待确认合入提案 ({pendingProposals.length})
@@ -542,10 +542,7 @@ export function KnowledgePage() {
                   {pendingProposals.map((proposal) => {
                     const editing = editingProposalId === proposal.id;
                     return (
-                      <div
-                        key={proposal.id}
-                        className="rounded-md border border-border/70 bg-background p-2 text-xs"
-                      >
+                      <div key={proposal.id} className="rounded-md bg-card p-2.5 text-xs">
                         <div className="flex items-start justify-between gap-1.5">
                           <span className="font-medium text-foreground">{proposal.title}</span>
                           <Badge size="sm" variant="secondary">
@@ -665,10 +662,10 @@ export function KnowledgePage() {
                       key={entry.id}
                       type="button"
                       onClick={() => selectEntry(entry.id)}
-                      className={`flex flex-col gap-1 rounded-lg border p-2.5 text-left transition-colors ${
+                      className={`flex flex-col gap-1 rounded-lg p-2.5 text-left transition-colors ${
                         active
-                          ? "border-primary/50 bg-accent/60"
-                          : "border-border/60 bg-background hover:bg-muted/40"
+                          ? "bg-secondary text-foreground"
+                          : "bg-transparent hover:bg-accent/55"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">

@@ -79,6 +79,8 @@ export const sidebarMessages = {
   "folder.dot.unread": { en: ", done", "zh-CN": "，已完成" },
   "folder.dot.working": { en: ", working", "zh-CN": "，运行中" },
   "folder.newThreadIn": { en: "New thread in {project}", "zh-CN": "在 {project} 中新建会话" },
+  "folder.projectsSection": { en: "Projects", "zh-CN": "项目" },
+  "folder.showMore": { en: "Show {count} more", "zh-CN": "再显示 {count} 项" },
 
   "header.newThread": { en: "New thread", "zh-CN": "新建会话" },
   "header.newThreadWithShortcut": {

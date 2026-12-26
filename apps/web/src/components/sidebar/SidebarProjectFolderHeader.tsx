@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@agentrouter/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@agentrouter/client-runtime/environment";
-import { ChevronDownIcon, SquarePenIcon } from "lucide-react";
+import { ChevronDownIcon, FolderIcon, SquarePenIcon } from "lucide-react";
 import { memo } from "react";
 
 import { cn } from "~/lib/utils";
@@ -32,13 +32,9 @@ export function sidebarFolderRowId(projectKey: string) {
   return `folder:${projectKey}`;
 }
 
-/**
- * A project folder in the boring sidebar. It reads like a shelf header: a trailing
- * count and chevron, with the count and a status dot only while it is closed, so a
- * closed folder still says when a hidden thread needs you.
- */
 export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHeader(props: {
   group: SidebarProjectSnapshot;
+  environmentLabel?: string | null;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
@@ -63,10 +59,11 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       )
     : null;
   const newThreadInProjectLabel = t("folder.newThreadIn", { project: group.displayName });
+  const envLabel = props.environmentLabel ?? null;
   return (
     <li
       data-testid="sidebar-project-folder"
-      className="group/project-folder relative mt-2 list-none first:mt-0"
+      className="group/project-folder relative mt-3 list-none first:mt-1"
     >
       <button
         type="button"
@@ -77,11 +74,24 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           event.preventDefault();
           props.onContextMenu(group, { x: event.clientX, y: event.clientY });
         }}
-        className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex h-8.5 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left outline-none transition-colors hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <ProjectFavicon project={group} className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90">
-          {group.displayName}
+        {group.projectIcon ? (
+          <ProjectFavicon
+            project={group}
+            fallbackIcon={FolderIcon}
+            className="size-4 shrink-0 text-sidebar-foreground/75"
+          />
+        ) : (
+          <FolderIcon aria-hidden="true" className="size-4 shrink-0 text-sidebar-foreground/70" />
+        )}
+        <span className="min-w-0 flex-1 truncate">
+          <span className="text-sm font-semibold tracking-tight text-sidebar-foreground">
+            {group.displayName}
+          </span>
+          {envLabel ? (
+            <span className="text-xs font-normal text-sidebar-muted-foreground"> · {envLabel}</span>
+          ) : null}
         </span>
         {dot ? (
           <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
@@ -96,7 +106,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         <ChevronDownIcon
           aria-hidden
           className={cn(
-            "size-3 shrink-0 text-sidebar-muted-foreground transition-transform",
+            "size-3.5 shrink-0 text-sidebar-muted-foreground/75 transition-transform",
             collapsed && "-rotate-90",
           )}
         />

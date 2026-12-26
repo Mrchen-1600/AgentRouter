@@ -232,7 +232,7 @@ export function TaskGraphStatusBar({
     <div
       role="region"
       aria-label="任务图状态栏"
-      className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/75 bg-card/70 px-4 py-2 text-xs"
+      className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/75 bg-background px-4 py-2 text-xs"
     >
       <div className="flex min-w-0 items-center gap-2.5">
         <span
@@ -259,7 +259,7 @@ export function TaskGraphStatusBar({
             {attention.pendingApplyNode ? "审查并应用" : `去处理 (${attention.needsHumanCount})`}
           </Button>
         )}
-        <Button size="xs" variant="outline" onClick={() => onOpenGraph()}>
+        <Button size="xs" variant="ghost-muted" onClick={() => onOpenGraph()}>
           打开任务图
         </Button>
       </div>
@@ -941,7 +941,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
               />
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <div className="w-48">
+              <div className="w-56 max-w-full">
                 <SelectField
                   aria-label="生成草稿所用模型"
                   value={plannerModelKey}
@@ -1358,7 +1358,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function SelectField(props: React.ComponentProps<"select">) {
   return (
-    <span className="relative min-w-0">
+    <span className="relative block w-full min-w-0">
       <select
         {...props}
         className="h-9 w-full min-w-0 appearance-none truncate rounded-lg border border-input bg-background ps-2.5 pe-8 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60 sm:text-sm"
@@ -1917,7 +1917,7 @@ function RunNode(
             {graphAttemptLabel(attempt)}
           </span>
         </div>
-        <div className="mt-3 flex items-center gap-1 rounded-lg border border-border/75 bg-muted/30 p-0.5 text-xs">
+        <div className="mt-3 flex items-center gap-0.5 rounded-lg bg-secondary p-0.5 text-xs">
           {(
             [
               ["overview", "概览与操作", true],
@@ -1934,10 +1934,10 @@ function RunNode(
                 aria-pressed={tab === id}
                 onClick={() => setTab(id)}
                 className={cn(
-                  "flex-1 cursor-pointer rounded-md px-2 py-1 font-medium",
+                  "flex-1 cursor-pointer rounded-md px-2 py-1 transition-colors",
                   tab === id
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground",
+                    ? "bg-card font-semibold text-foreground shadow-2xs"
+                    : "font-medium text-muted-foreground hover:text-foreground",
                 )}
               >
                 {label}
@@ -1977,7 +1977,7 @@ function RunNode(
         <PublishedGraphResult address={record} n={attempt} environmentId={p.environmentId} />
       ) : (
         <div className="space-y-4">
-          <dl className="grid gap-x-4 gap-y-3 rounded-lg border border-border/75 bg-muted/25 p-3 text-xs sm:grid-cols-2">
+          <dl className="grid gap-x-4 gap-y-3 rounded-lg bg-muted/65 p-3.5 text-xs sm:grid-cols-2">
             {[
               ["角色", attempt.roleLabel],
               [
@@ -2030,7 +2030,7 @@ function RunNode(
             <GraphAnswer g={record} n={attempt} environmentId={p.environmentId} />
           ) : null}
           {attempt.state === "awaiting_artifact" && files.length > 0 && (
-            <fieldset className="min-w-0 space-y-2 rounded-lg border border-warning/35 bg-warning/8 p-3">
+            <fieldset className="min-w-0 space-y-2 rounded-lg border-0 border-l-2 border-l-warning bg-warning-surface p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <legend className="text-sm font-medium">
                   纳入成果的文件（已选 {included.length}/{files.length}）

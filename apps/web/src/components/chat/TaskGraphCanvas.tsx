@@ -30,18 +30,35 @@ const WORKSPACE_SHORT = {
 } satisfies Record<GraphNode["workspace"], string>;
 
 const tones = {
-  idle: { icon: Clock3Icon, color: "text-muted-foreground", surface: "bg-muted" },
-  running: { icon: CircleDotIcon, color: "text-primary", surface: "bg-primary/10" },
+  idle: {
+    icon: Clock3Icon,
+    color: "text-muted-foreground",
+    surface: "bg-secondary",
+    stripe: "border-l-border",
+  },
+  running: {
+    icon: CircleDotIcon,
+    color: "text-info-foreground",
+    surface: "bg-info/12",
+    stripe: "border-l-info",
+  },
   waiting: {
     icon: Clock3Icon,
     color: "text-warning-foreground",
-    surface: "bg-warning/12",
+    surface: "bg-warning/14",
+    stripe: "border-l-warning",
   },
-  issue: { icon: AlertCircleIcon, color: "text-destructive", surface: "bg-destructive/10" },
+  issue: {
+    icon: AlertCircleIcon,
+    color: "text-destructive-foreground",
+    surface: "bg-error-surface",
+    stripe: "border-l-destructive",
+  },
   done: {
     icon: CheckIcon,
     color: "text-success-foreground",
     surface: "bg-success/12",
+    stripe: "border-l-success",
   },
 };
 
@@ -149,12 +166,12 @@ export function TaskGraphCanvas({
 
   return (
     <div
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/24"
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/55"
       onKeyDown={(event) => {
         if (event.key === "Escape" && activeConnectFrom) setConnectFrom(null);
       }}
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-background px-4 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/75 bg-background px-4 py-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <h3 className="shrink-0 text-sm font-semibold">执行关系</h3>
           <span className="truncate text-xs tabular-nums text-muted-foreground">
@@ -162,7 +179,7 @@ export function TaskGraphCanvas({
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <div className="inline-flex items-center rounded-lg border border-border/75 bg-muted/30 p-0.5">
+          <div className="inline-flex items-center rounded-lg bg-secondary p-0.5">
             <Button
               type="button"
               size="icon-xs"
@@ -197,7 +214,7 @@ export function TaskGraphCanvas({
           {onAddNode && (
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={disabled || nodes.length >= 32}
               onClick={onAddNode}
@@ -309,17 +326,20 @@ export function TaskGraphCanvas({
                         const completedEdge = sourceAttempt?.state === "completed";
                         const pendingEdge = attempts.length > 0 && !completedEdge;
                         const interactive = Boolean(onDisconnect && !disabled);
+                        const related = isRelated(edge);
                         return (
                           <g
                             key={`${edge.from}:${edge.to}`}
                             data-graph-edge=""
                             className={cn(
-                              isRelated(edge)
-                                ? "text-primary"
+                              related
+                                ? "text-info"
                                 : completedEdge
                                   ? "text-success"
                                   : "text-muted-foreground/55",
-                              interactive && "cursor-pointer hover:text-destructive",
+                              selected && !related && "opacity-30",
+                              interactive &&
+                                "cursor-pointer hover:text-destructive hover:opacity-100",
                             )}
                             onClick={
                               interactive ? () => onDisconnect?.(edge.from, edge.to) : undefined
@@ -331,7 +351,7 @@ export function TaskGraphCanvas({
                             <path
                               d={edge.d}
                               stroke="currentColor"
-                              strokeWidth={isRelated(edge) ? 2.2 : 1.6}
+                              strokeWidth={related ? 2.1 : 1.5}
                               strokeDasharray={pendingEdge ? "5 4" : undefined}
                               fill="none"
                               strokeLinejoin="round"
@@ -389,14 +409,20 @@ export function TaskGraphCanvas({
                             onClick={() => handleCardSelect(node.id)}
                             disabled={disabled}
                             className={cn(
-                              "flex size-full min-w-0 flex-col justify-between rounded-xl border bg-popover p-3 text-start shadow-xs outline-none hover:border-muted-foreground/55 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default",
+                              "flex size-full min-w-0 flex-col justify-between rounded-xl border-0 border-l-4 p-3 text-start shadow-xs outline-none transition-[box-shadow,transform] duration-150 hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default",
+                              needsHuman ? "bg-warning-surface" : "bg-card",
+                              attempt
+                                ? tone.stripe
+                                : dependencies.length
+                                  ? "border-l-muted-foreground/40"
+                                  : "border-l-foreground/35",
                               current
-                                ? "border-primary/80 ring-2 ring-inset ring-primary/15"
+                                ? "ring-1 ring-inset ring-ring/55"
                                 : isConnectSource
-                                  ? "border-primary"
+                                  ? "ring-2 ring-inset ring-info/60"
                                   : canConnectTarget
-                                    ? "border-dashed border-primary/70"
-                                    : "border-border",
+                                    ? "ring-1 ring-inset ring-info/45"
+                                    : "ring-1 ring-inset ring-border/45",
                             )}
                           >
                             <span
@@ -414,14 +440,14 @@ export function TaskGraphCanvas({
                                 <span
                                   className={cn(
                                     "grid size-5 shrink-0 place-items-center rounded-md",
-                                    attempt ? tone.surface : "bg-muted",
+                                    attempt ? tone.surface : "bg-secondary",
                                   )}
                                 >
                                   <Icon className="size-3" aria-hidden="true" />
                                 </span>
                                 <span className="truncate">{summary}</span>
                               </span>
-                              <span className="shrink-0 rounded border border-border/75 px-1.5 py-0.5 text-3xs text-muted-foreground">
+                              <span className="shrink-0 rounded-md bg-secondary px-1.5 py-0.5 text-3xs text-muted-foreground">
                                 {WORKSPACE_SHORT[node.workspace]}
                                 {attempt?.sha ? ` · ${attempt.sha.slice(0, 6)}` : ""}
                               </span>

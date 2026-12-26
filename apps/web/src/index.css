@@ -196,10 +196,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   /* The composer's elevation: a soft drop pulled in under the surface, shared
      by the composer, its context strip and attached banners. */
-  --shadow-composer:
-    0 1px 0 rgb(255 255 255 / 92%) inset, 0 4px 12px -4px rgb(15 23 42 / 6%),
-    0 16px 36px -16px rgb(15 23 42 / 14%);
-  --shadow-composer-dark: 0 1px 0 rgb(255 255 255 / 8%) inset, 0 18px 42px -16px rgb(0 0 0 / 90%);
+  --shadow-composer: 0 1px 3px rgb(24 26 31 / 5%), 0 8px 24px -12px rgb(24 26 31 / 11%);
+  --shadow-composer-dark: 0 2px 6px rgb(0 0 0 / 24%), 0 12px 28px -12px rgb(0 0 0 / 48%);
   /* Overlap the lower toolbar backdrop by one pixel to cover the composer seam. */
   --spacing-composer-seam: calc(var(--spacing) * 4 - 1px);
   /* Dark-mode shade where an attached surface meets the composer: 10px of
@@ -533,65 +531,29 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @utility workspace-canvas-shell {
-  background-color: var(--workspace-canvas, var(--sidebar));
-  background-image:
-    radial-gradient(
-      900px 380px at 16% -12%,
-      color-mix(in srgb, var(--nebula-glow-a) 11%, transparent),
-      transparent 60%
-    ),
-    radial-gradient(
-      760px 340px at 88% -10%,
-      color-mix(in srgb, var(--nebula-glow-b) 9%, transparent),
-      transparent 58%
-    );
+  background-color: var(--background);
 }
 
 @utility workspace-floating-panel {
-  box-shadow: var(--shadow-floating-panel);
+  box-shadow: none;
 }
 
 @utility nebula-brand-badge {
-  background-image: linear-gradient(
-    135deg,
-    var(--nebula-accent-start) 0%,
-    var(--nebula-accent-end) 100%
-  );
-  color: var(--primary-foreground);
-  box-shadow: 0 3px 10px -2px color-mix(in srgb, var(--primary) 42%, transparent);
+  background-image: linear-gradient(135deg, #2e86e5 0%, #2b48b8 100%);
+  color: #ffffff;
 }
 
 @utility nebula-send-surface {
-  background-image: linear-gradient(
-    135deg,
-    var(--nebula-send-start) 0%,
-    var(--nebula-send-end) 100%
-  );
-  color: var(--primary-foreground);
-  box-shadow: 0 4px 12px -3px color-mix(in srgb, var(--primary) 46%, transparent);
+  background-color: var(--message-action);
+  color: var(--message-action-foreground);
 }
 
 @utility nebula-hero-title {
-  background-image: linear-gradient(
-    135deg,
-    var(--foreground) 15%,
-    var(--nebula-accent-start) 64%,
-    var(--nebula-accent-end) 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--foreground);
 }
 
 @utility nebula-user-bubble {
-  background-image: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--nebula-accent-start) 10%, var(--card)) 0%,
-    color-mix(in srgb, var(--nebula-accent-end) 8%, var(--card)) 100%
-  );
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--nebula-accent-start) 18%, transparent),
-    0 2px 8px -4px rgb(15 23 42 / 7%);
+  background-color: var(--message-surface);
 }
 
 /* Stage-channel art needs a mask and pseudo-element gradient, so keep the
@@ -1183,180 +1145,178 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 :root {
   color-scheme: light;
   --radius: 0.5rem;
-  --workspace-canvas: #eef1f7;
-  --nebula-glow-a: #0ea5e9;
-  --nebula-glow-b: #7c3aed;
-  --nebula-accent-start: #0284c7;
-  --nebula-accent-end: #7c3aed;
-  --nebula-send-start: #0ea5e9;
-  --nebula-send-end: #6366f1;
-  --shadow-floating-panel:
-    0 1px 0 rgb(255 255 255 / 92%) inset, 0 1px 2px rgb(15 23 42 / 4%),
-    0 12px 32px -16px rgb(15 23 42 / 12%);
-  --background: #ffffff;
+  --workspace-canvas: #f4f4f1;
+  --shadow-floating-panel: none;
+  --background: #fbfbf9;
   --app-chrome-background: var(--workspace-canvas);
   --toolbar-background: var(--background);
   --toolbar-foreground: var(--foreground);
   --toolbar-border: var(--border);
-  --toolbar-control: var(--popover);
+  --toolbar-control: var(--secondary);
   --toolbar-control-foreground: var(--foreground);
   --toolbar-control-hover: var(--accent);
-  --surface-raised: color-mix(in srgb, var(--card) 92%, var(--workspace-canvas));
-  --foreground: #0b1020;
+  --surface-raised: #ffffff;
+  --foreground: #1b1e24;
   --card: #ffffff;
-  --card-foreground: #0b1020;
+  --card-foreground: #1b1e24;
   --popover: #ffffff;
-  --popover-foreground: #0b1020;
-  --primary: #0284c7;
-  --primary-foreground: #ffffff;
-  --secondary: #f4f6fc;
-  --secondary-foreground: #1e293b;
-  --muted: #f2f5fb;
-  --muted-foreground: #64748b;
-  --placeholder: var(--muted-foreground);
-  --secondary-label: var(--muted-foreground);
-  --icon-muted: var(--muted-foreground);
-  /* Subtle sky-indigo tint so a user turn feels crisp and glass-like on the white panel. */
-  --message-surface: color-mix(in srgb, #0284c7 8%, #f8faff);
+  --popover-foreground: #1b1e24;
+  --primary: #1f2329;
+  --primary-foreground: #fafbf9;
+  --secondary: rgb(24 26 31 / 5.5%);
+  --secondary-foreground: #1b1e24;
+  --muted: #efefeb;
+  --muted-foreground: #6c7382;
+  --placeholder: #8d94a3;
+  --secondary-label: #6c7382;
+  --icon-muted: #727988;
+  --message-surface: #efefe9;
   --message-foreground: var(--foreground);
-  --message-action: var(--primary);
-  --message-action-foreground: var(--primary-foreground);
-  --message-action-hover: color-mix(in srgb, var(--primary) 88%, var(--foreground));
-  --accent: #edf1f8;
-  --accent-foreground: #0b1020;
-  --error: var(--color-red-500);
-  --error-foreground: var(--color-red-700);
+  --message-action: #1f2329;
+  --message-action-foreground: #fafbf9;
+  --message-action-hover: #323842;
+  --accent: rgb(24 26 31 / 6%);
+  --accent-foreground: #1b1e24;
+  --error: #c94040;
+  --error-foreground: #b03232;
   --tool-error-icon: var(--error);
-  --error-surface: color-mix(in srgb, var(--error) 8%, transparent);
+  --error-surface: rgb(201 64 64 / 8%);
   --destructive: var(--error);
-  --border: rgb(15 23 42 / 9%);
-  --input: rgb(15 23 42 / 15%);
-  --ring: var(--primary);
+  --border: rgb(24 26 31 / 8%);
+  --input: rgb(24 26 31 / 12%);
+  --ring: #2f66d0;
   --destructive-foreground: var(--error-foreground);
-  --info: #0284c7;
-  --info-foreground: #0369a1;
+  --info: #2f66d0;
+  --info-foreground: #2756b5;
   /* Messages from a guest link, and the sidebar Request status. */
-  --guest: var(--color-fuchsia-500);
-  --guest-foreground: var(--color-fuchsia-600);
-  --guest-surface: color-mix(in srgb, var(--guest) 14%, var(--message-surface));
-  --success: #059669;
-  --success-foreground: #047857;
-  --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-700);
-  --warning-surface: color-mix(in srgb, var(--warning) 8%, transparent);
-  --update: var(--primary);
-  --update-foreground: var(--primary);
-  /* Sidebar sits directly on the cool mist canvas so main and right panels float above it. */
-  --sidebar: var(--workspace-canvas);
-  --sidebar-foreground: #0b1020;
-  --sidebar-muted-foreground: #64748b;
-  --sidebar-control-surface: rgb(255 255 255 / 72%);
-  --sidebar-row-hover: rgb(15 23 42 / 4.5%);
+  --guest: #a855c7;
+  --guest-foreground: #8f3eb0;
+  --guest-surface: color-mix(in srgb, var(--guest) 10%, var(--message-surface));
+  --success: #1e8e64;
+  --success-foreground: #187553;
+  --warning: #c87b14;
+  --warning-foreground: #9e5e0a;
+  --warning-surface: #fdf9f2;
+  --update: var(--info);
+  --update-foreground: var(--info-foreground);
+  --sidebar: #f4f4f1;
+  --sidebar-foreground: #1b1e24;
+  --sidebar-muted-foreground: #6c7382;
+  --sidebar-control-surface: rgb(24 26 31 / 5.5%);
+  --sidebar-row-hover: rgb(24 26 31 / 4.5%);
   --sidebar-row-active: #ffffff;
-  --sidebar-row-selected: #ffffff;
-  --sidebar-border: rgb(15 23 42 / 8.5%);
+  --sidebar-row-selected: rgb(24 26 31 / 7.5%);
+  --sidebar-border: rgb(24 26 31 / 7.5%);
   --sidebar-stage-fade: var(--sidebar);
-  --code-background: #f1f4fa;
+  --code-background: #f2f2ed;
   --code-foreground: var(--foreground);
-  --terminal-background: var(--background);
+  --terminal-background: #f5f5f1;
   --terminal-foreground: var(--foreground);
-  --terminal-cursor: rgb(38 56 78);
-  --terminal-selection-background: rgb(2 132 199 / 18%);
+  --terminal-cursor: #323842;
+  --terminal-selection-background: rgb(47 102 208 / 16%);
 
   @variant dark {
     color-scheme: dark;
-    --workspace-canvas: #07080b;
-    --nebula-glow-a: #38bdf8;
-    --nebula-glow-b: #8b5cf6;
-    --nebula-accent-start: #38bdf8;
-    --nebula-accent-end: #a78bfa;
-    --nebula-send-start: #38bdf8;
-    --nebula-send-end: #818cf8;
-    --shadow-floating-panel:
-      0 1px 0 rgb(255 255 255 / 6%) inset, 0 18px 42px -18px rgb(0 0 0 / 90%);
-    --background: #11131b;
-    --surface-raised: #171a26;
-    --foreground: #f4f6fb;
-    --card: #151823;
-    --card-foreground: #f4f6fb;
-    --popover: #161925;
-    --popover-foreground: #f4f6fb;
-    --primary: #38bdf8;
-    --primary-foreground: #04131c;
-    --secondary: rgb(255 255 255 / 4.5%);
-    --secondary-foreground: #e2e8f0;
-    --muted: rgb(255 255 255 / 4%);
-    --muted-foreground: #94a3b8;
-    --accent: rgb(255 255 255 / 6%);
-    --accent-foreground: #f8fafc;
-    --message-surface: color-mix(in srgb, #38bdf8 13%, #171c2b);
-    --error: color-mix(in srgb, var(--color-red-500) 90%, var(--color-white));
-    --error-foreground: var(--color-red-400);
-    --tool-error-icon: #fca5a5;
-    --error-surface: color-mix(in srgb, var(--error) 16%, transparent);
-    --border: rgb(255 255 255 / 9%);
-    --input: rgb(255 255 255 / 14%);
-    --info-foreground: #7dd3fc;
-    --guest-foreground: var(--color-fuchsia-300);
-    --success-foreground: #34d399;
-    --warning-foreground: var(--color-amber-400);
-    --warning-surface: color-mix(in srgb, var(--warning) 16%, transparent);
-    --update-foreground: #7dd3fc;
-    --sidebar: var(--workspace-canvas);
-    --sidebar-control-surface: rgb(255 255 255 / 5%);
-    --sidebar-row-hover: rgb(255 255 255 / 5%);
-    --sidebar-row-active: rgb(255 255 255 / 9%);
+    --workspace-canvas: #16181b;
+    --shadow-floating-panel: none;
+    --background: #1c1e22;
+    --surface-raised: #23262c;
+    --foreground: #e5e7ec;
+    --card: #22252b;
+    --card-foreground: #e5e7ec;
+    --popover: #23262c;
+    --popover-foreground: #e5e7ec;
+    --primary: #e5e7ec;
+    --primary-foreground: #16181b;
+    --secondary: rgb(255 255 255 / 6.5%);
+    --secondary-foreground: #e5e7ec;
+    --muted: rgb(255 255 255 / 5%);
+    --muted-foreground: #8c93a1;
+    --placeholder: #6c7382;
+    --secondary-label: #8c93a1;
+    --icon-muted: #818896;
+    --accent: rgb(255 255 255 / 7%);
+    --accent-foreground: #e5e7ec;
+    --message-surface: #252830;
+    --message-action: #e5e7ec;
+    --message-action-foreground: #16181b;
+    --message-action-hover: #f5f6f8;
+    --error: #df6b6b;
+    --error-foreground: #eb8e8e;
+    --tool-error-icon: #eb8e8e;
+    --error-surface: rgb(223 107 107 / 12%);
+    --border: rgb(255 255 255 / 7%);
+    --input: rgb(255 255 255 / 11%);
+    --ring: #6d9bf2;
+    --info: #6d9bf2;
+    --info-foreground: #8eb4f7;
+    --guest-foreground: #d8a5ea;
+    --success: #3eae84;
+    --success-foreground: #65c6a1;
+    --warning: #dda04b;
+    --warning-foreground: #e9b972;
+    --warning-surface: #25221c;
+    --update: var(--info);
+    --update-foreground: var(--info-foreground);
+    --sidebar: #16181b;
+    --sidebar-foreground: #e5e7ec;
+    --sidebar-muted-foreground: #8c93a1;
+    --sidebar-control-surface: rgb(255 255 255 / 6%);
+    --sidebar-row-hover: rgb(255 255 255 / 4.5%);
+    --sidebar-row-active: #252930;
     --sidebar-row-selected: rgb(255 255 255 / 8%);
-    --sidebar-stage-fade: var(--workspace-canvas);
-    --code-background: rgb(255 255 255 / 6%);
-    --terminal-cursor: rgb(125 211 252);
-    --terminal-selection-background: rgb(56 189 248 / 24%);
+    --sidebar-border: rgb(255 255 255 / 6.5%);
+    --sidebar-stage-fade: #16181b;
+    --code-background: rgb(255 255 255 / 5.5%);
+    --terminal-background: #15171a;
+    --terminal-cursor: #b3b9c5;
+    --terminal-selection-background: rgb(109 155 242 / 22%);
   }
 }
 
-/* Keep sidebar navigation seamlessly blended into the Nebula workspace canvas. */
+/* Keep sidebar navigation aligned with the Quiet Craft matte surfaces. */
 [data-app-sidebar] {
   --background: var(--workspace-canvas);
-  --foreground: #0b1020;
+  --foreground: #1b1e24;
   --card: #ffffff;
-  --card-foreground: #0b1020;
-  --accent: rgb(15 23 42 / 5%);
-  --accent-foreground: #0b1020;
-  --muted: rgb(15 23 42 / 4%);
-  --muted-foreground: #64748b;
-  --border: rgb(15 23 42 / 8.5%);
-  --input: rgb(15 23 42 / 14%);
+  --card-foreground: #1b1e24;
+  --accent: rgb(24 26 31 / 5.5%);
+  --accent-foreground: #1b1e24;
+  --muted: rgb(24 26 31 / 4.5%);
+  --muted-foreground: #6c7382;
+  --border: rgb(24 26 31 / 7.5%);
+  --input: rgb(24 26 31 / 12%);
   --sidebar: var(--workspace-canvas);
-  --sidebar-foreground: #0b1020;
-  --sidebar-muted-foreground: #64748b;
-  --sidebar-control-surface: rgb(255 255 255 / 78%);
-  --sidebar-row-hover: rgb(15 23 42 / 4.5%);
+  --sidebar-foreground: #1b1e24;
+  --sidebar-muted-foreground: #6c7382;
+  --sidebar-control-surface: rgb(24 26 31 / 5.5%);
+  --sidebar-row-hover: rgb(24 26 31 / 4.5%);
   --sidebar-row-active: #ffffff;
-  --sidebar-row-selected: #ffffff;
-  --sidebar-border: rgb(15 23 42 / 8.5%);
+  --sidebar-row-selected: rgb(24 26 31 / 7.5%);
+  --sidebar-border: rgb(24 26 31 / 7.5%);
   --sidebar-stage-fade: var(--workspace-canvas);
 
   @variant dark {
-    --background: #07080b;
-    --foreground: #f4f6fb;
-    --card: #12151f;
+    --background: #16181b;
+    --foreground: #e5e7ec;
+    --card: #22252b;
     --card-foreground: var(--foreground);
     --accent: rgb(255 255 255 / 6%);
-    --accent-foreground: #ffffff;
-    --muted: rgb(255 255 255 / 4.5%);
-    --muted-foreground: #8f9bb3;
-    --border: rgb(255 255 255 / 8.5%);
-    --input: rgb(255 255 255 / 16%);
-    --sidebar: #07080b;
+    --accent-foreground: #e5e7ec;
+    --muted: rgb(255 255 255 / 5%);
+    --muted-foreground: #8c93a1;
+    --border: rgb(255 255 255 / 6.5%);
+    --input: rgb(255 255 255 / 11%);
+    --sidebar: #16181b;
     --sidebar-foreground: var(--foreground);
     --sidebar-muted-foreground: var(--muted-foreground);
-    --sidebar-control-surface: rgb(255 255 255 / 5.5%);
-    --sidebar-row-hover: rgb(255 255 255 / 5.5%);
-    --sidebar-row-active: rgb(255 255 255 / 9.5%);
+    --sidebar-control-surface: rgb(255 255 255 / 6%);
+    --sidebar-row-hover: rgb(255 255 255 / 4.5%);
+    --sidebar-row-active: #252930;
     --sidebar-row-selected: rgb(255 255 255 / 8%);
     --sidebar-border: var(--border);
-    --sidebar-stage-fade: #07080b;
-    --secondary-label: #8a95ad;
+    --sidebar-stage-fade: #16181b;
+    --secondary-label: #8c93a1;
   }
 }
 

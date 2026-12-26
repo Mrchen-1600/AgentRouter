@@ -430,7 +430,7 @@ export function DraftHeroHeadline({
           {projectSelector}
         </DraftHeroProjectHeading>
       ) : (
-        <h1 className="nebula-hero-title w-full text-center font-semibold text-2xl tracking-tight sm:text-3xl">
+        <h1 className="w-full text-center font-semibold text-2xl tracking-tight text-foreground sm:text-3xl">
           {isScratchDraft ? (
             <>{t("draftHeroHeadline.whatShouldWeWorkOn")}</>
           ) : canChooseProject ? (

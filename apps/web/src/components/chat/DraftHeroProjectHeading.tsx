@@ -49,8 +49,8 @@ export function DraftHeroProjectHeading({
           </span>
         </span>
       </span>
-      <h1 className="flex w-full flex-col items-center justify-center gap-2 text-center font-semibold text-2xl tracking-tight sm:text-3xl lg:group-data-[inline=true]/draft-hero:flex-row">
-        <span className="nebula-hero-title max-w-full lg:group-data-[inline=true]/draft-hero:shrink-0 [@media(max-height:28rem)]:sr-only">
+      <h1 className="flex w-full flex-col items-center justify-center gap-2 text-center font-semibold text-2xl tracking-tight text-foreground sm:text-3xl lg:group-data-[inline=true]/draft-hero:flex-row">
+        <span className="max-w-full lg:group-data-[inline=true]/draft-hero:shrink-0 [@media(max-height:28rem)]:sr-only">
           {t("draftHero.whatShouldWeBuild")}
           <span className="lg:group-data-[inline=true]/draft-hero:hidden">
             {t("draftHero.questionMark")}
@@ -61,7 +61,7 @@ export function DraftHeroProjectHeading({
         </span>
         <span className="flex min-w-0 max-w-full items-baseline justify-center text-base font-medium tracking-normal text-foreground lg:group-data-[inline=true]/draft-hero:text-3xl lg:group-data-[inline=true]/draft-hero:tracking-tight">
           <span className="min-w-0">{children}</span>
-          <span className="nebula-hero-title hidden shrink-0 lg:group-data-[inline=true]/draft-hero:inline [@media(max-height:28rem)]:hidden!">
+          <span className="hidden shrink-0 lg:group-data-[inline=true]/draft-hero:inline [@media(max-height:28rem)]:hidden!">
             {t("draftHero.questionMark")}
           </span>
         </span>
