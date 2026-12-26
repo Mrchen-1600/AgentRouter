@@ -52,11 +52,6 @@ import {
   buildAttachmentVideoPreview,
   buildExpandedImagePreview,
 } from "./ExpandedImagePreview";
-import {
-  SNAP_SHOT_ATTACHMENT_FRAME_CLASS,
-  SnapShotAttachmentDetails,
-} from "./SnapShotAttachmentDetails";
-import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { promptLinkFor } from "../promptLinks/copyPromptLink";
 import { PierreEntryIcon } from "./PierreEntryIcon";
@@ -487,10 +482,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const [inlineRestoreFiles, setInlineRestoreFiles] = useState(false);
   const [inlineSubmitting, setInlineSubmitting] = useState(false);
   const canEditInline =
-    typeof revertTurnCount === "number" &&
-    !folded &&
-    userMessage.attribution !== "guest" &&
-    ctx.onEditUserMessage !== undefined;
+    typeof revertTurnCount === "number" && !folded && ctx.onEditUserMessage !== undefined;
   const startInlineEdit = () => {
     setInlineDraft(recallableComposerPrompt(row.message.text));
     setInlineRestoreFiles(false);
@@ -538,27 +530,18 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   // Images or videos sent without words show as media, not as a bubble around them.
   const mediaOnly =
     !folded &&
-    userMessage.attribution !== "guest" &&
     resolvedContext.text.trim() === "" &&
     userAudio.length === 0 &&
     unchippedFiles.length === 0 &&
     unknownAttachments.length === 0 &&
     regularImages.length + userVideos.length > 0;
   // Media sent with words sits above the bubble as its own shape, like a chat app.
-  const mediaAboveText =
-    !folded &&
-    userMessage.attribution !== "guest" &&
-    !mediaOnly &&
-    regularImages.length + userVideos.length > 0;
+  const mediaAboveText = !folded && !mediaOnly && regularImages.length + userVideos.length > 0;
   const standaloneMedia = mediaOnly || mediaAboveText;
   // A lone image keeps its own shape; a 4:3 crop hides most of a wide screenshot.
   const loneImage = standaloneMedia && userVideos.length === 0 && regularImages.length === 1;
   // Several images share one rounded shape, split by hairlines.
-  const collage =
-    standaloneMedia &&
-    userVideos.length === 0 &&
-    regularImages.length > 1 &&
-    regularImages.every((image) => image.source?.kind !== "snap-shot");
+  const collage = standaloneMedia && userVideos.length === 0 && regularImages.length > 1;
   // Corners that touch the bubble or a neighbouring message tighten, like the bubble's.
   const mediaCornerClassName = cn(
     row.groupedWithPrevious && "rounded-tr-md",
@@ -567,7 +550,6 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   // Files sent without words show as cards, not as a bubble around a name chip.
   const fileCardsOnly =
     !folded &&
-    userMessage.attribution !== "guest" &&
     otherUserFiles.length > 0 &&
     regularImages.length + userVideos.length + userAudio.length + unknownAttachments.length === 0 &&
     replaceComposerContextReferences(resolvedContext.text, (reference) =>
@@ -581,7 +563,6 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     ).trim() === "";
   const audioOnly =
     !folded &&
-    userMessage.attribution !== "guest" &&
     userAudio.length > 0 &&
     regularImages.length + userVideos.length + otherUserFiles.length + unknownAttachments.length ===
       0 &&
@@ -739,31 +720,20 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             key={image.id}
             className={cn(
               "bg-background/70",
-              image.source?.kind === "snap-shot" && image.previewUrl
-                ? cn(
-                    "col-span-2",
-                    standaloneMedia
-                      ? cn(
-                          MEDIA_EDGE_CLASS_NAME,
-                          "min-h-16 justify-self-end overflow-hidden rounded-2xl",
-                          loneImage && mediaCornerClassName,
-                        )
-                      : SNAP_SHOT_ATTACHMENT_FRAME_CLASS,
-                  )
-                : loneImage
-                  ? cn(MEDIA_EDGE_CLASS_NAME, "overflow-hidden rounded-2xl", mediaCornerClassName)
-                  : collage
-                    ? cn(
-                        "overflow-hidden bg-background",
-                        regularImages.length === 3 && index === 0 && "row-span-2",
-                        regularImages.length > 3 &&
-                          regularImages.length % 2 === 1 &&
-                          index === regularImages.length - 1 &&
-                          "col-span-2",
-                      )
-                    : standaloneMedia
-                      ? cn(MEDIA_EDGE_CLASS_NAME, "aspect-[4/3] overflow-hidden rounded-2xl")
-                      : "aspect-[4/3] overflow-hidden rounded-lg border border-border/80",
+              loneImage
+                ? cn(MEDIA_EDGE_CLASS_NAME, "overflow-hidden rounded-2xl", mediaCornerClassName)
+                : collage
+                  ? cn(
+                      "overflow-hidden bg-background",
+                      regularImages.length === 3 && index === 0 && "row-span-2",
+                      regularImages.length > 3 &&
+                        regularImages.length % 2 === 1 &&
+                        index === regularImages.length - 1 &&
+                        "col-span-2",
+                    )
+                  : standaloneMedia
+                    ? cn(MEDIA_EDGE_CLASS_NAME, "aspect-[4/3] overflow-hidden rounded-2xl")
+                    : "aspect-[4/3] overflow-hidden rounded-lg border border-border/80",
             )}
           >
             {image.previewUrl ? (
@@ -787,11 +757,9 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                   loading="lazy"
                   className={cn(
                     "block transform-gpu",
-                    standaloneMedia && image.source?.kind === "snap-shot"
-                      ? "h-auto max-h-48 w-auto min-w-24 max-w-full object-contain"
-                      : loneImage
-                        ? "h-48 w-auto min-w-24 max-w-full object-cover"
-                        : "size-full object-cover",
+                    loneImage
+                      ? "h-48 w-auto min-w-24 max-w-full object-cover"
+                      : "size-full object-cover",
                   )}
                 />
               </button>
@@ -806,9 +774,6 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                 {image.name}
               </div>
             )}
-            {image.previewUrl && image.source?.kind === "snap-shot" ? (
-              <SnapShotAttachmentDetails source={image.source} />
-            ) : null}
           </div>
         ))}
         {userVideos.map((file) => (
@@ -891,12 +856,6 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           {t("userMessage.sentByAgentRouter")}
         </p>
       ) : null}
-      {/* The row's heading already names the guest for screen readers. */}
-      {userMessage.guestName !== undefined ? (
-        <div aria-hidden>
-          <GuestMessageName name={userMessage.guestName} />
-        </div>
-      ) : null}
       {(row.message.inputIntent === "steer" ||
         row.message.inputIntent === "promoted_queued_to_steer") &&
       !row.continuesSteer ? (
@@ -978,9 +937,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             (mediaAboveText || row.groupedWithPrevious) && "rounded-tr-md",
             row.groupedWithNext && "rounded-br-md",
             BUBBLE_CHIP_CLASS_NAME,
-            userMessage.attribution === "guest"
-              ? guestBubbleClassName(false)
-              : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
+            !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
             !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "px-3.5 py-2.5",
             folded && expanded && "w-full",
           )}
@@ -988,11 +945,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
           {mediaAboveText ? null : (
             <MessageAuthorHeading>
-              {folded
-                ? senderLabel
-                : userMessage.guestName === undefined
-                  ? t("userMessage.you")
-                  : t("userMessage.guestAuthor", { name: userMessage.guestName })}
+              {folded ? senderLabel : t("userMessage.you")}
             </MessageAuthorHeading>
           )}
           {folded ? (

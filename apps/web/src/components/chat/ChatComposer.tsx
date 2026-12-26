@@ -3,11 +3,7 @@ import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
 import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import { BackgroundThreadContext } from "./backgroundThread";
-import {
-  getRuntimeModeConfig,
-  resolveCompatibleRuntimeMode,
-  resolveRuntimeModeOptions,
-} from "./runtimeModeConfig";
+import { resolveCompatibleRuntimeMode, resolveRuntimeModeOptions } from "./runtimeModeConfig";
 import { useDomainI18n } from "../../i18n";
 import { chatMessages } from "../../i18n/domains/chat";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
@@ -16,7 +12,6 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { importPastedComposerText, readPastedComposerContext } from "../composerInlineTokenPaste";
 import {
   questionAttachmentDraftId,
-  trackOpenQuestionAttachmentDraft,
   useQuestionAttachmentPreparation,
 } from "../../questionAttachments";
 import type {
@@ -40,8 +35,6 @@ import type {
 import {
   EnvironmentRequestInvalidError,
   AuthOrchestrationOperateScope,
-  clampManagedRuntimeMode,
-  managedRuntimeModeDenial,
   ProviderDriverKind,
   ProviderInstanceId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
@@ -227,9 +220,7 @@ import { observeResize } from "~/lib/observeResize";
 
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
-import { BuildingIcon, PlayIcon } from "lucide-react";
-import { Button } from "../ui/button";
-import { useManagedPolicy } from "../../state/managedPolicy";
+import { PlayIcon } from "lucide-react";
 import { hasProviderSetup } from "./ProviderStatusBanner";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
 import type { UnifiedSettings } from "@agentrouter/contracts/settings";
@@ -257,7 +248,7 @@ import { ComposerCommandMenuLayer } from "./ComposerCommandMenuLayer";
 import { useRestingComposerControlsLayout } from "./useRestingComposerControlsLayout";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { useComposerProviderModel } from "./useComposerProviderModel";
-import { useComposerImageGroups } from "./useComposerImageGroups";
+import { groupComposerImages } from "./useComposerImageGroups";
 import { useComposerStash } from "./useComposerStash";
 import { useComposerContextImport } from "./useComposerContextImport";
 import { useComposerAttachmentIntake } from "./useComposerAttachmentIntake";
@@ -617,34 +608,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       : null;
   const attachmentDraftTarget = questionAttachmentTarget ?? composerDraftTarget;
   const attachmentDraft = useComposerThreadDraft(attachmentDraftTarget);
-  const questionTakesSnapShots =
-    supportsQuestionAttachments &&
-    activePendingProgress?.activeQuestion?.allowCustomAnswer !== false &&
-    !activePendingIsResponding;
-  const questionRequest = pendingUserInputs[0];
-  // Publish eligibility before async captures can observe a question the UI has already closed.
-  // oxlint-disable-next-line agentrouter/no-unreasoned-state-sync -- registers the open question's attachment draft in the module tracker before async captures read it
-  useLayoutEffect(() => {
-    if (!questionAttachmentTarget || !questionRequest || !questionTakesSnapShots) return;
-    return trackOpenQuestionAttachmentDraft(routeThreadRef, {
-      draftId: questionAttachmentTarget,
-      requestKeys: questionRequest.questions.map((question) =>
-        questionAttachmentDraftId(
-          environmentId,
-          activeThreadId!,
-          questionRequest.requestId,
-          question.id,
-        ),
-      ),
-    });
-  }, [
-    activeThreadId,
-    environmentId,
-    questionAttachmentTarget,
-    questionRequest,
-    questionTakesSnapShots,
-    routeThreadRef,
-  ]);
   const attachmentTargetKey = composerTargetKey(attachmentDraftTarget);
   // Reject async imports after a draft switch.
   const attachmentTargetKeyRef = useRef(attachmentTargetKey);
@@ -678,12 +641,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerReviewComments = composerDraft.reviewComments;
   const composerThreadContexts = attachmentDraft.threadContexts;
   const composerEnvironmentContexts = composerDraft.environmentContexts;
-  const {
-    pendingSnapShotAnimations,
-    pendingSnapShotIds,
-    uncommittedSnapShotIds,
-    standaloneComposerImages,
-  } = useComposerImageGroups(attachmentDraftTarget, composerImages, composerPreviewAnnotations);
+  const { standaloneComposerImages } = groupComposerImages(
+    composerImages,
+    composerPreviewAnnotations,
+  );
   const preparingComposerImages = usePreparingComposerImages(attachmentTargetKey);
   const nonPersistedComposerImageIds = attachmentDraft.nonPersistedImageIds;
   const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
@@ -882,19 +843,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       runtimeMode,
       selectedProviderEntry?.snapshot.supportedRuntimeModes,
     );
-  // Modes above an administrator's ceiling stay listed, disabled with the reason.
-  const managedPolicy = useManagedPolicy(environmentId);
-  const compatibleRuntimeModeOptions = resolveRuntimeModeOptions(
-    compatibleRuntimeModes,
-    managedPolicy,
-    locale,
-  );
-  // A thread or draft already above the ceiling would be refused; offer the broadest mode left.
-  const runtimeModeCeilingDenial = managedRuntimeModeDenial(managedPolicy, compatibleRuntimeMode);
-  const runtimeModeCeilingFallback =
-    runtimeModeCeilingDenial === undefined
-      ? undefined
-      : clampManagedRuntimeMode(managedPolicy, compatibleRuntimeMode, compatibleRuntimeModes);
+  const compatibleRuntimeModeOptions = resolveRuntimeModeOptions(compatibleRuntimeModes, locale);
 
   const providerSendBlockReason = getAntigravitySendBlockReason(
     selectedProviderEntry?.snapshot,
@@ -906,7 +855,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (activePendingProgress
       ? attachmentBlockReason
       : (attachmentBlockReason ??
-        runtimeModeCeilingDenial ??
         (multipleModelSelections === null ? providerSendBlockReason : null)));
   const isSendDisabled = sendDisabledReason !== null;
   const selectedProviderStatus = selectedProviderEntry?.snapshot ?? null;
@@ -2418,33 +2366,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   // An open question owns the space above the composer. Only a machine problem,
   // which is why an answer could not go through, stays beside it.
-  const bannerItems: readonly ComposerBannerStackItem[] =
-    runtimeModeCeilingDenial === undefined || activePendingProgress
-      ? props.bannerItems
-      : [
-          ...props.bannerItems,
-          {
-            id: "managed-runtime-mode",
-            variant: "warning",
-            icon: <BuildingIcon />,
-            title: runtimeModeCeilingDenial,
-            ...(runtimeModeCeilingFallback === undefined
-              ? {}
-              : {
-                  actions: (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => handleRuntimeModeChange(runtimeModeCeilingFallback)}
-                    >
-                      {t("composer.switchRuntimeMode", {
-                        label: getRuntimeModeConfig(runtimeModeCeilingFallback, locale).label,
-                      })}
-                    </Button>
-                  ),
-                }),
-          },
-        ];
+  const bannerItems: readonly ComposerBannerStackItem[] = props.bannerItems;
   const shelfItems = hasBlockingComposerTopDrawer
     ? bannerItems.filter(
         (item) =>
@@ -3134,8 +3056,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Built outside the form's JSX so typing, which rebuilds that JSX, leaves them cached.
   const composerAttachmentMediaRow =
     !isComposerCollapsedMobile &&
-    (uncommittedSnapShotIds.length > 0 ||
-      composerVideos.length > 0 ||
+    (composerVideos.length > 0 ||
       standaloneComposerImages.length > 0 ||
       preparingComposerImages.length > 0) ? (
       <ComposerAttachmentMediaRow
@@ -3143,11 +3064,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         expandedImages={standaloneComposerImages}
         preparingImages={preparingComposerImages}
         videos={composerVideos}
-        pendingSnapShotAnimations={pendingSnapShotAnimations}
-        pendingSnapShotIds={pendingSnapShotIds}
-        uncommittedSnapShotIds={uncommittedSnapShotIds}
         nonPersistedImageIds={nonPersistedComposerImageIds}
-        snapShotAnimations={settings.snapShotAnimations}
         supportsAttachmentUploads={supportsAttachmentUploads}
         maxFileAttachmentBytes={maxFileAttachmentBytes}
         environmentId={environmentId}

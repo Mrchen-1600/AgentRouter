@@ -2,10 +2,6 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { cloudSpeechDisclosure } from "@agentrouter/shared/speech";
 import type { PreparedConnection } from "@agentrouter/client-runtime/connection";
 import {
-  configuredSecretSources,
-  secretRequestReference,
-} from "@agentrouter/client-runtime/secret-request";
-import {
   getCloudSpeechKeys,
   getCloudSpeechModels,
   setCloudSpeechKey,
@@ -17,11 +13,8 @@ import {
   CloudSpeechModelId,
   CLOUD_SPEECH_LABELS,
   CLOUD_SPEECH_PROVIDER_NAMES,
-  isSecretReference,
   type CloudSpeechModel,
   type CloudSpeechProvider,
-  type SecretProviderId,
-  type SettingsSecretValue,
   type VoiceTranscriptionDestination,
 } from "@agentrouter/contracts";
 import * as Effect from "effect/Effect";
@@ -30,7 +23,6 @@ import * as Schema from "effect/Schema";
 import type { HttpClient } from "effect/http";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { useId, useState } from "react";
-import { isSecretsFeatureEnabled } from "../../env";
 import { useDomainI18n } from "../../i18n";
 import { p2Settings4Messages } from "../../i18n/domains/p2_settings_4";
 import {
@@ -63,10 +55,8 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
-import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { SecretInput } from "./SecretInput";
-import { SecretSourceSelect } from "./SecretSourceInput";
 
 // Per dialog instance, not an Atom.family: key presence must be read fresh each time it opens.
 function useCloudRead<A, E>(
@@ -187,31 +177,9 @@ export function CloudVoiceConfiguration({
   const [error, setError] = useState("");
   const [model, setModel] = useState(currentModel ?? "");
   const saved = AsyncResult.isSuccess(presence) ? presence.value?.[provider] : undefined;
-  const existing = environment.serverConfig?.settings?.cloudSpeechCredentials?.[provider];
-  const sources =
-    isSecretsFeatureEnabled && environment.serverConfig?.secretReferences
-      ? configuredSecretSources(environment.serverConfig.settings?.secretProviders ?? {})
-      : [];
-  const reference =
-    isSecretReference(existing) && sources.some((s) => s.id === existing.provider)
-      ? existing
-      : null;
-  const [sourceId, setSourceId] = useState<SecretProviderId | null>(reference?.provider ?? null);
-  const [draft, setDraft] = useState(reference?.reference ?? "");
-  const source = sources.find((s) => s.id === sourceId);
-  const credential =
-    sourceId !== null
-      ? source && secretRequestReference(source, draft)
-      : isApiKey(draft.trim())
-        ? draft.trim()
-        : undefined;
-  const keyChanged =
-    credential !== undefined &&
-    !(
-      isSecretReference(credential) &&
-      reference?.provider === credential.provider &&
-      reference.reference === credential.reference
-    );
+  const [draft, setDraft] = useState("");
+  const credential = isApiKey(draft.trim()) ? draft.trim() : undefined;
+  const keyChanged = credential !== undefined;
   const connected = canUse && prepared !== null;
   // Fixed providers edit the key only when nothing is saved or the device already uses them.
   const editingKey = canManage && saved !== undefined && (routed || active || !saved);
@@ -228,7 +196,7 @@ export function CloudVoiceConfiguration({
     ? modelChosen && keyReady && (!active || modelChanged || keyChanged)
     : credential !== undefined;
 
-  const saveKey = async (value: SettingsSecretValue | null, thenEnable: boolean) => {
+  const saveKey = async (value: string | null, thenEnable: boolean) => {
     if (!connected || !canManage || busy) return;
     setError("");
     setBusy(true);
@@ -258,54 +226,21 @@ export function CloudVoiceConfiguration({
       <Label htmlFor="voice-cloud-key">
         {routed && saved ? t("cloudVoice.replaceApiKey") : t("cloudVoice.apiKey")}
       </Label>
-      <div className="flex min-w-0 items-start gap-2">
-        {sources.length > 0 && (
-          <SecretSourceSelect
-            value={sourceId}
-            sources={sources}
-            label={t("cloudVoice.companyApiKey", { company })}
-            disabled={busy}
-            onValueChange={(next) => {
-              setSourceId(next);
-              setDraft("");
-              setError("");
-            }}
-          />
-        )}
-        <div className="min-w-0 flex-1">
-          {sourceId !== null ? (
-            <Input
-              key={sourceId}
-              id="voice-cloud-key"
-              name="reference"
-              aria-label={t("cloudVoice.companyApiKeyReference", { company })}
-              autoFocus={!routed}
-              placeholder={source?.referencePlaceholder}
-              value={draft}
-              disabled={busy}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-          ) : (
-            <SecretInput
-              id="voice-cloud-key"
-              name="key"
-              aria-label={t("cloudVoice.companyApiKey", { company })}
-              autoFocus={!routed}
-              placeholder={t("cloudVoice.enterApiKeyPlaceholder")}
-              value={draft}
-              configured={saved === true}
-              disabled={busy}
-              maxLength={4096}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-          )}
-        </div>
-      </div>
+      <SecretInput
+        id="voice-cloud-key"
+        name="key"
+        aria-label={t("cloudVoice.companyApiKey", { company })}
+        autoFocus={!routed}
+        placeholder={t("cloudVoice.enterApiKeyPlaceholder")}
+        value={draft}
+        configured={saved === true}
+        disabled={busy}
+        maxLength={4096}
+        onChange={(event) => setDraft(event.target.value)}
+      />
       <p className="text-sm text-muted-foreground">
         {draft.trim() && !credential
-          ? (source?.invalidReferenceMessage ?? t("cloudVoice.invalidApiKeyHint"))
+          ? t("cloudVoice.invalidApiKeyHint")
           : active && !routed
             ? t("cloudVoice.updatingKeyKeepsEnabled")
             : routed && saved

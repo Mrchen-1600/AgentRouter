@@ -55,7 +55,7 @@ export interface SimlockHostEnvironment {
   readonly hosts: ReadonlyArray<SimlockDeviceHostConfigType>;
 }
 
-/** A token field: the environment's saved token, a replacement or secret reference, or none. */
+/** A token field: the environment's saved token, a replacement, or none. */
 export type SimlockTokenEntry =
   | { kind: "saved" }
   | { kind: "new"; value: SettingsSecretValue }
@@ -84,13 +84,7 @@ export function planSimlockDeviceHostSave(
     const saved = environment.hosts.find((host) => host.id === draft.id)?.agentToken ?? "";
     const entry = tokens.get(environment.environmentId) ?? { kind: "cleared" };
     const agentToken =
-      entry.kind === "saved"
-        ? saved
-        : entry.kind !== "new"
-          ? ""
-          : typeof entry.value === "string"
-            ? entry.value.trim()
-            : entry.value;
+      entry.kind === "saved" ? saved : entry.kind === "new" ? entry.value.trim() : "";
     patches.push({
       environmentId: environment.environmentId,
       hosts: updateSimlockDeviceHosts(environment.hosts, { ...draft, agentToken }, false),

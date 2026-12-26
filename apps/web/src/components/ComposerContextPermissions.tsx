@@ -4,7 +4,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { useDomainI18n } from "../i18n";
 import { chatMessages } from "../i18n/domains/chat";
 import { shortcutLabelForCommand } from "../keybindings";
-import { useManagedPolicy } from "../state/managedPolicy";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { ComposerControl } from "./chat/ComposerControl";
 import { ComposerPermissionsSection } from "./chat/ComposerFooterControls";
@@ -33,7 +32,7 @@ export function ComposerContextPermissions(props: {
     props.runtimeMode,
     props.supportedRuntimeModes,
   );
-  const options = resolveRuntimeModeOptions(modes, useManagedPolicy(props.environmentId), locale);
+  const options = resolveRuntimeModeOptions(modes, locale);
   const composerMenuProps = useComposerMenuProps();
   const { icon: Icon, label } = getRuntimeModeConfig(mode, locale);
   return (

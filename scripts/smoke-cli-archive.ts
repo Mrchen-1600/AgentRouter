@@ -163,9 +163,6 @@ const smokeCliArchive = Effect.fn("smokeCliArchive")(function* (input: {
           TMPDIR: scratch,
           TEMP: scratch,
           AGENTROUTER_HOME: home,
-          // The archive has a release channel built in, so its events would
-          // look like a real new install.
-          AGENTROUTER_TELEMETRY_ENABLED: "false",
         },
         extendEnv: false,
       },

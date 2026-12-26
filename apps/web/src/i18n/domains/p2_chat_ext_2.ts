@@ -408,32 +408,6 @@ export const p2ChatExt2Messages = {
     "zh-CN": "保存",
   },
 
-  // SnapShotAttachmentDetails
-  "snapShot.accessibilityData": {
-    en: "Accessibility data",
-    "zh-CN": "无障碍数据",
-  },
-  "snapShot.noAccessibilityData": {
-    en: "No accessibility data",
-    "zh-CN": "无无障碍数据",
-  },
-  "snapShot.viewAccessibilityDataAria": {
-    en: "View accessibility data",
-    "zh-CN": "查看无障碍数据",
-  },
-  "snapShot.structuredNoReadable": {
-    en: "Structured accessibility elements were included, but they have no readable names or values.",
-    "zh-CN": "已包含结构化无障碍元素，但其中没有可读的名称或值。",
-  },
-  "snapShot.notProvided": {
-    en: "The app or capture backend did not provide verified accessibility data.",
-    "zh-CN": "应用或截屏后端未提供经过验证的无障碍数据。",
-  },
-  "snapShot.capturedWindowFallback": {
-    en: "Captured window",
-    "zh-CN": "已捕获窗口",
-  },
-
   // ThreadDetailsUsage
   "usage.paceAhead": {
     en: "Ahead of pace",

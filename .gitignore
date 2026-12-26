@@ -53,9 +53,6 @@ node_modules/
 .agentrouter/
 .gradle/
 
-# Optional remote build cache configuration for this checkout.
-/.task-cache.json
-
 # Optional test data restored from the pinned public upstream commit.
 /apps/server/src/orchestration-v2/testkit/fixtures/**/*.ndjson
 /apps/server/scripts/dev-replay/*.ndjson

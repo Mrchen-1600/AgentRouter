@@ -12,11 +12,7 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
-    "@agentrouter/source-control-azure-devops": "workspace:*",
-    "@agentrouter/source-control-bitbucket": "workspace:*",
     "@agentrouter/source-control-core": "workspace:*",
-    "@agentrouter/source-control-forgejo": "workspace:*",
-    "@agentrouter/source-control-gitcafe": "workspace:*",
     "@agentrouter/source-control-github": "workspace:*",
     "@agentrouter/source-control-gitlab": "workspace:*"
   }

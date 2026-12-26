@@ -9,7 +9,7 @@ export const AGENTROUTER_PROJECT_FILE_NAME = "agentrouter.json";
 
 export const LEGACY_PROJECT_FILE_NAME = "t3.json";
 
-export const AGENTROUTER_PROJECT_FILE_SCHEMA_URL = "/schema/agentrouter.json";
+const AGENTROUTER_PROJECT_FILE_SCHEMA_URL = "/schema/agentrouter.json";
 
 const AGENTROUTER_PROJECT_FILE_PATH_MAX_LENGTH = 512;
 const AGENTROUTER_PROJECT_FILE_MAX_SCRIPTS = 50;

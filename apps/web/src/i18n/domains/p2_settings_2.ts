@@ -349,9 +349,9 @@ export const p2Settings2Messages = {
       "允许你的其他设备通过网络连接到 AgentRouter。配对设备后即可授予访问权限。AgentRouter 将会重启。",
   },
   "connections.dialog.disableNetworkDescription": {
-    en: "Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. AgentRouter will restart.",
+    en: "Devices connected over your local network will disconnect. Existing tunnels, such as Tailscale HTTPS, keep working. AgentRouter will restart.",
     "zh-CN":
-      "通过局域网连接的设备将会断开。现有的隧道（如 T3 Connect 或 Tailscale HTTPS）仍可继续使用。AgentRouter 将会重启。",
+      "通过局域网连接的设备将会断开。现有的隧道（如 Tailscale HTTPS）仍可继续使用。AgentRouter 将会重启。",
   },
   "connections.common.cancel": { en: "Cancel", "zh-CN": "取消" },
   "connections.common.restarting": { en: "Restarting…", "zh-CN": "正在重启…" },
@@ -467,10 +467,6 @@ export const p2Settings2Messages = {
   "eas.credentialSource.easLogin": {
     en: "the server's eas login",
     "zh-CN": "服务器的 eas login",
-  },
-  "eas.problem.invalidSecretRef": {
-    en: "Enter a valid secret reference.",
-    "zh-CN": "请输入有效的密钥引用。",
   },
   "eas.problem.idleMinutesTooLarge": {
     en: "Idle minutes must be smaller than session minutes.",

@@ -469,15 +469,6 @@ export const p2Settings6Messages = {
   },
   "loadBalancing.preferenceAria": { en: "{label} load preference", "zh-CN": "{label} 负载偏好" },
 
-  "secretSource.value": { en: "Value", "zh-CN": "值" },
-  "secretSource.sourceAria": { en: "{label} source", "zh-CN": "{label} 来源" },
-  "secretSource.defaultLabel": { en: "Secret", "zh-CN": "密钥" },
-  "secretSource.referenceAria": { en: "{label} reference", "zh-CN": "{label} 引用" },
-  "secretSource.invalidReference": {
-    en: "Enter a valid secret reference.",
-    "zh-CN": "请输入有效的密钥引用。",
-  },
-
   "scope.applyingSettingsFor": { en: "Applying settings for", "zh-CN": "当前设置应用于" },
   "scope.on": { en: "on", "zh-CN": "位于" },
   "scope.across": { en: "across", "zh-CN": "覆盖" },

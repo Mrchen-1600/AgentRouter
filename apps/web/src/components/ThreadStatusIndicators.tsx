@@ -97,7 +97,6 @@ const THREAD_STATUS_PILL_KEY = {
   Failed: "pillStatus.Failed",
   "Pending Approval": "pillStatus.Pending Approval",
   "Awaiting Input": "pillStatus.Awaiting Input",
-  "Guest Request": "pillStatus.Guest Request",
   Waiting: "pillStatus.Waiting",
   "Plan Ready": "pillStatus.Plan Ready",
 } as const satisfies Record<ThreadStatusPill["label"], keyof typeof sidebarMessages>;

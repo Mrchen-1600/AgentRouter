@@ -1,8 +1,4 @@
-import {
-  managedRuntimeModeDenial,
-  type ManagedPolicySummary,
-  type RuntimeMode,
-} from "@agentrouter/contracts";
+import type { RuntimeMode } from "@agentrouter/contracts";
 import { type LucideIcon, LockIcon, PenLineIcon, ShieldOffIcon, SparklesIcon } from "lucide-react";
 
 import { translateMessage, type UiLocale } from "../../i18n";
@@ -94,14 +90,6 @@ export function resolveCompatibleRuntimeMode(
   return { modes, mode: modes.includes(runtimeMode) ? runtimeMode : (modes[0] ?? runtimeMode) };
 }
 
-export function resolveRuntimeModeOptions(
-  modes: ReadonlyArray<RuntimeMode>,
-  managedPolicy: ManagedPolicySummary | undefined,
-  locale?: UiLocale,
-) {
-  return modes.map((mode) => {
-    const option = { mode, ...getRuntimeModeConfig(mode, locale) };
-    const disabledReason = managedRuntimeModeDenial(managedPolicy, mode);
-    return disabledReason === undefined ? option : { ...option, disabledReason };
-  });
+export function resolveRuntimeModeOptions(modes: ReadonlyArray<RuntimeMode>, locale?: UiLocale) {
+  return modes.map((mode) => ({ mode, ...getRuntimeModeConfig(mode, locale) }));
 }

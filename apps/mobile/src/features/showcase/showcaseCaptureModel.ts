@@ -16,15 +16,11 @@ function sceneFromPathname(pathname: string): ShowcaseScene | null {
   return null;
 }
 
-/** Agent activity is staged on the threads list, so that route counts as the scene. */
 export function showcaseSceneOnScreen(
-  requestedScene: ShowcaseScene | null,
+  _requestedScene: ShowcaseScene | null,
   pathname: string,
 ): ShowcaseScene | null {
-  const routeScene = sceneFromPathname(pathname);
-  return requestedScene === "agent-activity" && routeScene === "threads"
-    ? "agent-activity"
-    : routeScene;
+  return sceneFromPathname(pathname);
 }
 
 export interface ShowcaseNavigationTarget {
@@ -69,7 +65,6 @@ export interface ShowcaseReadinessInput {
   readonly hasFixture: boolean;
   readonly orientationSettled: boolean;
   readonly themeApplied: boolean;
-  readonly agentActivityStaged: boolean;
   readonly themeId: MobileThemeId;
   readonly renderSignal: ShowcaseRenderSignal | null;
   /** Counts render-signal changes; a redraw report restarts the settle delay. */
@@ -88,7 +83,6 @@ export function showcaseReadinessKey(input: ShowcaseReadinessInput): string | nu
     !input.hasFixture ||
     !input.orientationSettled ||
     !input.themeApplied ||
-    (scene === "agent-activity" && !input.agentActivityStaged) ||
     !isShowcaseNativeContentReady({
       scene,
       themeId: input.themeId,

@@ -26,16 +26,11 @@ const EXTRA_OWNERS = [
     /^scripts\/lib\//,
     ["@agentrouter/desktop", "@agentrouter/mobile", "@agentrouter/web", SERVER_PACKAGE],
   ],
-  // scripts/build-desktop-artifact.ts reads the GNOME extension manifest.
-  [/^apps\/desktop\/gnome-extension\//, ["@agentrouter/scripts"]],
   [/^native\/browser-secret\//, ["@agentrouter/desktop"]],
-  [/^native\/kde-snap-shot\//, ["@agentrouter/desktop"]],
   [/^native\/libghostty-vt\//, ["@agentrouter/web"]],
   [/^scripts\/(?:public-fixtures\.json|restore-public-fixtures\.py)$/, [SERVER_PACKAGE]],
-  // apps/server/src/cloud/ConnectReachability.test.ts checks the guide's headings.
-  [/^docs\/user\/t3-connect-troubleshooting\.md$/, [SERVER_PACKAGE]],
 ];
-const RUST = /^native\/(resource-monitor|kde-snap-shot|hyprland-snap-shot)\//;
+const RUST = /^native\/resource-monitor\//;
 
 // These tests read other packages without declaring dependencies.
 const TEST_ONLY_DEPS = {

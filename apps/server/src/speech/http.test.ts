@@ -142,7 +142,6 @@ effectIt.effect(
   () =>
     Effect.gen(function* () {
       let stored = false;
-      const reference = { provider: "work", reference: "op://Work/Voice/key" };
       const save = vi.fn();
       const transcribe = vi.fn();
       const cloud = Layer.mock(CloudSpeech.CloudSpeech)({
@@ -191,16 +190,14 @@ effectIt.effect(
         openai: true,
         xai: false,
       });
-      const setReference = (key: unknown) =>
-        call("xai/key", {
+      expect(
+        (yield* call("xai/key", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ key }),
-        });
-      expect((yield* setReference(reference)).status).toBe(204);
-      expect(save).toHaveBeenLastCalledWith("xai", reference);
-      expect((yield* setReference(reference.reference)).status).toBe(400);
-      expect(save).toHaveBeenCalledTimes(2);
+          body: JSON.stringify({ key: "op://Work/Voice/key" }),
+        })).status,
+      ).toBe(400);
+      expect(save).toHaveBeenCalledTimes(1);
       const failed = yield* call("openai/transcribe", {
         method: "POST",
         headers: { "content-type": "application/octet-stream" },

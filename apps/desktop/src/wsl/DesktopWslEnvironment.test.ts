@@ -7,9 +7,6 @@ import * as Path from "effect/Path";
 import { afterAll, expect } from "vite-plus/test";
 import * as NodeChildProcess from "node:child_process";
 
-import { ManagedPolicyFileError } from "@agentrouter/shared/managedPolicyFile";
-
-import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
 import {
   buildWslRuntimeInstallScript,
   makeIsAvailable,
@@ -437,25 +434,20 @@ describe("parseResolvedPath", () => {
 // Path.layer joins with POSIX separators here, so the test windir is a POSIX path.
 const WSL_EXE = "/windows/System32/wsl.exe";
 
-const isAvailable = (policy?: Parameters<typeof DesktopManagedPolicy.layerTest>[0]) =>
+const isAvailable = () =>
   makeIsAvailable("win32", "/windows").pipe(
     Effect.provide(
       Layer.mergeAll(
         FileSystem.layerNoop({ exists: (path) => Effect.succeed(path === WSL_EXE) }),
         Path.layer,
-        DesktopManagedPolicy.layerTest(policy),
       ),
     ),
   );
 
 describe("makeIsAvailable", () => {
-  it.effect("turns WSL off on a machine with a managed policy, even an invalid one", () =>
+  it.effect("detects wsl.exe availability on win32", () =>
     Effect.gen(function* () {
       assert.isTrue(yield* isAvailable());
-      assert.isFalse(yield* isAvailable({ schemaVersion: 1, organization: "Example Corp" }));
-      assert.isFalse(
-        yield* isAvailable(new ManagedPolicyFileError({ path: "/test", reason: "bad JSON" })),
-      );
     }),
   );
 });

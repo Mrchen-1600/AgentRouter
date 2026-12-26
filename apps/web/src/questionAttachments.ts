@@ -1,9 +1,8 @@
-import { scopedThreadKey } from "@agentrouter/client-runtime/environment";
 import {
   onThreadRequestsResolved,
   resolvedQuestionDraftKeys,
 } from "@agentrouter/client-runtime/state/thread-requests";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@agentrouter/contracts";
+import type { EnvironmentId, ThreadId } from "@agentrouter/contracts";
 import { create } from "zustand";
 import { DraftId, useComposerDraftStore } from "./composerDraftStore";
 import { releaseDraftAttachments } from "./lib/attachmentUploadQueue";
@@ -24,37 +23,6 @@ export function questionAttachmentDraftId(
   return DraftId.make(
     `${questionAttachmentDraftPrefix(environmentId, threadId)}${encodeURIComponent(JSON.stringify([requestId, questionId]))}`,
   );
-}
-
-type OpenQuestionAttachmentDraft = {
-  readonly draftId: DraftId;
-  readonly requestKeys: ReadonlyArray<DraftId>;
-};
-
-const openQuestionDrafts = new Map<string, OpenQuestionAttachmentDraft>();
-
-export function openQuestionAttachmentDraft(
-  threadRef: ScopedThreadRef,
-): OpenQuestionAttachmentDraft | null {
-  return openQuestionDrafts.get(scopedThreadKey(threadRef)) ?? null;
-}
-
-export function countQuestionRequestAttachments(draftId: DraftId): number | null {
-  for (const draft of openQuestionDrafts.values()) {
-    if (draft.draftId === draftId) return countQuestionAttachments(draft.requestKeys);
-  }
-  return null;
-}
-
-export function trackOpenQuestionAttachmentDraft(
-  threadRef: ScopedThreadRef,
-  draft: OpenQuestionAttachmentDraft,
-): () => void {
-  const key = scopedThreadKey(threadRef);
-  openQuestionDrafts.set(key, draft);
-  return () => {
-    if (openQuestionDrafts.get(key) === draft) openQuestionDrafts.delete(key);
-  };
 }
 
 export const useQuestionAttachmentPreparation = create<{ counts: Record<string, number> }>(() => ({

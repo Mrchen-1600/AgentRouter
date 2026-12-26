@@ -4,8 +4,6 @@ import {
   AuthMcpApprovalError,
   AuthMcpClientAccess,
   AuthMcpAuthorizationRequest,
-  isRuntimeModeAbove,
-  managedRuntimeModeCeilingMessage,
 } from "@agentrouter/contracts";
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { isLoopbackHost } from "@agentrouter/shared/preview";
@@ -20,7 +18,6 @@ import { translateServerText, useDomainI18n } from "~/i18n";
 import { onboardingMessages } from "~/i18n/domains/onboarding";
 import { runPrimaryHttp } from "~/lib/runtime";
 import { cn } from "~/lib/utils";
-import { resolveMcpAccess } from "./ConnectAgentSurface.logic";
 import { runtimeModeConfig } from "../chat/runtimeModeConfig";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -130,11 +127,7 @@ export function ConnectAgentSurface() {
   const { locale, t } = useDomainI18n(onboardingMessages);
   const [authorization] = useState(readAuthorizationRequest);
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
-  const [requestedAccess, setAccess] = useState<AuthMcpClientAccess>("auto");
-  const access = resolveMcpAccess(
-    requestedAccess,
-    loaded.status === "ready" ? loaded.details.runtimeModeCeiling : undefined,
-  );
+  const [access, setAccess] = useState<AuthMcpClientAccess>("auto");
   const [pairingCode, setPairingCode] = useState("");
   const [submitError, setSubmitError] = useState<SubmitError>(null);
   const [pending, setPending] = useState<"approve" | "deny" | null>(null);
@@ -271,12 +264,7 @@ export function ConnectAgentSurface() {
             onValueChange={(value) => setAccess(value as AuthMcpClientAccess)}
           >
             {AuthMcpClientAccess.literals.map((option) => (
-              <AccessOption
-                key={option}
-                access={option}
-                selected={option === access}
-                managedReason={ceilingReason(details, option)}
-              />
+              <AccessOption key={option} access={option} selected={option === access} />
             ))}
           </RadioGroup>
           <p className="text-xs text-muted-foreground">{t("connectAgent.accessHint")}</p>
@@ -348,32 +336,19 @@ function ConnectAgentHeading({
   );
 }
 
-/** Why a managed policy keeps `access` from being granted, or undefined when it may be. */
-function ceilingReason(details: AuthMcpApprovalDetails, access: AuthMcpClientAccess) {
-  const ceiling = details.runtimeModeCeiling;
-  return ceiling === undefined ||
-    access === "read-only" ||
-    !isRuntimeModeAbove(access, ceiling.maxRuntimeMode)
-    ? undefined
-    : managedRuntimeModeCeilingMessage(ceiling.organization, ceiling.maxRuntimeMode);
-}
-
 function AccessOption({
   access,
   selected,
-  managedReason,
 }: {
   readonly access: AuthMcpClientAccess;
   readonly selected: boolean;
-  readonly managedReason: string | undefined;
 }) {
-  const { locale, t } = useDomainI18n(onboardingMessages);
+  const { t } = useDomainI18n(onboardingMessages);
   const { icon: Icon } = accessConfig[access];
   const keys = ACCESS_MESSAGE_KEYS[access];
   return (
     <RadioPrimitive.Root
       value={access}
-      disabled={managedReason !== undefined}
       className={cn(
         "flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-left outline-none transition-[background-color,border-color,box-shadow]",
         "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
@@ -391,11 +366,7 @@ function AccessOption({
       />
       <span className="min-w-0">
         <span className="block text-sm font-medium text-foreground">{t(keys.label)}</span>
-        <span className="block text-xs text-muted-foreground">
-          {managedReason !== undefined
-            ? translateServerText(managedReason, locale)
-            : t(keys.description)}
-        </span>
+        <span className="block text-xs text-muted-foreground">{t(keys.description)}</span>
       </span>
     </RadioPrimitive.Root>
   );

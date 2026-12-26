@@ -16,11 +16,7 @@ import * as HostProcess from "@agentrouter/shared/HostProcess";
 
 import * as SourceControlHost from "@agentrouter/source-control-core/server/SourceControlHost";
 import { readSourceControlHostSettings } from "@agentrouter/source-control-core/shared/definition";
-import {
-  requireSettingsSecretLiteral,
-  type ServerSettings,
-  type SettingsSecretUnresolvedError,
-} from "@agentrouter/contracts";
+import { type ServerSettings } from "@agentrouter/contracts";
 
 import * as GitHubClient from "../shared/definition.ts";
 
@@ -85,8 +81,7 @@ export type GitHubCredentialUnavailableError =
   | GitHubCliMissingError
   | GitHubNotSignedInError
   | GitHubHostDisabledError
-  | GitHubCliFailedError
-  | SettingsSecretUnresolvedError;
+  | GitHubCliFailedError;
 
 export class GitHubCredentials extends Context.Service<
   GitHubCredentials,
@@ -99,7 +94,7 @@ export class GitHubCredentials extends Context.Service<
       host: string,
     ) => Effect.Effect<
       Option.Option<GitHubCredential>,
-      GitHubHostDisabledError | GitHubNotSignedInError | SettingsSecretUnresolvedError
+      GitHubHostDisabledError | GitHubNotSignedInError
     >;
     readonly fingerprint: (host: string, token: string) => Effect.Effect<string>;
     readonly invalidate: (host: string) => Effect.Effect<void>;
@@ -199,16 +194,9 @@ export const make = Effect.gen(function* () {
     );
 
   const savedToken = (host: string) =>
-    sourceControlHost.settings.getWithSecrets(GitHubClient.definition.kind).pipe(
-      Effect.map((settings) => ({
-        token: readSettings(settings).tokens[host],
-        secretProviders: settings.secretProviders,
-      })),
-      Effect.orElseSucceed(() => ({ token: undefined, secretProviders: {} })),
-      Effect.flatMap(({ token, secretProviders }) =>
-        requireSettingsSecretLiteral(token, secretProviders),
-      ),
-      Effect.map((token) => token.trim() || null),
+    sourceControlHost.settings.get.pipe(
+      Effect.map((settings) => readSettings(settings).tokens[host]?.trim() || null),
+      Effect.orElseSucceed(() => null),
     );
 
   const cacheKey = (host: string, account: string | undefined) =>

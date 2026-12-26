@@ -1,6 +1,5 @@
 import {
   DEFAULT_SERVER_SETTINGS,
-  settingsSecretLiteral,
   type OutboundNotificationEvent,
   type OutboundNotificationWebhookTestInput,
   type OutboundNotificationWebhookTestResult,
@@ -155,7 +154,7 @@ const make = Effect.gen(function* () {
 
   const readEffectiveSecret = (
     savedSecret: typeof DEFAULT_SERVER_SETTINGS.outboundNotifications.signingSecret,
-  ) => settingsSecretLiteral(savedSecret);
+  ) => savedSecret ?? "";
 
   const notify = Effect.fn("OutboundNotificationService.notify")(function* (
     payload: OutboundNotificationPayload,
