@@ -6,7 +6,11 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 // Match worktrees/<name>; bare repos and GIT_COMMON_DIR need not use a directory named .git.
-const pointsAtLinkedWorktree = (gitFileContents: string, path: Path.Path): boolean => {
+const readWorktreeGitDir = (
+  gitFileContents: string,
+  worktreeRoot: string,
+  path: Path.Path,
+): string | undefined => {
   const gitdir = gitFileContents
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -14,18 +18,23 @@ const pointsAtLinkedWorktree = (gitFileContents: string, path: Path.Path): boole
     ?.slice("gitdir:".length)
     .trim();
   if (gitdir === undefined || gitdir.length === 0) {
-    return false;
+    return undefined;
   }
+  const resolvedGitDir = path.resolve(worktreeRoot, gitdir);
   const segments = path
     .normalize(gitdir.replaceAll("\\", "/"))
     .split(/[/\\]/)
     .filter((segment) => segment.length > 0);
-  return segments.length >= 3 && segments.at(-2) === "worktrees";
+  return segments.length >= 3 && segments.at(-2) === "worktrees" ? resolvedGitDir : undefined;
 };
 
-export const resolveGitWorktreePath = Effect.fn("devHome.resolveGitWorktreePath")(function* (
+const resolveGitWorktreeLayout = Effect.fn("devHome.resolveGitWorktreeLayout")(function* (
   cwd: string,
-): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem | Path.Path> {
+): Effect.fn.Return<
+  { readonly worktreeRoot: string; readonly gitDir: string } | undefined,
+  never,
+  FileSystem.FileSystem | Path.Path
+> {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
@@ -40,7 +49,8 @@ export const resolveGitWorktreePath = Effect.fn("devHome.resolveGitWorktreePath"
       const contents = yield* fileSystem
         .readFileString(gitPath)
         .pipe(Effect.orElseSucceed(() => ""));
-      return pointsAtLinkedWorktree(contents, path) ? directory : undefined;
+      const gitDir = readWorktreeGitDir(contents, directory, path);
+      return gitDir === undefined ? undefined : { worktreeRoot: directory, gitDir };
     }
     const parent = path.dirname(directory);
     if (parent === directory) {
@@ -49,6 +59,42 @@ export const resolveGitWorktreePath = Effect.fn("devHome.resolveGitWorktreePath"
     directory = parent;
   }
 });
+
+export const resolveGitWorktreePath = Effect.fn("devHome.resolveGitWorktreePath")(function* (
+  cwd: string,
+): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem | Path.Path> {
+  const layout = yield* resolveGitWorktreeLayout(cwd);
+  return layout?.worktreeRoot;
+});
+
+/** Resolves the main checkout root for a linked worktree; bare repositories return undefined. */
+export const resolveGitMainWorktreePath = Effect.fn("devHome.resolveGitMainWorktreePath")(
+  function* (
+    cwd: string,
+  ): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem | Path.Path> {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const layout = yield* resolveGitWorktreeLayout(cwd);
+    if (layout === undefined) {
+      return undefined;
+    }
+    const commonDirRaw = yield* fileSystem
+      .readFileString(path.join(layout.gitDir, "commondir"))
+      .pipe(
+        Effect.map((content) => content.trim()),
+        Effect.orElseSucceed(() => ""),
+      );
+    const commonDir =
+      commonDirRaw.length > 0
+        ? path.resolve(layout.gitDir, commonDirRaw)
+        : path.resolve(layout.gitDir, "..", "..");
+    if (path.basename(commonDir) !== ".git") {
+      return undefined;
+    }
+    const mainRoot = path.dirname(commonDir);
+    return mainRoot === layout.worktreeRoot ? undefined : mainRoot;
+  },
+);
 
 /**
  * Deliberately does not require the directory to exist yet: falling back

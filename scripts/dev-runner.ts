@@ -24,6 +24,10 @@ import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcess } from "effect/process";
 
 import { type DevShareError, shareDevServer, unshareDevServer } from "./lib/dev-share.ts";
+import {
+  resolveDevSettingsSeedSource,
+  syncDevSettingsFromSource,
+} from "./lib/dev-settings-baseline.ts";
 import { loadRepoEnv } from "./lib/public-config.ts";
 
 Object.assign(process.env, loadRepoEnv());
@@ -607,19 +611,71 @@ const runRepoScript = Effect.fn("dev-runner.runRepoScript")(function* (
 });
 
 /**
- * The first start in a worktree seeds its empty database from a small live database
- * and warms the web dependency cache. Each step checks for its own output, so
- * later starts skip it.
+ * The first start in an isolated dev home seeds settings.json (never the database)
+ * from a dev settings baseline, optionally seeds a worktree database when opted in,
+ * and warms the web dependency cache. Each step checks for its own output, so later
+ * starts skip it.
  */
 const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (input: {
   readonly mode: DevMode;
   readonly seed: boolean;
+  readonly seedSettings: boolean;
+  readonly syncSettings: boolean;
+  readonly settingsSource: string | undefined;
+  readonly baseDir: string;
   readonly worktreeHome: string | undefined;
+  readonly cwd: string;
   readonly env: NodeJS.ProcessEnv;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const exists = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+
+  if (input.mode !== "dev:web" && (input.seedSettings || input.syncSettings)) {
+    const resolvedSource = yield* resolveDevSettingsSeedSource({
+      targetBaseDir: input.baseDir,
+      explicitSource: input.settingsSource,
+      cwd: input.cwd,
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.logWarning(`[dev-runner] ${error.message} Starting without settings baseline.`),
+      ),
+      Effect.option,
+      Effect.map(Option.getOrUndefined),
+    );
+    if (resolvedSource !== undefined) {
+      yield* syncDevSettingsFromSource({
+        source: resolvedSource,
+        targetBaseDir: input.baseDir,
+        overwrite: input.syncSettings,
+      }).pipe(
+        Effect.tap((result) => {
+          if (result.status !== "seeded") {
+            return Effect.void;
+          }
+          const extras = [
+            ...(result.copiedKeybindings ? ["keybindings"] : []),
+            ...(result.copiedSecrets > 0
+              ? [`${result.copiedSecrets} provider/settings secrets`]
+              : []),
+            ...(result.copiedThemes > 0 ? [`${result.copiedThemes} themes`] : []),
+          ];
+          const extraLabel = extras.length > 0 ? ` (+ ${extras.join(", ")})` : "";
+          return Effect.logInfo(
+            `[dev-runner] synced dev settings into ${result.targetSettingsPath} from ${result.sourceSettingsPath}${extraLabel} (database untouched). --no-seed-settings or AGENTROUTER_DEV_SEED_SETTINGS=0 skips this.`,
+          );
+        }),
+        Effect.catch((error) => {
+          if (error._tag === "DevSettingsSharedHomeError") {
+            return Effect.void;
+          }
+          return Effect.logWarning(
+            `[dev-runner] skipped dev settings baseline (${error.message}); starting anyway.`,
+          );
+        }),
+      );
+    }
+  }
 
   if (input.worktreeHome !== undefined && input.mode !== "dev:web") {
     const stateDir = path.join(input.worktreeHome, "userdata");
@@ -686,6 +742,9 @@ interface DevRunnerCliInput {
   readonly dryRun: boolean;
   readonly share: boolean;
   readonly seed?: boolean | undefined;
+  readonly seedSettings?: boolean | undefined;
+  readonly syncSettings?: boolean | undefined;
+  readonly settingsSource?: string | undefined;
   readonly built: boolean;
   readonly runArgs: ReadonlyArray<string>;
 }
@@ -715,7 +774,8 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
     return yield* new DevRunnerBuiltNeedsShareError({ mode: input.mode });
   }
 
-  const worktreePath = yield* resolveGitWorktreePath(yield* HostProcess.WorkingDirectory);
+  const cwd = yield* HostProcess.WorkingDirectory;
+  const worktreePath = yield* resolveGitWorktreePath(cwd);
 
   const { offset, source } = yield* resolveOffset({
     portOffset,
@@ -735,7 +795,7 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   // A dev server started inside a worktree defaults to that worktree's own
   // (gitignored) `.agentrouter` — see @agentrouter/shared/devHome for why this must
   // outrank an ambient AGENTROUTER_HOME. `--home-dir` still wins.
-  const worktreeHome = yield* resolveWorktreeAgentRouterHome(yield* HostProcess.WorkingDirectory);
+  const worktreeHome = yield* resolveWorktreeAgentRouterHome(cwd);
   // Trim before choosing: `--home-dir ""` is not a selection, and treating it
   // as one would skip the worktree default and land on the shared home —
   // exactly the outcome this precedence exists to prevent.
@@ -862,7 +922,12 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
   yield* prepareFirstStart({
     mode: input.mode,
     seed: input.seed === true,
+    seedSettings: input.seedSettings !== false,
+    syncSettings: input.syncSettings === true,
+    settingsSource: input.settingsSource,
+    baseDir,
     worktreeHome: baseDir === worktreeHome ? worktreeHome : undefined,
+    cwd,
     env,
   });
 
@@ -975,6 +1040,24 @@ const devRunnerCli = Command.make("dev-runner", {
       "Seed an empty worktree database from ~/.agentrouter on first start (read-only, via migrate-dev-db) if the source is at most 500 MiB. Disabled by default; pass --seed to opt in.",
     ),
     Flag.withFallbackConfig(optionalBooleanConfig("AGENTROUTER_DEV_SEED")),
+  ),
+  seedSettings: Flag.Boolean("seed-settings").pipe(
+    Flag.withDescription(
+      "Seed settings.json (and settings-owned provider secrets/keybindings/themes, never the database) into an empty dev userdata directory on first start from ~/.agentrouter-dev-baseline or the main checkout. Enabled by default; pass --no-seed-settings or AGENTROUTER_DEV_SEED_SETTINGS=0 to disable.",
+    ),
+    Flag.withFallbackConfig(optionalBooleanConfig("AGENTROUTER_DEV_SEED_SETTINGS")),
+  ),
+  syncSettings: Flag.Boolean("sync-settings").pipe(
+    Flag.withDescription(
+      "Overwrite this dev runtime's settings.json (and settings-owned secrets/keybindings/themes) from the resolved settings baseline before starting. Leaves statev2.sqlite untouched.",
+    ),
+    Flag.withDefault(false),
+  ),
+  settingsSource: Flag.String("settings-source").pipe(
+    Flag.withDescription(
+      "Explicit settings baseline path (a settings.json file, userdata directory, or AgentRouter home directory; equivalent to AGENTROUTER_DEV_SETTINGS_SOURCE).",
+    ),
+    Flag.withFallbackConfig(optionalStringConfig("AGENTROUTER_DEV_SETTINGS_SOURCE")),
   ),
   built: Flag.Boolean("built").pipe(
     Flag.withDescription(
