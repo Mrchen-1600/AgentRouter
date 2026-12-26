@@ -94,6 +94,30 @@ describe("GitHub change request URLs", () => {
     expect(candidate("https://github.com/pingdotgg/t3code/issues/not-a-number")).toBeNull();
     expect(candidate("https://code.example.test/acme/web/issues/42")).toBeNull();
   });
+
+  it("parses commit URLs on github.com and custom enterprise hosts without claiming GitLab routes", () => {
+    const sha = "a".repeat(40);
+    expect(
+      definition.parseCommitUrl(
+        new URL(`https://code.example.com:8443/Effect-TS/effect/commit/${sha}`),
+      ),
+    ).toEqual({
+      host: "code.example.com",
+      authority: "code.example.com:8443",
+      repository: "effect-ts/effect",
+      sha,
+    });
+    expect(
+      definition.parseCommitUrl(
+        new URL(`https://github.com/Effect-TS/effect/pull/9339/commits/${sha}`),
+      ),
+    ).toMatchObject({ host: "github.com", repository: "effect-ts/effect", sha });
+    expect(
+      definition.parseCommitUrl(
+        new URL(`https://gitlab.example.com/group/project/-/commit/${sha}`),
+      ),
+    ).toBeNull();
+  });
 });
 
 describe("GitHub remotes", () => {
