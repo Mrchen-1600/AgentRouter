@@ -46,9 +46,7 @@ function taskScheduleLine(
   return (
     <>
       {scheduleLabel(task.schedule)}
-      {task.blockedByPolicy !== undefined ? (
-        ` · ${task.blockedByPolicy}`
-      ) : task.enabled && task.nextRunAt !== null ? (
+      {task.enabled && task.nextRunAt !== null ? (
         <>
           {t("automationsPanel.nextPrefix")}
           <ScheduledRelativeLabel value={task.nextRunAt} />

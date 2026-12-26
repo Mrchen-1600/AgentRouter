@@ -438,18 +438,6 @@ export const onboardingMessages = {
     en: "Not connected, so setup skips {labels}. You can set them up later from Settings.",
     "zh-CN": "由于未连接，引导将跳过 {labels}。你可以稍后在设置中进行配置。",
   },
-  "wizard.connection.privacyPrefix": {
-    en: "If you use T3 Connect, see the hosted service’s ",
-    "zh-CN": "如果使用 T3 Connect，请查看托管服务的",
-  },
-  "wizard.connection.privacyLink": {
-    en: "privacy policy",
-    "zh-CN": "隐私政策",
-  },
-  "wizard.connection.privacySuffix": {
-    en: ".",
-    "zh-CN": "。",
-  },
   "wizard.account.loadingSignIn": {
     en: "Loading sign-in…",
     "zh-CN": "正在加载登录状态…",

@@ -36,7 +36,6 @@ import * as ProjectService from "../project/ProjectService.ts";
 import { projectMutationOperation } from "../project/ProjectMutation.ts";
 import * as AgentRouterProjectFileLoader from "../project/AgentRouterProjectFileLoader.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import {
   clearPersistedServerRuntimeState,
   readPersistedServerRuntimeState,
@@ -212,11 +211,7 @@ const makeProjectCliRuntimeLayer = (layerProjectService: typeof RuntimeLayer.lay
       ),
     ),
     Layer.provideMerge(WorkspacePaths.layer),
-    Layer.provideMerge(
-      ServerSettings.layer.pipe(
-        Layer.provide(Layer.merge(ServerSecretStore.layer, ManagedPolicy.layer)),
-      ),
-    ),
+    Layer.provideMerge(ServerSettings.layer.pipe(Layer.provide(ServerSecretStore.layer))),
     Layer.provideMerge(SqlitePersistence.layerConfig),
   );
 

@@ -1982,150 +1982,6 @@ it.effect("routes a hosted reference to another repository through a project on 
   }),
 );
 
-it.effect("routes Azure reads and writes through the requested organization's checkout", () =>
-  Effect.gen(function* () {
-    const seen: string[] = [];
-    const service = yield* makeService({
-      projects: ["org-a", "org-b"].map((organization) =>
-        project({
-          id: organization,
-          title: organization,
-          workspaceRoot: `/${organization}`,
-          repository: `${organization}/project/_git/web`,
-          provider: SourceControlProviderKind.make("azure-devops"),
-          host: "dev.azure.com",
-        }),
-      ),
-      providers: [
-        fakePullRequestProvider(SourceControlProviderKind.make("azure-devops"), {
-          ...keyedByCanonicalKey,
-          getChangeRequestSummary: (input) =>
-            Effect.sync(() => {
-              seen.push(`read ${input.cwd} ${input.repository}`);
-              return changeRequest(7, "2026-07-02T00:00:00Z");
-            }),
-          runAction: (input) =>
-            Effect.sync(() => {
-              seen.push(`write ${input.cwd} ${input.repository}`);
-            }),
-        }),
-      ],
-    });
-    const reference = {
-      projectId: "org-a" as ProjectId,
-      host: "dev.azure.com",
-      repository: "org-b/project/_git/web",
-      number: 7,
-    };
-    yield* service.summary(reference, { recoverTransientFailure: false });
-    yield* service.runAction({ ...reference, action: "merge" });
-    assert.deepStrictEqual(seen, ["read /org-b web", "write /org-b web", "read /org-b web"]);
-  }),
-);
-
-it.effect.each([
-  {
-    host: "ssh.dev.azure.com",
-    repository: "v3/org-b/project/web",
-    remoteUrl: "git@ssh.dev.azure.com:v3/org-b/project/web",
-  },
-  {
-    host: "vs-ssh.visualstudio.com",
-    repository: "v3/org-b/project/web",
-    remoteUrl: "git@vs-ssh.visualstudio.com:v3/org-b/project/web",
-  },
-  {
-    host: "org-b.visualstudio.com",
-    repository: "DefaultCollection/project/_git/web",
-    remoteUrl: "https://org-b.visualstudio.com/DefaultCollection/project/_git/web",
-  },
-])("routes Azure URL reads and writes through a $host checkout", (checkout) =>
-  Effect.gen(function* () {
-    const seen: string[] = [];
-    const target = project({
-      id: "target",
-      title: "target",
-      workspaceRoot: "/target",
-      provider: SourceControlProviderKind.make("azure-devops"),
-      ...checkout,
-    });
-    const service = yield* makeService({
-      projects: [
-        ...["org-a/project/_git/web", "org-b/other-project/_git/web"].map((repository) =>
-          project({
-            id: repository,
-            title: repository,
-            workspaceRoot: `/${repository}`,
-            provider: SourceControlProviderKind.make("azure-devops"),
-            host: "dev.azure.com",
-            repository,
-          }),
-        ),
-        target,
-      ],
-      providers: [
-        fakePullRequestProvider(SourceControlProviderKind.make("azure-devops"), {
-          ...keyedByCanonicalKey,
-          getChangeRequestSummary: (input) =>
-            Effect.sync(() => {
-              seen.push(`read ${input.cwd} ${input.repository}`);
-              return changeRequest(7, "2026-07-02T00:00:00Z");
-            }),
-          runAction: (input) =>
-            Effect.sync(() => {
-              seen.push(`write ${input.cwd} ${input.repository}`);
-            }),
-        }),
-      ],
-    });
-    const reference = {
-      projectId: "org-a/project/_git/web" as ProjectId,
-      host: "dev.azure.com",
-      repository: "org-b/project/_git/web",
-      number: 7,
-    };
-    yield* service.summary(reference, { recoverTransientFailure: false });
-    yield* service.runAction({ ...reference, action: "merge" });
-    assert.deepStrictEqual(seen, ["read /target web", "write /target web", "read /target web"]);
-  }),
-);
-
-it.effect("refuses Azure cross-organization reads and writes without its checkout", () =>
-  Effect.gen(function* () {
-    const service = yield* makeService({
-      projects: [
-        project({
-          id: "org-a",
-          title: "org-a",
-          workspaceRoot: "/org-a",
-          repository: "org-a/project/_git/web",
-          provider: SourceControlProviderKind.make("azure-devops"),
-          host: "dev.azure.com",
-        }),
-      ],
-      providers: [
-        fakePullRequestProvider(SourceControlProviderKind.make("azure-devops"), {
-          ...keyedByCanonicalKey,
-          getChangeRequestSummary: () => Effect.die("must not read the wrong organization"),
-          runAction: () => Effect.die("must not modify the wrong organization"),
-        }),
-      ],
-    });
-    const reference = {
-      projectId: "org-a" as ProjectId,
-      host: "dev.azure.com",
-      repository: "org-b/project/_git/web",
-      number: 7,
-    };
-    const readError = yield* Effect.flip(
-      service.summary(reference, { recoverTransientFailure: false }),
-    );
-    const writeError = yield* Effect.flip(service.runAction({ ...reference, action: "close" }));
-    assert.strictEqual(readError._tag, "PullRequestUnavailableError");
-    assert.strictEqual(writeError._tag, "PullRequestUnavailableError");
-  }),
-);
-
 it.effect("prefers a matching checkout over a non-repository project's directory", () =>
   Effect.gen(function* () {
     const seen: string[] = [];
@@ -3918,7 +3774,7 @@ it.effect("tracks environment viewed files by revision and refuses a baseline it
   }),
 );
 
-it.effect("keeps hosted Forgejo marks with their repository instead of the serving checkout", () =>
+it.effect("keeps hosted GitLab marks with their repository instead of the serving checkout", () =>
   Effect.gen(function* () {
     const projects = [
       project({
@@ -3926,9 +3782,9 @@ it.effect("keeps hosted Forgejo marks with their repository instead of the servi
         title: "first repository",
         workspaceRoot: "/first",
         repository: "reviewer/first",
-        provider: SourceControlProviderKind.make("forgejo"),
-        host: "forge.example",
-        remoteUrl: "https://forge.example:3000/reviewer/first.git",
+        provider: SourceControlProviderKind.make("gitlab"),
+        host: "gitlab.example",
+        remoteUrl: "https://gitlab.example/reviewer/first.git",
       }),
     ];
     const service = yield* makeService({
@@ -3936,7 +3792,7 @@ it.effect("keeps hosted Forgejo marks with their repository instead of the servi
       providers: [
         {
           ...environmentViewedProvider(new Map([["same.ts", "blob"]]), []),
-          kind: SourceControlProviderKind.make("forgejo"),
+          kind: SourceControlProviderKind.make("gitlab"),
         },
       ],
       resolveHandle: ({ context }) =>
@@ -3944,9 +3800,9 @@ it.effect("keeps hosted Forgejo marks with their repository instead of the servi
           context: {
             ...context!,
             provider: {
-              kind: SourceControlProviderKind.make("forgejo"),
-              name: "Forgejo",
-              baseUrl: "https://forge.example:3000",
+              kind: SourceControlProviderKind.make("gitlab"),
+              name: "GitLab",
+              baseUrl: "https://gitlab.example",
             },
           },
           provider: undefined as never,
@@ -3954,7 +3810,7 @@ it.effect("keeps hosted Forgejo marks with their repository instead of the servi
     });
     const first = {
       projectId: "p1" as ProjectId,
-      host: "forge.example:3000",
+      host: "gitlab.example",
       repository: "reviewer/first",
       number: 1,
     };
@@ -3974,9 +3830,9 @@ it.effect("keeps hosted Forgejo marks with their repository instead of the servi
         title: "second repository",
         workspaceRoot: "/second",
         repository: "reviewer/second",
-        provider: SourceControlProviderKind.make("forgejo"),
-        host: "forge.example",
-        remoteUrl: "https://forge.example:3000/reviewer/second.git",
+        provider: SourceControlProviderKind.make("gitlab"),
+        host: "gitlab.example",
+        remoteUrl: "https://gitlab.example/reviewer/second.git",
       }),
     );
     assert.deepStrictEqual(
@@ -3989,9 +3845,9 @@ it.effect("keeps hosted Forgejo marks with their repository instead of the servi
         title: "second repository over SSH",
         workspaceRoot: "/ssh",
         repository: "reviewer/second",
-        provider: SourceControlProviderKind.make("forgejo"),
-        host: "ssh.forge.example",
-        remoteUrl: "git@ssh.forge.example:reviewer/second.git",
+        provider: SourceControlProviderKind.make("gitlab"),
+        host: "gitlab.example",
+        remoteUrl: "git@gitlab.example:reviewer/second.git",
       }),
     );
     assert.deepStrictEqual(
@@ -4194,69 +4050,6 @@ it.effect("finishes two presses on one file in the order they were made", () =>
   }),
 );
 
-const azureViewedService = (projects: ReadonlyArray<OrchestrationProjectShell>) =>
-  makeService({
-    projects,
-    providers: [
-      fakePullRequestProvider(SourceControlProviderKind.make("azure-devops"), {
-        ...keyedByCanonicalKey,
-        capabilities: {
-          diff: true,
-          comment: true,
-          actions: ["merge"],
-          mergeMethods: ["merge"],
-          search: true,
-          reactions: true,
-          viewedFiles: "environment",
-          review: FULL_REVIEW,
-          reviewers: FULL_REVIEWERS,
-        },
-        getFilesViewed: () => Effect.die("the host keeps no marks of this environment's own"),
-        setFilesViewed: () => Effect.die("the host keeps no marks of this environment's own"),
-        getFileRevisions: (input) =>
-          Effect.succeed({ revisions: new Map(input.paths.map((path) => [path, "blob-a"])) }),
-      }),
-    ],
-  });
-
-const AZURE_PAIR = [
-  project({
-    id: "p1",
-    title: "platform web",
-    workspaceRoot: "/a",
-    repository: "acme/platform/_git/web",
-    provider: SourceControlProviderKind.make("azure-devops"),
-    host: "dev.azure.com",
-  }),
-  project({
-    id: "p2",
-    title: "other web",
-    workspaceRoot: "/b",
-    repository: "acme/other/_git/web",
-    provider: SourceControlProviderKind.make("azure-devops"),
-    host: "dev.azure.com",
-  }),
-];
-
-const AZURE_PLATFORM = { projectId: "p1" as ProjectId, repository: "web", number: 1 };
-const AZURE_OTHER = { projectId: "p2" as ProjectId, repository: "web", number: 1 };
-
-it.effect("keeps the marks of two Azure repositories of the same name apart", () =>
-  Effect.gen(function* () {
-    const service = yield* azureViewedService(AZURE_PAIR);
-
-    yield* service.setFilesViewed({
-      ...AZURE_PLATFORM,
-      files: [{ path: "src/a.ts", viewed: true }],
-    });
-
-    assert.deepStrictEqual((yield* service.filesViewed(AZURE_PLATFORM)).files, [
-      { path: "src/a.ts", state: "viewed" },
-    ]);
-    assert.deepStrictEqual((yield* service.filesViewed(AZURE_OTHER)).files, []);
-  }),
-);
-
 it.effect("keeps environment marks apart from another change request's", () =>
   Effect.gen(function* () {
     const service = yield* environmentViewedService(new Map([["src/a.ts", "blob-a"]]), []);
@@ -4326,44 +4119,6 @@ it.effect("carries a bounded number of its own marks and says it held more", () 
 
     assert.lengthOf(read.files, PullRequestFilesViewed.MAX_FILES_VIEWED_ROWS);
     assert.strictEqual(read.truncated, true);
-  }),
-);
-
-it.effect("keeps Azure continuation cursors separate for repositories with the same name", () =>
-  Effect.gen(function* () {
-    const seen: string[] = [];
-    const service = yield* makeService({
-      projects: ["org-a", "org-b"].map((organization) =>
-        project({
-          id: organization,
-          title: organization,
-          workspaceRoot: `/${organization}`,
-          repository: `${organization}/project/_git/web`,
-          provider: SourceControlProviderKind.make("azure-devops"),
-          host: "dev.azure.com",
-        }),
-      ),
-      providers: [
-        fakePullRequestProvider(SourceControlProviderKind.make("azure-devops"), {
-          ...keyedByCanonicalKey,
-          listChangeRequests: (input) =>
-            Effect.sync(() => {
-              seen.push(input.cwd);
-              return {
-                items: [changeRequest(7, "2026-07-02T00:00:00Z")],
-                truncated: true,
-                continues: true,
-              };
-            }),
-        }),
-      ],
-    });
-    const first = yield* service.list({ state: "open" });
-    assert.lengthOf(Object.keys(first.nextCursors), 2);
-    const key = Object.keys(first.nextCursors).find((key) => key.includes("org-b"))!;
-    seen.length = 0;
-    yield* service.list({ state: "open", cursors: { [key]: first.nextCursors[key]! } });
-    assert.deepStrictEqual(seen, ["/org-b"]);
   }),
 );
 

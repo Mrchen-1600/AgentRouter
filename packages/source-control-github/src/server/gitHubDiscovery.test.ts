@@ -8,7 +8,6 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestSourceControlHost from "@agentrouter/source-control-testing/TestSourceControlHost";
-import * as SourceControlHost from "@agentrouter/source-control-core/server/SourceControlHost";
 
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
@@ -85,15 +84,10 @@ it.effect("asks for no credential when the identity resolver left the base URL e
 );
 
 const decodeSettings = Schema.decodeSync(ServerSettings);
-const referencedTokenSettings = decodeSettings({
-  sourceControlHosts: {
-    github: { tokens: { "github.com": { provider: "vault", reference: "op://v/gh" } } },
-  },
-});
 
 it.effect.each([
   {
-    name: "a readable",
+    name: "a saved",
     token: "resolved-token",
     status: "authenticated",
     detail: "the token saved in Settings",
@@ -104,14 +98,7 @@ it.effect.each([
     status: "authenticated",
     detail: "GH_TOKEN from the server environment",
   },
-  // getWithSecrets leaves a reference its secret provider could not read in place.
-  {
-    name: "an unreadable",
-    token: { provider: "vault", reference: "op://v/gh" },
-    status: "unauthenticated",
-    detail: 'secret provider "vault"',
-  },
-])("reports $name saved GitHub token instead of another credential", (scenario) =>
+])("reports $name saved GitHub token", (scenario) =>
   Effect.gen(function* () {
     const paths: Array<string> = [];
     const discovery = yield* GitHubSourceControlProvider.makeDiscovery.pipe(
@@ -130,53 +117,30 @@ it.effect.each([
             },
           }),
           Layer.mock(GitHubAppSignIn.GitHubAppSignIn)({ enabled: false }),
-          Layer.effect(
-            SourceControlHost.SourceControlHost,
-            Effect.gen(function* () {
-              const host = yield* SourceControlHost.SourceControlHost;
-              return {
-                ...host,
-                settings: {
-                  ...host.settings,
-                  getWithSecrets: () =>
-                    Effect.succeed(
-                      decodeSettings({
-                        sourceControlHosts: {
-                          github: { tokens: { "github.com": scenario.token } },
-                        },
-                      }),
-                    ),
-                },
-              };
+          TestSourceControlHost.layer({
+            settings: decodeSettings({
+              sourceControlHosts: {
+                github: { tokens: { "github.com": scenario.token } },
+              },
             }),
-          ).pipe(
-            Layer.provide(
-              TestSourceControlHost.layer({
-                settings: referencedTokenSettings,
-                process: {
-                  run: () =>
-                    Effect.succeed(
-                      TestSourceControlHost.processOutput("", {
-                        exitCode: ChildProcessSpawner.ExitCode(1),
-                      }),
-                    ),
-                },
-              }),
-            ),
-          ),
+            process: {
+              run: () =>
+                Effect.succeed(
+                  TestSourceControlHost.processOutput("", {
+                    exitCode: ChildProcessSpawner.ExitCode(1),
+                  }),
+                ),
+            },
+          }),
         ),
       ),
       Effect.provideService(HostProcess.Environment, { GH_TOKEN: "environment-token" }),
     );
     if (discovery.type !== "managed-cli") return assert.fail("expected a managed CLI");
     const item = yield* discovery.probe("/repo");
-    const authenticated = scenario.status === "authenticated";
-    assert.deepStrictEqual(paths, authenticated ? ["user"] : []);
+    assert.deepStrictEqual(paths, ["user"]);
     assert.strictEqual(item.auth.status, scenario.status);
-    assert.deepStrictEqual(
-      item.auth.account,
-      authenticated ? Option.some("octocat") : Option.none(),
-    );
+    assert.deepStrictEqual(item.auth.account, Option.some("octocat"));
     assert.include(Option.getOrThrow(item.auth.detail), scenario.detail);
   }),
 );

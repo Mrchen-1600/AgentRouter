@@ -20,7 +20,6 @@ import * as Exit from "effect/Exit";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
-import * as SecretResolver from "@agentrouter/secret-provider-core/server/SecretResolver";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
@@ -605,12 +604,6 @@ describe("device setup consent", () => {
   );
 });
 
-const layerSecretResolver = Layer.succeed(SecretResolver.SecretResolver, {
-  label: (provider) => Effect.succeed(provider),
-  read: (references) => Effect.succeed(references.map(() => undefined)),
-  invalidate: () => Effect.void,
-});
-
 it.effect.each([1, 9009])(
   "Test connection preserves Windows exit %s guidance across the wire",
   (exitCode) =>
@@ -675,7 +668,6 @@ it.effect.each([1, 9009])(
       Effect.provide(
         Layer.mergeAll(
           ServerSettings.layerTest(),
-          layerSecretResolver,
           ServerConfig.layerTest(process.cwd(), { prefix: "t3-device-probe-" }),
           NodeCrypto.layer,
           NetService.layer,
@@ -1683,12 +1675,7 @@ it.effect("reconciles SSH host settings without publishing no-op changes", () =>
   }).pipe(
     Effect.scoped,
     Effect.provide(
-      Layer.mergeAll(
-        ServerSettings.layerTest(),
-        layerSecretResolver,
-        NodeServices.layer,
-        NodeCrypto.layer,
-      ),
+      Layer.mergeAll(ServerSettings.layerTest(), NodeServices.layer, NodeCrypto.layer),
     ),
   ),
 );
@@ -1747,7 +1734,6 @@ it.effect("a failed tool update reports npm's exit code but not its output", () 
     Effect.provide(
       Layer.mergeAll(
         ServerSettings.layerTest({ enableDeviceSupport: true }),
-        layerSecretResolver,
         ServerConfig.layerTest(process.cwd(), { prefix: "t3-device-update-" }),
         NodeCrypto.layer,
         NetService.layer,

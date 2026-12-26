@@ -2,24 +2,16 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { cloudSpeechDisclosure } from "@agentrouter/shared/speech";
 import { setCloudSpeechKey } from "@agentrouter/client-runtime/voice-input";
 import {
-  configuredSecretSources,
-  secretRequestReference,
-} from "@agentrouter/client-runtime/secret-request";
-import {
   AuthSettingsWriteScope,
   CLOUD_SPEECH_LABELS,
   CLOUD_SPEECH_PROVIDER_NAMES,
   CloudSpeechProvider,
   CloudSpeechApiKey,
   CloudSpeechModelId,
-  isSecretReference,
   type CloudSpeechModel,
-  type SecretProviderId,
-  type SettingsSecretValue,
   type VoiceTranscriptionDestination,
 } from "@agentrouter/contracts";
 import * as Schema from "effect/Schema";
-import Constants from "expo-constants";
 import { AsyncResult } from "effect/reactivity";
 import { useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
@@ -29,7 +21,6 @@ import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
-import { Chip } from "../../components/ui/Chip";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import {
@@ -155,19 +146,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
   const reloadModels = useAtomRefresh(catalogAtom);
   const [draft, setDraft] = useState("");
   const [model, setModel] = useState("");
-  const [sourceId, setSourceId] = useState<SecretProviderId | null>(null);
-  const sources =
-    Constants.expoConfig?.extra?.secretsFeatureEnabled === true &&
-    environment.serverConfig?.secretReferences
-      ? configuredSecretSources(environment.serverConfig.settings.secretProviders)
-      : [];
-  const source = sources.find((candidate) => candidate.id === sourceId);
-  const credential =
-    sourceId !== null
-      ? source && secretRequestReference(source, draft)
-      : isApiKey(draft.trim())
-        ? draft.trim()
-        : undefined;
+  const credential = isApiKey(draft.trim()) ? draft.trim() : undefined;
   const [saving, setSaving] = useState(false);
   const activeModel = active?.provider === "openrouter" ? active.model : undefined;
   const enable = (commit: () => void) => {
@@ -181,13 +160,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
     }
   };
   const edit = (provider: CloudSpeechProvider, enable: boolean) => {
-    const stored = environment.serverConfig?.settings.cloudSpeechCredentials?.[provider];
-    const ref =
-      isSecretReference(stored) && sources.some((candidate) => candidate.id === stored.provider)
-        ? stored
-        : null;
-    setSourceId(ref?.provider ?? null);
-    setDraft(ref?.reference ?? "");
+    setDraft("");
     setModel(provider === "openrouter" ? (activeModel ?? "") : "");
     setEditing({ provider, enable });
   };
@@ -198,7 +171,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
   };
   const changeKey = async (
     provider: CloudSpeechProvider,
-    value: SettingsSecretValue | null,
+    value: string | null,
     chosen?: CloudSpeechModelId,
   ) => {
     if (!connection || !canManage || saving) return;
@@ -249,15 +222,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
         const modelChosen =
           isModelId(model) && (catalog?.some((entry) => entry.id === model) ?? false);
         const modelChanged = model !== (activeModel ?? "");
-        const original = environment.serverConfig?.settings.cloudSpeechCredentials?.[provider];
-        const keyChanged =
-          credential !== undefined &&
-          !(
-            isSecretReference(credential) &&
-            isSecretReference(original) &&
-            original.provider === credential.provider &&
-            original.reference === credential.reference
-          );
+        const keyChanged = credential !== undefined;
         const routedReady =
           modelChosen &&
           (draft.trim() ? credential !== undefined : Boolean(saved)) &&
@@ -343,44 +308,13 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
             )}
             {isEditing && (canManage || routed) && (
               <>
-                {canManage && sources.length > 0 && (
-                  <View className="mx-4 flex-row flex-wrap gap-2">
-                    <Chip
-                      label="Value"
-                      size="small"
-                      selected={sourceId === null}
-                      disabled={saving}
-                      onPress={() => {
-                        setDraft("");
-                        setSourceId(null);
-                      }}
-                    />
-                    {sources.map((candidate) => (
-                      <Chip
-                        key={candidate.id}
-                        label={candidate.label}
-                        size="small"
-                        selected={sourceId === candidate.id}
-                        disabled={saving}
-                        onPress={() => {
-                          setDraft("");
-                          setSourceId(candidate.id);
-                        }}
-                      />
-                    ))}
-                  </View>
-                )}
                 {canManage && (
                   <TextInput
-                    key={sourceId ?? "literal"}
-                    accessibilityLabel={
-                      sourceId ? `${label} API key reference` : `${label} API key`
-                    }
+                    accessibilityLabel={`${label} API key`}
                     placeholder={
-                      source?.referencePlaceholder ??
-                      (routed && saved ? "Saved key · enter a new one to replace" : "API key")
+                      routed && saved ? "Saved key · enter a new one to replace" : "API key"
                     }
-                    secureTextEntry={sourceId === null}
+                    secureTextEntry
                     autoCapitalize="none"
                     autoCorrect={false}
                     autoComplete="off"
@@ -416,7 +350,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
                     }
                     description={
                       draft && !credential
-                        ? (source?.invalidReferenceMessage ?? "Enter a valid API key.")
+                        ? "Enter a valid API key."
                         : routed
                           ? saved && !credential
                             ? "Uses the API key saved on this environment. The model choice applies only to this device."

@@ -430,8 +430,8 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     Option.fromUndefinedOr(env.host),
     Option.fromUndefinedOr(bootstrap?.host),
   );
-  // Private networks only, so clients learn a LAN address and prefer it over
-  // T3 Connect. `agentrouter service install` writes AGENTROUTER_LAN=false for a new
+  // Private networks only, so clients can reach this host on LAN/tailnet.
+  // `agentrouter service install` writes AGENTROUTER_LAN=false for a new
   // service; one installed before AGENTROUTER_LAN existed keeps listening.
   const lan = resolveOptionPrecedence(normalizedFlags.lan, Option.fromUndefinedOr(env.lan));
   const privateNetworkOnly =

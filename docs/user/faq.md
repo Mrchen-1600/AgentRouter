@@ -22,11 +22,7 @@ Yes.
 
 ## How much does AgentRouter cost?
 
-You can run this MIT-licensed checkout locally. Your provider's plan or API usage is billed under your own account. T3 Connect is an optional upstream service with its own limits. [Source license](../../LICENSE) · [T3 Connect](./remote-access.md#t3-connect)
-
-## Can I connect more than 3 machines with T3 Connect?
-
-Open the account menu, go to **T3 Chat**, and select **Link T3 Chat** to link an eligible account. The upstream T3 Connect service sets the machine limit. [More machines with T3 Chat](./remote-access.md#more-machines-with-t3-chat)
+You can run this MIT-licensed checkout locally. Your provider's plan or API usage is billed under your own account. [Source license](../../LICENSE)
 
 ## Why is my Claude 5-hour limit draining so fast?
 
@@ -36,17 +32,13 @@ AgentRouter runs Claude through Anthropic's Agent SDK. Check your provider's usa
 
 ## How do I use AgentRouter remotely?
 
-Your agents run on the machine hosting the workspace. To connect from another device, pair it with the host over a reachable network or use T3 Connect. The web client served by your local AgentRouter checkout includes GitTree and Files. [Remote access](./remote-access.md)
+Your agents run on the machine hosting the workspace. To connect from another device, pair it with the host over a reachable network, Tailscale, or SSH. The web client served by your local AgentRouter checkout includes GitTree and Files. [Remote access](./remote-access.md)
 
 <a name="how-do-i-use-t3-code-on-my-phone"></a>
 
 ## How do I use AgentRouter on my phone?
 
-Open the web interface served by your AgentRouter host in the phone's browser and pair with that host. For the upstream native mobile clients, see the [T3 Code mobile distributions](./install.md#mobile-app). [Remote access](./remote-access.md)
-
-## Why does T3 Connect keep disconnecting?
-
-Open **Settings → Environments**, find the machine, and select **Details**. The first failed part identifies where the connection stopped. [T3 Connect troubleshooting](./t3-connect-troubleshooting.md)
+Open the web interface served by your AgentRouter host in the phone's browser and pair with that host, or pair from the native mobile client. [Remote access](./remote-access.md)
 
 <a name="will-i-get-banned-for-using-my-subscription"></a>
 
@@ -74,7 +66,7 @@ The workspace, task history and report files live on the host. Inference runs wh
 
 ## Where does my workspace data go?
 
-A hosted model can receive prompts, tool results and file excerpts that your agent reads. T3 Connect is a separate remote-access service. When enabled, product telemetry and relay diagnostics use upstream endpoints. See [Product usage data](./telemetry.md) for the fields and controls, including optional mobile activity publishing.
+A hosted model can receive prompts, tool results and file excerpts that your agent reads. Otherwise your workspace, thread history, and logs stay on the machine running AgentRouter. See [Telemetry and diagnostics](./telemetry.md) if you choose to export OpenTelemetry signals to your own receiver.
 
 ## Worktrees are eating my disk. How do I clean them up?
 

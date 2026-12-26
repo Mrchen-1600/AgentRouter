@@ -1,5 +1,4 @@
 import type { RepositoryIdentity } from "@agentrouter/contracts";
-import { canonicalizeGitCafePullRequestUrl } from "@agentrouter/source-control-definitions/registry";
 
 import { sourceControlClients, type ChangeRequestTerminology } from "./sourceControlClients.ts";
 
@@ -91,7 +90,7 @@ export function resolveLinkPullRequestInput(input: {
         host: url.host,
         repository: url.repository,
         number: url.number,
-        url: canonicalizeGitCafePullRequestUrl(parsed),
+        url: parsed,
       },
     };
   }

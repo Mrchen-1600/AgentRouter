@@ -1,6 +1,8 @@
-import { DEFAULT_HOSTED_APP_URL } from "@agentrouter/shared/connectAuth";
-
-import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@agentrouter/shared/remote";
+import {
+  DEFAULT_HOSTED_APP_URL,
+  getPairingTokenFromUrl,
+  setPairingTokenOnUrl,
+} from "@agentrouter/shared/remote";
 
 export interface HostedPairingRequest {
   readonly host: string;

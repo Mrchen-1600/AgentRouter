@@ -3,7 +3,6 @@ import {
   type ServerProviderModel,
   type ServerProviderSkill,
   type ServerProviderSlashCommand,
-  settingsSecretLiteral,
 } from "@agentrouter/contracts";
 import type { OpenCodeSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
@@ -802,8 +801,8 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
           binaryPath: openCodeSettings.binaryPath,
           directory: cwd,
           serverUrl: openCodeSettings.serverUrl,
-          ...(settingsSecretLiteral(openCodeSettings.serverPassword)
-            ? { serverPassword: settingsSecretLiteral(openCodeSettings.serverPassword) }
+          ...(openCodeSettings.serverPassword
+            ? { serverPassword: openCodeSettings.serverPassword }
             : {}),
         })
         .pipe(Effect.flatMap(loadInventory), Effect.scoped)

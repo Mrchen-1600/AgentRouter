@@ -37,14 +37,9 @@ describe("check:changed", () => {
     assert.strictEqual(defaultConcurrency(1, 64 * GiB), 1);
   });
 
-  it("runs the server tests for the one guide they read and leaves other docs inert", () => {
+  it("leaves documentation changes inert", () => {
     const packages = readWorkspace();
-    const guide = decide(["docs/user/t3-connect-troubleshooting.md"], packages, false);
-    assert.isTrue(guide.outputs.test_server);
-    assert.include(guide.affected, "agentrouter");
-    assert.deepStrictEqual(docReaderTests(["docs/user/t3-connect-troubleshooting.md"]), [
-      "apps/server/src/cloud/ConnectReachability.test.ts",
-    ]);
+    assert.deepStrictEqual(docReaderTests(["docs/user/install.md"]), []);
     assert.deepStrictEqual(decide(["docs/user/install.md"], packages, false).affected, []);
   });
 

@@ -8,7 +8,6 @@ export const settingsMessages = {
   "section.chat": { en: "Chat", "zh-CN": "对话" },
   "section.diffs": { en: "Diffs & pull requests", "zh-CN": "Diff 与 PR" },
   "section.keybindings": { en: "Keybindings", "zh-CN": "快捷键" },
-  "section.snapShot": { en: "SnapShots", "zh-CN": "SnapShots" },
   "section.providers": { en: "Providers", "zh-CN": "Provider" },
   "section.threads": { en: "Threads", "zh-CN": "会话" },
   "section.browser": { en: "Browser", "zh-CN": "浏览器" },
@@ -18,7 +17,6 @@ export const settingsMessages = {
   "section.worktrees": { en: "Worktrees", "zh-CN": "Worktree" },
   "section.connections": { en: "Environments", "zh-CN": "环境" },
   "section.access": { en: "Sharing & access", "zh-CN": "共享与访问" },
-  "section.secrets": { en: "Secrets", "zh-CN": "密钥" },
   "section.maintenance": { en: "Maintenance", "zh-CN": "维护" },
   "section.labs": { en: "Labs", "zh-CN": "实验室" },
   "section.about": { en: "About", "zh-CN": "关于" },
@@ -86,7 +84,6 @@ export const settingsMessages = {
   },
   "searchItem.boring-sidebar-multiline": { en: "Two-line folder rows", "zh-CN": "双行文件夹条目" },
   "searchItem.tool-call-visibility": { en: "Tool calls in chat", "zh-CN": "对话中的工具调用" },
-  "searchItem.guest-links": { en: "Guest links", "zh-CN": "访客链接" },
   "searchItem.linked-environments-beta": { en: "Linked environments", "zh-CN": "关联环境" },
   "searchItem.prompt-suggestions-beta": { en: "Suggest next prompt", "zh-CN": "推荐下一条提示词" },
   "searchItem.simlock-hosts": {
@@ -206,17 +203,10 @@ export const settingsMessages = {
   "searchItem.update-track": { en: "Update track", "zh-CN": "更新通道" },
   "searchItem.cli-command": { en: "agentrouter command", "zh-CN": "agentrouter 命令行工具" },
   "searchItem.mobile-app": { en: "Mobile app", "zh-CN": "移动客户端" },
-  "searchItem.privacy-policy": { en: "T3 Connect privacy policy", "zh-CN": "T3 Connect 隐私政策" },
   "searchItem.telemetry-export": { en: "OpenTelemetry export", "zh-CN": "OpenTelemetry 导出" },
   "searchItem.diagnostics": { en: "Diagnostics", "zh-CN": "诊断" },
   "searchItem.open-source-licenses": { en: "Open source licenses", "zh-CN": "开源许可" },
   "searchItem.keybindings": { en: "Keybindings", "zh-CN": "快捷键" },
-  "searchItem.snap-shot-enabled": { en: "SnapShots", "zh-CN": "SnapShots" },
-  "searchItem.snap-shot-accessibility": { en: "Include app text", "zh-CN": "包含应用文本" },
-  "searchItem.snap-shot-shortcut": { en: "Capture shortcut", "zh-CN": "截图快捷键" },
-  "searchItem.snap-shot-sound": { en: "Capture sound", "zh-CN": "截图音效" },
-  "searchItem.snap-shot-flash": { en: "Capture flash", "zh-CN": "截图闪光" },
-  "searchItem.snap-shot-animations": { en: "Capture animations", "zh-CN": "截图动画" },
   "searchItem.providers": { en: "Providers", "zh-CN": "Provider" },
   "searchItem.usage-providers": { en: "Usage providers", "zh-CN": "用量 Provider" },
   "searchItem.provider-health-check-interval": {
@@ -303,22 +293,11 @@ export const settingsMessages = {
   "searchItem.network-access": { en: "Network access", "zh-CN": "网络访问" },
   "searchItem.tailscale-https": { en: "Tailscale HTTPS", "zh-CN": "Tailscale HTTPS" },
   "searchItem.wsl-backend": { en: "WSL backend", "zh-CN": "WSL 后端" },
-  "searchItem.t3-connect": { en: "T3 Connect", "zh-CN": "T3 Connect" },
-  "searchItem.hold-webhooks-while-offline": {
-    en: "Hold webhooks while offline",
-    "zh-CN": "离线时暂存 Webhook",
-  },
-  "searchItem.publish-agent-activity": {
-    en: "Publish agent activity",
-    "zh-CN": "推送 Agent 活动状态",
-  },
   "searchItem.connections-environment": { en: "This machine", "zh-CN": "本机" },
   "searchItem.linked-environments": { en: "Linked environments", "zh-CN": "关联环境" },
   "searchItem.remote-environments": { en: "Environments", "zh-CN": "环境" },
   "searchItem.load-balancing": { en: "Load balancing", "zh-CN": "负载均衡" },
   "searchItem.pull-request-routing": { en: "Pull request sharing", "zh-CN": "PR 共享" },
-  "searchItem.secret-providers": { en: "Secret providers", "zh-CN": "密钥 Provider" },
-  "searchItem.secret-providers-add": { en: "Add secret provider", "zh-CN": "添加密钥 Provider" },
   "searchItem.archive": { en: "Archived threads", "zh-CN": "已归档会话" },
 
   "shell.modalLabel": { en: "Settings", "zh-CN": "设置" },
@@ -352,7 +331,6 @@ export const settingsMessages = {
   "layout.environmentFallback": { en: "environment", "zh-CN": "环境" },
   "layout.overrideFallback": { en: "override", "zh-CN": "覆盖项" },
   "layout.resetToInheritedTooltip": { en: "Reset to inherited value", "zh-CN": "恢复为继承值" },
-  "layout.managedBy": { en: "Managed by {organization}.", "zh-CN": "由 {organization} 管理。" },
   "layout.selectedEnvironmentFallback": { en: "the selected environment", "zh-CN": "所选环境" },
   "layout.primaryEnvironmentFallback": { en: "the primary environment", "zh-CN": "主环境" },
   "layout.lacksSettingsPermission": {
@@ -753,12 +731,6 @@ export const settingsMessages = {
   "maintenance.diagnostics.viewButton": { en: "View diagnostics", "zh-CN": "查看诊断信息" },
 
   "about.section.app": { en: "App", "zh-CN": "应用" },
-  "about.organization.title": { en: "Organization", "zh-CN": "组织" },
-  "about.organization.description": {
-    en: "This environment is managed by {organization}. Some settings and features follow its policy.",
-    "zh-CN": "此环境由 {organization} 管理，部分设置和功能将遵循其策略。",
-  },
-  "about.organization.getHelp": { en: "Get help", "zh-CN": "获取帮助" },
   "about.version.currentDescription": {
     en: "Current version of the application.",
     "zh-CN": "当前应用版本。",
@@ -815,15 +787,6 @@ export const settingsMessages = {
   "about.updateTrack.latest": { en: "Latest", "zh-CN": "正式版" },
   "about.updateTrack.nightly": { en: "Nightly", "zh-CN": "每夜构建版" },
   "about.section.legal": { en: "Legal", "zh-CN": "法律信息" },
-  "about.privacy.description": {
-    en: "How the optional T3 Connect hosted service handles data.",
-    "zh-CN": "了解可选的 T3 Connect 托管服务如何处理数据。",
-  },
-  "about.privacy.descriptionTelemetryOff": {
-    en: "How T3 Connect handles data. {message}",
-    "zh-CN": "了解 T3 Connect 如何处理数据。{message}",
-  },
-  "about.privacy.viewPolicy": { en: "View policy", "zh-CN": "查看政策" },
   "about.licenses.description": {
     en: "Notices for dependencies, assets, and optional tools used by AgentRouter.",
     "zh-CN": "AgentRouter 所使用的依赖项、素材及可选工具的许可声明。",

@@ -19,7 +19,7 @@ export class EnvironmentAuthPolicy extends Context.Service<
 >()("agentrouter/auth/EnvironmentAuthPolicy") {}
 
 /** The auth policy a server started with `config` runs under. */
-export function resolveServerAuthPolicy(
+function resolveServerAuthPolicy(
   config: Pick<ServerConfig.ServerConfig["Service"], "mode" | "host">,
 ): ServerAuthPolicy {
   if (isRemoteReachableHost(config.host)) return "remote-reachable";
@@ -42,7 +42,7 @@ export const make = Effect.gen(function* () {
   const descriptor: ServerAuthDescriptor = {
     policy,
     bootstrapMethods,
-    sessionMethods: ["browser-session-cookie", "bearer-access-token", "dpop-access-token"],
+    sessionMethods: ["browser-session-cookie", "bearer-access-token"],
     serverUpdateScope: AuthEnvironmentMaintainScope,
     sessionCookieName: resolveSessionCookieName({
       mode: config.mode,

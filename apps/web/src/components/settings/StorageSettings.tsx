@@ -546,9 +546,6 @@ export function WorktreeCleanupSection() {
     )
       ? t("storage.mixedAcrossMachines")
       : undefined;
-  // A policy locks these through worktreeCleanup, which also reaches each project's own rules.
-  const lockablePath = (key: keyof WorktreeCleanupRules) =>
-    isProjectScope ? ["worktreeCleanup"] : ["worktreeCleanup", `storageCleanup.${key}`];
   const update = (patch: Partial<StorageCleanupSettings>) =>
     updateSettings({ storageCleanup: patch });
   const updateWorktree = (patch: Partial<WorktreeCleanupRules>) =>
@@ -638,7 +635,6 @@ export function WorktreeCleanupSection() {
             <SettingsRow
               title={t("storage.worktree.deleteOnDeleteTitle")}
               status={ruleStatus("worktreeOnDelete")}
-              managedPaths={lockablePath("worktreeOnDelete")}
               description={t("storage.worktree.deleteOnDeleteDesc")}
               serverScoped={!isProjectScope}
               control={
@@ -652,7 +648,6 @@ export function WorktreeCleanupSection() {
             <SettingsRow
               title={t("storage.worktree.deleteMergedTitle")}
               status={ruleStatus("worktreeOnMerge")}
-              managedPaths={lockablePath("worktreeOnMerge")}
               description={t("storage.worktree.deleteMergedDesc")}
               serverScoped={!isProjectScope}
               control={
@@ -666,7 +661,6 @@ export function WorktreeCleanupSection() {
             <SettingsRow
               title={t("storage.worktree.deleteInactiveTitle")}
               status={ruleStatus("worktreeAfterDays")}
-              managedPaths={lockablePath("worktreeAfterDays")}
               description={t("storage.worktree.deleteInactiveDesc")}
               serverScoped={!isProjectScope}
               control={
@@ -689,7 +683,6 @@ export function WorktreeCleanupSection() {
                 ) && (
                   <SettingsRow
                     title={t("storage.worktree.deleteSettledTitle")}
-                    managedPaths={lockablePath("worktreeSettledAfterDays")}
                     status={[
                       ruleStatus("worktreeSettledAfterDays"),
                       environments.length > connectedEnvironments.length
@@ -715,7 +708,6 @@ export function WorktreeCleanupSection() {
               <SettingsRow
                 title={t("storage.worktree.deleteUnchangedTitle")}
                 status={ruleStatus("worktreeUnchanged")}
-                managedPaths={lockablePath("worktreeUnchanged")}
                 description={t("storage.worktree.deleteUnchangedDesc")}
                 serverScoped={!isProjectScope}
                 control={
@@ -733,7 +725,6 @@ export function WorktreeCleanupSection() {
                 <SettingsRow
                   {...searchableSetting("storage-worktree-keep-when")}
                   status={ruleStatus("worktreeKeepWhen")}
-                  managedPaths={lockablePath("worktreeKeepWhen")}
                   description={
                     settings.worktreeKeepWhen === "any-local-files"
                       ? t("storage.worktree.keepWhenDescAnyLocal")
@@ -848,7 +839,6 @@ export function StorageCleanupSections() {
           <SettingsRow
             title={t("storage.artifacts.deleteBrowserTitle")}
             status={artifactsStatus}
-            managedPaths={["storageCleanup.browserArtifactsAfterDays"]}
             description={t("storage.artifacts.deleteBrowserDesc")}
             serverScoped
             control={
@@ -864,7 +854,6 @@ export function StorageCleanupSections() {
           <SettingsRow
             title={t("storage.artifacts.deleteLogsTitle")}
             status={logsStatus}
-            managedPaths={["storageCleanup.logsAfterDays"]}
             description={t("storage.artifacts.deleteLogsDesc")}
             serverScoped
             control={

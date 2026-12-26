@@ -3,7 +3,6 @@ import { useId, useRef, useState } from "react";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import {
-  isSecretReference,
   type DeviceEasAccount,
   type EasDeviceHostConfig,
   type EnvironmentId,
@@ -27,7 +26,7 @@ import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import { parseEasDeviceHostDraft } from "./easDeviceHostsSettings.logic";
-import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
+import { SecretInput } from "./SecretInput";
 import { useDomainI18n } from "../../i18n";
 import { p2Settings2Messages } from "../../i18n/domains/p2_settings_2";
 
@@ -65,9 +64,6 @@ export function EasDeviceHostEditor(props: {
   const check = useAtomCommand(deviceEnvironment.easAccount, { reportFailure: false });
   const [draft, setDraft] = useState(props.host);
   const tokenId = useId();
-  const secretSources = useSecretSources(props.environmentId);
-  const [tokenValid, setTokenValid] = useState(true);
-  const [tokenInputKey, setTokenInputKey] = useState(0);
   // A saved token arrives redacted; only a replacement or a clear changes it.
   const [token, setToken] = useState<
     { kind: "saved" } | { kind: "new"; value: SettingsSecretValue } | { kind: "cleared" }
@@ -98,15 +94,13 @@ export function EasDeviceHostEditor(props: {
     accessToken:
       token.kind === "saved" ? props.host.accessToken : token.kind === "new" ? token.value : "",
   };
-  const valid = tokenValid && Option.isSome(parseEasDeviceHostDraft(next));
+  const valid = Option.isSome(parseEasDeviceHostDraft(next));
   // Why Save is off, for the limits the fields' ranges do not show.
   const problem = valid
     ? null
-    : !tokenValid
-      ? t("eas.problem.invalidSecretRef")
-      : draft.maxSessionMinutes > 0 && draft.idleMinutes >= draft.maxSessionMinutes
-        ? t("eas.problem.idleMinutesTooLarge")
-        : t("eas.problem.invalidLabelOrLimits");
+    : draft.maxSessionMinutes > 0 && draft.idleMinutes >= draft.maxSessionMinutes
+      ? t("eas.problem.idleMinutesTooLarge")
+      : t("eas.problem.invalidLabelOrLimits");
   const apps = account.status === "signed-in" ? account.account.apps : [];
 
   // A check answers for the credential it was asked about: a later check or a
@@ -204,28 +198,12 @@ export function EasDeviceHostEditor(props: {
                 {t("eas.field.accessToken")}
               </label>
               <div className="flex items-center gap-2">
-                <SecretSourceInput
-                  key={tokenInputKey}
+                <SecretInput
                   id={tokenId}
                   aria-label={t("eas.field.accessToken")}
                   className="min-w-0 flex-1"
-                  configured={token.kind === "saved" && typeof props.host.accessToken === "string"}
-                  value={
-                    token.kind === "new"
-                      ? token.value
-                      : token.kind === "saved" && isSecretReference(props.host.accessToken)
-                        ? props.host.accessToken
-                        : ""
-                  }
-                  sources={secretSources}
-                  onValidityChange={(valid) => {
-                    setTokenValid(valid);
-                    resetAccount();
-                  }}
-                  onSecretChange={(secret) => {
-                    setToken(secret ? { kind: "new", value: secret } : { kind: "cleared" });
-                    resetAccount();
-                  }}
+                  configured={token.kind === "saved"}
+                  value={token.kind === "new" ? token.value : ""}
                   disabled={props.busy}
                   placeholder={t("eas.field.optionalPlaceholder")}
                   onChange={(event) => {
@@ -250,8 +228,6 @@ export function EasDeviceHostEditor(props: {
                     aria-label={t("eas.field.clearAccessTokenAriaLabel")}
                     onClick={() => {
                       setToken({ kind: "cleared" });
-                      setTokenValid(true);
-                      setTokenInputKey((key) => key + 1);
                       resetAccount();
                     }}
                   >
@@ -277,7 +253,7 @@ export function EasDeviceHostEditor(props: {
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={props.busy || !tokenValid || account.status === "checking"}
+                disabled={props.busy || account.status === "checking"}
                 onClick={() => void checkAccount()}
               >
                 {account.status === "checking" ? <Spinner size="xs" /> : null}{" "}

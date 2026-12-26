@@ -19,36 +19,27 @@ describe("loadRepoEnv", () => {
     const repoRoot = makeTemporaryDirectory();
     NodeFS.writeFileSync(
       NodePath.join(repoRoot, ".env"),
-      "AGENTROUTER_CLERK_PUBLISHABLE_KEY=pk_root\nAGENTROUTER_CLERK_JWT_TEMPLATE=template_root\nAGENTROUTER_CLERK_CLI_OAUTH_CLIENT_ID=oauth_root\nAGENTROUTER_RELAY_URL=https://root.example.test\n",
+      "AGENTROUTER_APPLE_TEAM_ID=ROOT123456\nAGENTROUTER_LOG_LEVEL=info\n",
     );
     NodeFS.writeFileSync(
       NodePath.join(repoRoot, ".env.local"),
-      "AGENTROUTER_CLERK_PUBLISHABLE_KEY=pk_local\nAGENTROUTER_CLERK_JWT_TEMPLATE=template_local\nAGENTROUTER_CLERK_CLI_OAUTH_CLIENT_ID=oauth_local\nAGENTROUTER_RELAY_URL=https://local.example.test\n",
+      "AGENTROUTER_APPLE_TEAM_ID=LOCAL12345\n",
     );
 
-    expect(loadRepoEnv({ baseEnv: {}, repoRoot }).AGENTROUTER_RELAY_URL).toBe(
-      "https://local.example.test",
-    );
+    expect(loadRepoEnv({ baseEnv: {}, repoRoot })).toMatchObject({
+      AGENTROUTER_APPLE_TEAM_ID: "LOCAL12345",
+      AGENTROUTER_LOG_LEVEL: "info",
+    });
     expect(
       loadRepoEnv({
         baseEnv: {
-          AGENTROUTER_CLERK_PUBLISHABLE_KEY: "pk_ci",
-          AGENTROUTER_CLERK_JWT_TEMPLATE: "template_ci",
-          AGENTROUTER_CLERK_CLI_OAUTH_CLIENT_ID: "oauth_ci",
-          AGENTROUTER_RELAY_URL: "https://ci.example.test",
+          AGENTROUTER_APPLE_TEAM_ID: "CI12345678",
         },
         repoRoot,
       }),
     ).toMatchObject({
-      AGENTROUTER_CLERK_PUBLISHABLE_KEY: "pk_ci",
-      AGENTROUTER_CLERK_CLI_OAUTH_CLIENT_ID: "oauth_ci",
-      VITE_CLERK_PUBLISHABLE_KEY: "pk_ci",
-      EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_ci",
-      AGENTROUTER_CLERK_JWT_TEMPLATE: "template_ci",
-      VITE_CLERK_JWT_TEMPLATE: "template_ci",
-      EXPO_PUBLIC_CLERK_JWT_TEMPLATE: "template_ci",
-      AGENTROUTER_RELAY_URL: "https://ci.example.test",
-      VITE_AGENTROUTER_RELAY_URL: "https://ci.example.test",
+      AGENTROUTER_APPLE_TEAM_ID: "CI12345678",
+      AGENTROUTER_LOG_LEVEL: "info",
     });
   });
 });

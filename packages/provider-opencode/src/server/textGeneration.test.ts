@@ -1,8 +1,4 @@
-import {
-  ProviderInstanceId,
-  settingsSecretLiteral,
-  TextGenerationError,
-} from "@agentrouter/contracts";
+import { ProviderInstanceId, TextGenerationError } from "@agentrouter/contracts";
 import { OpenCodeSettings } from "../settings.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
@@ -231,9 +227,7 @@ function withOpenCodeTextGeneration<A, E, R>(
     const serverOwner = yield* OpenCodeServerOwner.make({
       binaryPath: settings.binaryPath,
       directory: process.cwd(),
-      ...(settingsSecretLiteral(settings.serverPassword)
-        ? { serverPassword: settingsSecretLiteral(settings.serverPassword) }
-        : {}),
+      ...(settings.serverPassword ? { serverPassword: settings.serverPassword } : {}),
       ...(environment ? { environment } : {}),
     });
     const textGeneration = yield* OpenCodeTextGeneration.makeOpenCodeTextGeneration(settings).pipe(

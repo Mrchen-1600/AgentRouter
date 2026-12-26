@@ -11,10 +11,6 @@ import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
 
 vi.mock(import("../../state/session"), { spy: true });
-vi.mock("../../env", async (original) => ({
-  ...(await original<typeof import("../../env")>()),
-  isSecretsFeatureEnabled: true,
-}));
 vi.mock("../../state/environments", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../state/environments")>()),
   useEnvironments: () => ({
@@ -24,12 +20,7 @@ vi.mock("../../state/environments", async (importOriginal) => ({
         label: "Laptop",
         connection: { phase: "available" },
         serverConfig: {
-          secretReferences: true,
-          settings: {
-            secretProviders: {
-              work: { kind: "one_password", label: "Work vault", config: { account: "work" } },
-            },
-          },
+          settings: {},
           environment: {
             platform: { os: "linux", arch: "x64" },
             capabilities: { voiceTranscription: true, cloudVoiceTranscription: true },
@@ -97,20 +88,18 @@ it("enables the chosen provider only after a successful setup and keeps its gran
           expect(writes).toEqual([]);
           await destination.click();
           await page.getByRole("option", { name: "OpenAI via Laptop" }).click();
-          await dialog.getByRole("combobox", { name: "OpenAI API key source" }).click();
-          await page.getByRole("option", { name: "Work vault" }).click();
-          await dialog.getByLabelText("OpenAI API key reference").fill("op://Work/Voice/key");
+          await dialog.getByLabelText("OpenAI API key", { exact: true }).fill("sk-initial-key");
           await userEvent.keyboard("{Enter}");
           await expect.element(dialog.getByRole("alert")).toBeVisible();
           expect(writes).toEqual([]);
           await expect
             .element(dialog.getByRole("button", { name: "Save and enable" }))
             .toBeEnabled();
-          await dialog.getByLabelText("OpenAI API key reference").click();
+          await dialog.getByLabelText("OpenAI API key", { exact: true }).click();
           await userEvent.keyboard("{Enter}");
           await expect.element(dialog).not.toBeInTheDocument();
           await expect.element(destination).toHaveTextContent("OpenAI via Laptop");
-          expect(writes).toEqual([{ key: { provider: "work", reference: "op://Work/Voice/key" } }]);
+          expect(writes).toEqual([{ key: "sk-initial-key" }]);
           const grant = window.localStorage.getItem("t3code:voice-audio-grant:v1");
           await screen.getByRole("button", { name: "Manage key" }).click();
           await dialog.getByLabelText("OpenAI API key", { exact: true }).fill("replacement");

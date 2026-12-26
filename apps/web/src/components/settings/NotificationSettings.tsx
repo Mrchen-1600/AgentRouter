@@ -2,7 +2,6 @@ import {
   DEFAULT_OUTBOUND_NOTIFICATION_EVENTS,
   type EnvironmentId,
   OutboundNotificationEvent,
-  settingsSecretLiteral,
   type OutboundNotificationEvent as OutboundNotificationEventValue,
 } from "@agentrouter/contracts";
 import { settlePromise, squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
@@ -147,7 +146,7 @@ function OutboundNotificationWebhookForm({ environmentId }: { environmentId: Env
   });
 
   const savedUrl = outbound?.webhookUrl ?? "";
-  const savedSecretRaw = settingsSecretLiteral(outbound?.signingSecret);
+  const savedSecretRaw = outbound?.signingSecret ?? "";
   const hasSavedSecret = savedSecretRaw.length > 0;
   const selectedEvents = outbound?.events ?? DEFAULT_OUTBOUND_NOTIFICATION_EVENTS;
 

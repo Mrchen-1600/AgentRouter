@@ -590,14 +590,24 @@ export function getUploadedAttachments(input: {
     if (upload?.status !== "ready" || upload.environmentId !== input.environmentId) {
       return null;
     }
-    attachments.push({
-      type: image.type,
-      id: upload.attachmentId,
-      name: image.name,
-      mimeType: image.mimeType,
-      sizeBytes: image.sizeBytes,
-      ...(image.source ? { source: image.source } : {}),
-    });
+    attachments.push(
+      image.type === "file"
+        ? {
+            type: "file",
+            id: upload.attachmentId,
+            name: image.name,
+            mimeType: image.mimeType,
+            sizeBytes: image.sizeBytes,
+            ...(image.source ? { source: image.source } : {}),
+          }
+        : {
+            type: "image",
+            id: upload.attachmentId,
+            name: image.name,
+            mimeType: image.mimeType,
+            sizeBytes: image.sizeBytes,
+          },
+    );
   }
   return attachments;
 }

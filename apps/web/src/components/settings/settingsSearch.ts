@@ -1,5 +1,5 @@
 import { HOSTED_APP_CHANNEL } from "~/branding";
-import { isElectron, isSecretsFeatureEnabled } from "~/env";
+import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@agentrouter/contracts";
 import type { EnvironmentId } from "@agentrouter/contracts";
@@ -26,7 +26,6 @@ export type SettingsPath =
   | "/settings/chat"
   | "/settings/diffs"
   | "/settings/keybindings"
-  | "/settings/snap-shot"
   | "/settings/providers"
   | "/settings/threads"
   | "/settings/browser"
@@ -36,7 +35,6 @@ export type SettingsPath =
   | "/settings/worktrees"
   | "/settings/connections"
   | "/settings/access"
-  | "/settings/secrets"
   | "/settings/maintenance"
   | "/settings/labs"
   | "/settings/about"
@@ -61,14 +59,11 @@ export interface SettingsSearchItem {
   readonly macOnly?: boolean;
   readonly windowsOnly?: boolean;
   readonly releaseChannelOnly?: boolean;
-  readonly secretsFeatureOnly?: boolean;
-  readonly cloudOnly?: boolean;
   readonly environmentOnly?: boolean;
   readonly providerSettingsOnly?: boolean;
   readonly localBackendManagementOnly?: boolean;
   readonly localEnvironmentOnly?: boolean;
   readonly wslAvailableOnly?: boolean;
-  readonly managedTunnelOnly?: boolean;
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly secondary?: boolean;
@@ -77,13 +72,11 @@ export interface SettingsSearchItem {
 
 export interface SettingsSearchAvailability {
   readonly localEnvironmentDisabled?: boolean;
-  readonly hasCloudPublicConfig: boolean;
   readonly hasEnvironment: boolean;
   readonly hasProviderSettingsEnvironment: boolean;
   readonly canManageLocalBackend: boolean;
   readonly isWslSettingsRowVisible: boolean;
   readonly hasThreadAutoSettlement: boolean;
-  readonly managedTunnelActive?: boolean;
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
 }
@@ -96,7 +89,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/chat": "Chat",
   "/settings/diffs": "Diffs & pull requests",
   "/settings/keybindings": "Keybindings",
-  "/settings/snap-shot": "SnapShots",
   "/settings/providers": "Providers",
   "/settings/threads": "Threads",
   "/settings/browser": "Browser",
@@ -106,7 +98,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/worktrees": "Worktrees",
   "/settings/connections": "Environments",
   "/settings/access": "Sharing & access",
-  "/settings/secrets": "Secrets",
   "/settings/maintenance": "Maintenance",
   "/settings/labs": "Labs",
   "/settings/about": "About",
@@ -124,7 +115,6 @@ const SETTINGS_SECTION_LABEL_KEYS: Readonly<Record<SettingsPath, SettingsMessage
   "/settings/chat": "section.chat",
   "/settings/diffs": "section.diffs",
   "/settings/keybindings": "section.keybindings",
-  "/settings/snap-shot": "section.snapShot",
   "/settings/providers": "section.providers",
   "/settings/threads": "section.threads",
   "/settings/browser": "section.browser",
@@ -134,7 +124,6 @@ const SETTINGS_SECTION_LABEL_KEYS: Readonly<Record<SettingsPath, SettingsMessage
   "/settings/worktrees": "section.worktrees",
   "/settings/connections": "section.connections",
   "/settings/access": "section.access",
-  "/settings/secrets": "section.secrets",
   "/settings/maintenance": "section.maintenance",
   "/settings/labs": "section.labs",
   "/settings/about": "section.about",
@@ -178,7 +167,6 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
       "/settings/diffs",
       "/settings/keybindings",
       "/settings/voice",
-      "/settings/snap-shot",
     ],
   },
   {
@@ -197,11 +185,7 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
   },
   {
     heading: "Connections",
-    paths: [
-      "/settings/connections",
-      "/settings/access",
-      ...(isSecretsFeatureEnabled ? (["/settings/secrets"] as const) : []),
-    ],
+    paths: ["/settings/connections", "/settings/access"],
   },
   {
     heading: null,
@@ -535,13 +519,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       "hide tool calls commands edits searches work log activity quiet chat zen final answers only",
     ],
-  },
-  {
-    id: "guest-links",
-    title: "Guest links",
-    to: "/settings/labs",
-    scope: "environment",
-    searchTerms: ["beta share guest invite link teammate watch agentrouter connect tunnel"],
   },
   {
     id: "linked-environments-beta",
@@ -949,12 +926,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["phone tablet iPhone iPad iOS Android App Store Google Play QR"],
   },
   {
-    id: "privacy-policy",
-    title: "T3 Connect privacy policy",
-    to: "/settings/about",
-    searchTerms: ["telemetry analytics usage data tracking legal opt out"],
-  },
-  {
     id: "telemetry-export",
     title: "OpenTelemetry export",
     to: "/settings/diagnostics",
@@ -980,45 +951,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["keyboard shortcuts hotkeys commands bindings json"],
   },
   ...KEYBINDING_SEARCH_ITEMS,
-  {
-    id: "snap-shot-enabled",
-    title: "SnapShots",
-    searchTerms: ["window capture screenshot"],
-    to: "/settings/snap-shot",
-  },
-  {
-    id: "snap-shot-accessibility",
-    title: "Include app text",
-    to: "/settings/snap-shot",
-    targetId: "snap-shot-enabled",
-    searchTerms: [
-      "capture accessibility data text UI structure elements privacy omit agent context",
-    ],
-  },
-  {
-    id: "snap-shot-shortcut",
-    title: "Capture shortcut",
-    to: "/settings/snap-shot",
-    targetId: "snap-shot-enabled",
-  },
-  {
-    id: "snap-shot-sound",
-    title: "Capture sound",
-    to: "/settings/snap-shot",
-    targetId: "snap-shot-enabled",
-  },
-  {
-    id: "snap-shot-flash",
-    title: "Capture flash",
-    to: "/settings/snap-shot",
-    targetId: "snap-shot-enabled",
-  },
-  {
-    id: "snap-shot-animations",
-    title: "Capture animations",
-    to: "/settings/snap-shot",
-    targetId: "snap-shot-enabled",
-  },
   {
     id: "providers",
     title: "Providers",
@@ -1308,35 +1240,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     wslAvailableOnly: true,
   },
   {
-    id: "t3-connect",
-    localEnvironmentOnly: true,
-    title: "T3 Connect",
-    to: "/settings/access",
-    targetId: "connections-environment",
-    searchTerms: ["managed tunnel cloud other devices remote tunnels limit t3 chat"],
-    desktopOnly: true,
-    cloudOnly: true,
-  },
-  {
-    id: "hold-webhooks-while-offline",
-    localEnvironmentOnly: true,
-    title: "Hold webhooks while offline",
-    to: "/settings/access",
-    targetId: "connections-environment",
-    searchTerms: ["webhook automations offline queue mailbox agentrouter connect"],
-    cloudOnly: true,
-    managedTunnelOnly: true,
-  },
-  {
-    id: "publish-agent-activity",
-    localEnvironmentOnly: true,
-    title: "Publish agent activity",
-    to: "/settings/access",
-    targetId: "connections-environment",
-    searchTerms: ["mobile push notifications live activities cloud tunnel"],
-    cloudOnly: true,
-  },
-  {
     id: "connections-environment",
     title: "This machine",
     to: "/settings/access",
@@ -1373,21 +1276,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       `pull request routing trusted environments shared credentials permissions read actions source control ${SOURCE_CONTROL_HOST_LABELS}`,
     ],
-  },
-  {
-    id: "secret-providers",
-    title: "Secret providers",
-    to: "/settings/secrets",
-    searchTerms: ["1password vault credentials api key"],
-    secretsFeatureOnly: true,
-  },
-  {
-    id: "secret-providers-add",
-    title: "Add secret provider",
-    to: "/settings/secrets",
-    targetId: "secret-providers",
-    searchTerms: ["new 1password vault op cli account"],
-    secretsFeatureOnly: true,
   },
   {
     id: "archive",
@@ -1441,7 +1329,6 @@ const SEARCH_ITEM_TITLE_KEYS: Readonly<Record<string, SettingsMessageKey>> = {
   "boring-sidebar": "searchItem.boring-sidebar",
   "boring-sidebar-multiline": "searchItem.boring-sidebar-multiline",
   "tool-call-visibility": "searchItem.tool-call-visibility",
-  "guest-links": "searchItem.guest-links",
   "linked-environments-beta": "searchItem.linked-environments-beta",
   "prompt-suggestions-beta": "searchItem.prompt-suggestions-beta",
   "simlock-hosts": "searchItem.simlock-hosts",
@@ -1501,17 +1388,10 @@ const SEARCH_ITEM_TITLE_KEYS: Readonly<Record<string, SettingsMessageKey>> = {
   "update-track": "searchItem.update-track",
   "cli-command": "searchItem.cli-command",
   "mobile-app": "searchItem.mobile-app",
-  "privacy-policy": "searchItem.privacy-policy",
   "telemetry-export": "searchItem.telemetry-export",
   diagnostics: "searchItem.diagnostics",
   "open-source-licenses": "searchItem.open-source-licenses",
   keybindings: "searchItem.keybindings",
-  "snap-shot-enabled": "searchItem.snap-shot-enabled",
-  "snap-shot-accessibility": "searchItem.snap-shot-accessibility",
-  "snap-shot-shortcut": "searchItem.snap-shot-shortcut",
-  "snap-shot-sound": "searchItem.snap-shot-sound",
-  "snap-shot-flash": "searchItem.snap-shot-flash",
-  "snap-shot-animations": "searchItem.snap-shot-animations",
   providers: "searchItem.providers",
   "usage-providers": "searchItem.usage-providers",
   "provider-health-check-interval": "searchItem.provider-health-check-interval",
@@ -1550,16 +1430,11 @@ const SEARCH_ITEM_TITLE_KEYS: Readonly<Record<string, SettingsMessageKey>> = {
   "network-access": "searchItem.network-access",
   "tailscale-https": "searchItem.tailscale-https",
   "wsl-backend": "searchItem.wsl-backend",
-  "t3-connect": "searchItem.t3-connect",
-  "hold-webhooks-while-offline": "searchItem.hold-webhooks-while-offline",
-  "publish-agent-activity": "searchItem.publish-agent-activity",
   "connections-environment": "searchItem.connections-environment",
   "linked-environments": "searchItem.linked-environments",
   "remote-environments": "searchItem.remote-environments",
   "load-balancing": "searchItem.load-balancing",
   "pull-request-routing": "searchItem.pull-request-routing",
-  "secret-providers": "searchItem.secret-providers",
-  "secret-providers-add": "searchItem.secret-providers-add",
   archive: "searchItem.archive",
 };
 
@@ -1580,7 +1455,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/appearance": null,
   "/settings/chat": null,
   "/settings/diffs": null,
-  "/settings/snap-shot": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/threads": null,
@@ -1590,7 +1464,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/worktrees": "project-defaults",
   "/settings/connections": "connections",
   "/settings/access": "connections",
-  "/settings/secrets": null,
   "/settings/scheduled-tasks": null,
   "/settings/maintenance": null,
   "/settings/labs": null,
@@ -1718,14 +1591,12 @@ export function filterAvailableSettingsSearchItems(
   const items: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS;
   return items.filter(
     (item) =>
-      (!item.cloudOnly || availability.hasCloudPublicConfig) &&
       (!item.environmentOnly || availability.hasEnvironment) &&
       (!item.providerSettingsOnly || availability.hasProviderSettingsEnvironment) &&
       (!item.localBackendManagementOnly || availability.canManageLocalBackend) &&
       (!item.localEnvironmentOnly || !availability.localEnvironmentDisabled) &&
       (!item.wslAvailableOnly || availability.isWslSettingsRowVisible) &&
       (!item.requiresThreadAutoSettlement || availability.hasThreadAutoSettlement) &&
-      (!item.managedTunnelOnly || availability.managedTunnelActive === true) &&
       (!item.peerLinksOnly || availability.hasPeerLinkHost === true) &&
       (!item.fastWorktreeCheckoutOnly || availability.hasFastWorktreeCheckoutEnvironment === true),
   );
@@ -1740,7 +1611,6 @@ export function settingsForThisPlatform(
     (item) =>
       (isElectron || item.desktopOnly !== true) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
-      (!item.secretsFeatureOnly || isSecretsFeatureEnabled) &&
       (!item.macOnly || isMacPlatform(platform)) &&
       (!item.windowsOnly || isWindowsPlatform(platform)),
   );
