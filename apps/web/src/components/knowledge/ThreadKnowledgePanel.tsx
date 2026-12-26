@@ -12,10 +12,13 @@ import {
   ArrowUpCircleIcon,
   ArrowUpRightIcon,
   BookOpenIcon,
+  CheckCheckIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ExternalLinkIcon,
+  PinIcon,
+  PinOffIcon,
   PlusIcon,
   SparklesIcon,
   Trash2Icon,
@@ -25,13 +28,16 @@ import {
 import { useRef, useState } from "react";
 
 import {
+  knowledgeAcknowledgeFreshCommand,
   knowledgeDeleteCommand,
   knowledgeDistillThreadCommand,
+  knowledgeInspectStaleCommand,
   knowledgeListProposalsQuery,
   threadKnowledgeListQuery,
   knowledgeProposePromoteCommand,
   knowledgeReadQuery,
   knowledgeReviewProposalCommand,
+  knowledgeSetPinnedCommand,
   knowledgeUploadFileCommand,
   knowledgeUpsertCommand,
   readBrowserFileAsBase64,
@@ -112,6 +118,9 @@ export function ThreadKnowledgePanel({
   const runProposePromote = useAtomCommand(knowledgeProposePromoteCommand);
   const runDistillThread = useAtomCommand(knowledgeDistillThreadCommand);
   const runReviewProposal = useAtomCommand(knowledgeReviewProposalCommand);
+  const runSetPinned = useAtomCommand(knowledgeSetPinnedCommand);
+  const runAcknowledgeFresh = useAtomCommand(knowledgeAcknowledgeFreshCommand);
+  const runInspectStale = useAtomCommand(knowledgeInspectStaleCommand);
 
   const entries = listResult.data?.entries ?? [];
   const pendingProposals = proposalsResult.data?.proposals ?? [];
@@ -279,6 +288,51 @@ export function ThreadKnowledgePanel({
     }
   };
 
+  const handleTogglePinned = async (entryId: KnowledgeEntryId, nextPinned: boolean) => {
+    setBusy(true);
+    const res = await runSetPinned({ environmentId, input: { entryId, pinned: nextPinned } });
+    setBusy(false);
+    if (res._tag === "Success") {
+      refreshAll();
+      toastManager.add({
+        type: "success",
+        title: nextPinned ? "已置顶，将常驻 Agent 上下文" : "已取消置顶",
+      });
+    }
+  };
+
+  const handleAcknowledgeFresh = async (entryId: KnowledgeEntryId) => {
+    setBusy(true);
+    const res = await runAcknowledgeFresh({ environmentId, input: { entryId } });
+    setBusy(false);
+    if (res._tag === "Success") {
+      refreshAll();
+      toastManager.add({ type: "success", title: "已刷新文件指纹，确认规则仍有效" });
+    }
+  };
+
+  const handleInspectStale = async (entryId: KnowledgeEntryId) => {
+    setBusy(true);
+    const res = await runInspectStale({ environmentId, input: { entryId } });
+    setBusy(false);
+    if (res._tag === "Success") {
+      refreshAll();
+      if (res.value.outcome === "proposal_created") {
+        toastManager.add({
+          type: "success",
+          title: "已生成更新提案，请在顶部确认合入",
+          description: res.value.reason,
+        });
+      } else {
+        toastManager.add({
+          type: "info",
+          title: res.value.outcome === "still_fresh" ? "巡检完成：规则仍有效" : "无需巡检更新",
+          description: res.value.reason,
+        });
+      }
+    }
+  };
+
   const renderEntryCard = (entry: KnowledgeEntrySummary) => {
     const expanded = expandedEntryId === entry.id;
     const content = expandedDetail?.id === entry.id ? expandedDetail.content : undefined;
@@ -301,9 +355,14 @@ export function ThreadKnowledgePanel({
               ) : (
                 <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
               )}
+              {entry.pinned ? <PinIcon className="size-3 shrink-0 text-primary" /> : null}
               <span className="truncate text-xs font-medium text-foreground">{entry.title}</span>
             </div>
-            {entry.summary ? (
+            {entry.matchSnippet ? (
+              <p className="mt-1 line-clamp-2 pl-5 text-2xs leading-relaxed text-foreground/85">
+                {entry.matchSnippet}
+              </p>
+            ) : entry.summary ? (
               <p className="mt-1 line-clamp-2 pl-5 text-2xs leading-relaxed text-muted-foreground">
                 {entry.summary}
               </p>
@@ -370,6 +429,48 @@ export function ThreadKnowledgePanel({
                     </Button>
                   </>
                 ) : null}
+                {entry.scope !== "thread" ? (
+                  <Button
+                    size="xs"
+                    variant={entry.pinned ? "secondary" : "outline"}
+                    disabled={busy}
+                    onClick={() => void handleTogglePinned(entry.id, !entry.pinned)}
+                  >
+                    {entry.pinned ? (
+                      <>
+                        <PinOffIcon className="size-3" />
+                        取消置顶
+                      </>
+                    ) : (
+                      <>
+                        <PinIcon className="size-3" />
+                        置顶常驻
+                      </>
+                    )}
+                  </Button>
+                ) : null}
+                {entry.staleSourceFiles && entry.staleSourceFiles.length > 0 ? (
+                  <>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void handleAcknowledgeFresh(entry.id)}
+                    >
+                      <CheckCheckIcon className="size-3" />
+                      确认仍有效
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void handleInspectStale(entry.id)}
+                    >
+                      <SparklesIcon className="size-3" />
+                      巡检更新
+                    </Button>
+                  </>
+                ) : null}
                 {entry.sourceThreadId && entry.sourceThreadId !== threadId ? (
                   <Button
                     size="xs"
@@ -428,7 +529,7 @@ export function ThreadKnowledgePanel({
 
         <Input
           size="sm"
-          placeholder="搜索任务黑板、项目与全局知识..."
+          placeholder="搜索正文、标题、摘要或标签..."
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.currentTarget.value)}
         />

@@ -87,6 +87,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.knowledgeDistillThread]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeReviewProposal]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeRevertHistory]: AuthOrchestrationOperateScope,
+  [WS_METHODS.knowledgeSetPinned]: AuthOrchestrationOperateScope,
+  [WS_METHODS.knowledgeAcknowledgeFresh]: AuthOrchestrationOperateScope,
+  [WS_METHODS.knowledgeInspectStale]: AuthOrchestrationOperateScope,
   [WS_METHODS.fileMetadataGenerate]: AuthOrchestrationOperateScope,
   [WS_METHODS.fileMetadataUpdateSummary]: AuthOrchestrationOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
@@ -122,7 +125,10 @@ export function clientRpcRequiredScopes(
   }
   if (method === WS_METHODS.playbooksLaunch)
     return [AuthOrchestrationOperateScope, AuthSourceControlWriteScope];
-  if (method === WS_METHODS.knowledgeMountProjectFile)
+  if (
+    method === WS_METHODS.knowledgeMountProjectFile ||
+    method === WS_METHODS.knowledgeInspectStale
+  )
     return [AuthOrchestrationOperateScope, AuthFilesystemReadScope];
   if (method === WS_METHODS.taskGraphChange && input !== undefined) {
     const { action } = decodeGraphChange(input);

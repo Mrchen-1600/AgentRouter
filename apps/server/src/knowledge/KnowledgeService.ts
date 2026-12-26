@@ -1,5 +1,6 @@
 import {
   DEFAULT_SERVER_SETTINGS,
+  type KnowledgeAcknowledgeFreshInput,
   type KnowledgeAuthorKind,
   type KnowledgeDeleteInput,
   type KnowledgeDeleteResult,
@@ -10,6 +11,8 @@ import {
   type KnowledgeEntrySummary,
   type KnowledgeHistoryEntry,
   KnowledgeHistoryId,
+  type KnowledgeInspectStaleInput,
+  type KnowledgeInspectStaleResult,
   type KnowledgeListInput,
   type KnowledgeListProposalsInput,
   type KnowledgeListProposalsResult,
@@ -29,6 +32,7 @@ import {
   type KnowledgeRevertHistoryInput,
   type KnowledgeRevertHistoryResult,
   type KnowledgeScope,
+  type KnowledgeSetPinnedInput,
   type KnowledgeUploadFileInput,
   type KnowledgeUpsertInput,
   ProjectId,
@@ -36,6 +40,8 @@ import {
   ThreadId,
 } from "@agentrouter/contracts";
 import { extractJsonObject } from "@agentrouter/shared/schemaJson";
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- File content fingerprints hash workspace files synchronously with SHA-256.
+import * as NodeCrypto from "node:crypto";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -55,6 +61,14 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import { extractQuickSummary, extractUploadedKnowledge } from "./KnowledgeAttachmentExtractor.ts";
 import {
+  assemblePromptIndex,
+  normalizeSourceFilePaths,
+  normalizeWorkspaceRelPath,
+  type PromptIndexAssemblyResult,
+  rankKnowledgeDocuments,
+  type SearchableKnowledgeDocument,
+} from "./KnowledgeRetrieval.ts";
+import {
   encodeStringArrayJson,
   renderKnowledgeMarkdownFile,
   renderScopeIndexMarkdown,
@@ -69,8 +83,14 @@ import {
 } from "./KnowledgeStore.ts";
 
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
-const DEFAULT_PROMPT_INDEX_MAX_BYTES = 2_800;
+const MAX_INDEXED_CONTENT_CHARS = 128_000;
+const MAX_FINGERPRINT_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_INSPECT_STALE_FILES = 6;
+const MAX_INSPECT_FILE_CHARS = 3_500;
+const MAX_INSPECT_TOTAL_CHARS = 16_000;
+const DEFAULT_PROMPT_INDEX_MAX_BYTES = 3_600;
 const DEFAULT_LIST_LIMIT = 200;
+const MAX_SCOPED_RETRIEVAL_ROWS = 500;
 const AUTO_MOUNT_PROJECT_DOC_CANDIDATES = ["AGENTS.md", "CLAUDE.md"] as const;
 const STALE_MTIME_GRACE_MS = 2_000;
 const MAX_SUBAGENT_BLACKBOARD_CHARS = 16_000;
@@ -115,10 +135,53 @@ export interface KnowledgeAutoEvaluationResult {
   readonly skippedReason?: string;
 }
 
-function normalizeWorkspaceRelPath(raw: string): string | null {
-  const cleaned = raw.trim().replace(/\\/g, "/").replace(/^\/+/, "");
-  if (!cleaned || cleaned.split("/").includes("..")) return null;
-  return cleaned;
+interface SourceFileFingerprint {
+  readonly sha256: string;
+  readonly mtimeMs: number;
+  readonly sizeBytes: number;
+}
+
+type SourceFileFingerprintMap = Record<string, SourceFileFingerprint>;
+
+const SourceFileFingerprintSchema = Schema.Struct({
+  sha256: Schema.String,
+  mtimeMs: Schema.Number,
+  sizeBytes: Schema.Number,
+});
+const SourceFileFingerprintMapJsonSchema = Schema.fromJsonString(
+  Schema.Record(Schema.String, SourceFileFingerprintSchema),
+);
+const encodeFingerprintsJson = Schema.encodeSync(SourceFileFingerprintMapJsonSchema);
+
+function parseFingerprintsJson(raw: string | undefined): SourceFileFingerprintMap {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const next: SourceFileFingerprintMap = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      const candidate = value as Record<string, unknown>;
+      if (
+        typeof candidate.sha256 === "string" &&
+        typeof candidate.mtimeMs === "number" &&
+        typeof candidate.sizeBytes === "number"
+      ) {
+        next[key] = {
+          sha256: candidate.sha256,
+          mtimeMs: candidate.mtimeMs,
+          sizeBytes: candidate.sizeBytes,
+        };
+      }
+    }
+    return next;
+  } catch {
+    return {};
+  }
+}
+
+function toIndexedContentText(raw: string): string {
+  return stripFrontmatter(raw).slice(0, MAX_INDEXED_CONTENT_CHARS);
 }
 
 export interface KnowledgeActor {
@@ -151,6 +214,8 @@ interface KnowledgeEntryRow {
   readonly author_label: string;
   readonly source_thread_id: string | null;
   readonly source_files_json: string;
+  readonly content_text: string;
+  readonly source_file_fingerprints_json: string;
   readonly file_path: string;
   readonly created_at: string;
   readonly updated_at: string;
@@ -280,17 +345,6 @@ function mapSqlError(operation: string) {
     });
 }
 
-function matchesQuery(entry: KnowledgeEntrySummary, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return true;
-  if (entry.title.toLowerCase().includes(needle)) return true;
-  if (entry.summary.toLowerCase().includes(needle)) return true;
-  if (entry.tags.some((tag) => tag.toLowerCase().includes(needle))) return true;
-  if (entry.mountedRelativePath?.toLowerCase().includes(needle)) return true;
-  if (entry.attachmentName?.toLowerCase().includes(needle)) return true;
-  return false;
-}
-
 export class KnowledgeService extends Context.Service<
   KnowledgeService,
   {
@@ -328,7 +382,7 @@ export class KnowledgeService extends Context.Service<
     readonly proposePromote: (
       input: KnowledgeProposePromoteInput,
       actor?: KnowledgeActor,
-      options?: { readonly deduplicatePending?: boolean },
+      options?: { readonly deduplicatePending?: boolean; readonly forcePending?: boolean },
     ) => Effect.Effect<KnowledgeProposal, KnowledgeOperationError>;
     readonly distillThread: (
       input: KnowledgeDistillThreadInput,
@@ -342,6 +396,15 @@ export class KnowledgeService extends Context.Service<
       input: KnowledgeRevertHistoryInput,
       actor?: KnowledgeActor,
     ) => Effect.Effect<KnowledgeRevertHistoryResult, KnowledgeOperationError>;
+    readonly setPinned: (
+      input: KnowledgeSetPinnedInput,
+    ) => Effect.Effect<KnowledgeEntryDetail, KnowledgeOperationError>;
+    readonly acknowledgeFresh: (
+      input: KnowledgeAcknowledgeFreshInput,
+    ) => Effect.Effect<KnowledgeEntryDetail, KnowledgeOperationError>;
+    readonly inspectStale: (
+      input: KnowledgeInspectStaleInput,
+    ) => Effect.Effect<KnowledgeInspectStaleResult, KnowledgeOperationError>;
     readonly recordSubagentRunToBlackboard: (input: {
       readonly cwd: string;
       readonly threadId: ThreadId;
@@ -358,9 +421,21 @@ export class KnowledgeService extends Context.Service<
       readonly threadId: ThreadId;
       readonly goal: string;
     }) => Effect.Effect<KnowledgeAutoEvaluationResult>;
+    readonly buildTurnPromptContext: (input: {
+      readonly projectId: ProjectId | null;
+      readonly threadId: ThreadId | null;
+      readonly promptText?: string;
+      readonly mentionedPaths?: ReadonlyArray<string>;
+      readonly touchedPaths?: ReadonlyArray<string>;
+      readonly alreadyDeliveredVersions?: ReadonlyMap<string, string>;
+      readonly maxBytes?: number;
+    }) => Effect.Effect<PromptIndexAssemblyResult>;
     readonly buildPromptIndex: (input: {
       readonly projectId: ProjectId | null;
       readonly threadId: ThreadId | null;
+      readonly promptText?: string;
+      readonly mentionedPaths?: ReadonlyArray<string>;
+      readonly touchedPaths?: ReadonlyArray<string>;
       readonly maxBytes?: number;
     }) => Effect.Effect<string>;
   }
@@ -377,6 +452,10 @@ const make = Effect.gen(function* () {
   const textGeneration = yield* Effect.serviceOption(TextGeneration.TextGeneration);
   const random = yield* SecureRandom.SecureRandom;
   const dismissedAutoMountKeys = new Set<string>();
+  const mountedContentSyncCache = new Map<
+    string,
+    { readonly mtimeMs: number; readonly sizeBytes: number }
+  >();
 
   const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
   const nextToken = (prefix: string) =>
@@ -550,8 +629,68 @@ const make = Effect.gen(function* () {
     return historyId;
   });
 
+  const resolveWorkspaceRoot = Effect.fn("KnowledgeService.resolveWorkspaceRoot")(function* (
+    projectId: ProjectId,
+    workspaceRootByProject: Map<ProjectId, string | null>,
+  ) {
+    let workspaceRoot = workspaceRootByProject.get(projectId);
+    if (workspaceRoot === undefined) {
+      const projectOpt = yield* projectService
+        .getById(projectId)
+        .pipe(Effect.orElseSucceed(() => Option.none()));
+      workspaceRoot = Option.isSome(projectOpt) ? projectOpt.value.workspaceRoot : null;
+      workspaceRootByProject.set(projectId, workspaceRoot);
+    }
+    return workspaceRoot;
+  });
+
+  const computeFileFingerprint = Effect.fn("KnowledgeService.computeFileFingerprint")(function* (
+    absolutePath: string,
+  ): Effect.fn.Return<SourceFileFingerprint | null> {
+    const stat = yield* fs.stat(absolutePath).pipe(Effect.orElseSucceed(() => null));
+    if (!stat || stat.type !== "File") return null;
+    const sizeBytes = Number(stat.size);
+    const mtimeMs = Option.isSome(stat.mtime) ? stat.mtime.value.getTime() : 0;
+    if (sizeBytes > MAX_FINGERPRINT_FILE_BYTES) {
+      const sha256 = NodeCrypto.createHash("sha256")
+        .update(`oversized:${sizeBytes}:${mtimeMs}`)
+        .digest("hex");
+      return { sha256, mtimeMs, sizeBytes };
+    }
+    const bytes = yield* fs.readFile(absolutePath).pipe(Effect.orElseSucceed(() => null));
+    if (!bytes) return null;
+    const sha256 = NodeCrypto.createHash("sha256").update(bytes).digest("hex");
+    return { sha256, mtimeMs, sizeBytes };
+  });
+
+  const captureSourceFileFingerprints = Effect.fn("KnowledgeService.captureSourceFileFingerprints")(
+    function* (
+      projectId: ProjectId | null,
+      sourceFiles: readonly string[],
+      workspaceRootByProject = new Map<ProjectId, string | null>(),
+    ): Effect.fn.Return<SourceFileFingerprintMap> {
+      if (!projectId || sourceFiles.length === 0) return {};
+      const workspaceRoot = yield* resolveWorkspaceRoot(projectId, workspaceRootByProject);
+      if (!workspaceRoot) return {};
+      const fingerprints: SourceFileFingerprintMap = {};
+      for (const rawFile of sourceFiles.slice(0, 20)) {
+        const rel = normalizeWorkspaceRelPath(rawFile);
+        if (!rel) continue;
+        const candidate = path.resolve(workspaceRoot, rel);
+        const relFromRoot = path.relative(workspaceRoot, candidate);
+        if (relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) continue;
+        const fp = yield* computeFileFingerprint(candidate);
+        if (fp) {
+          fingerprints[rel] = fp;
+        }
+      }
+      return fingerprints;
+    },
+  );
+
   const computeStaleSourceFiles = Effect.fn("KnowledgeService.computeStaleSourceFiles")(function* (
     entry: KnowledgeEntrySummary,
+    recordedFingerprintsRaw: string | undefined,
     workspaceRootByProject: Map<ProjectId, string | null>,
   ) {
     if (
@@ -562,17 +701,12 @@ const make = Effect.gen(function* () {
     ) {
       return [] as string[];
     }
-    let workspaceRoot = workspaceRootByProject.get(entry.projectId);
-    if (workspaceRoot === undefined) {
-      const projectOpt = yield* projectService
-        .getById(entry.projectId)
-        .pipe(Effect.orElseSucceed(() => Option.none()));
-      workspaceRoot = Option.isSome(projectOpt) ? projectOpt.value.workspaceRoot : null;
-      workspaceRootByProject.set(entry.projectId, workspaceRoot);
-    }
+    const workspaceRoot = yield* resolveWorkspaceRoot(entry.projectId, workspaceRootByProject);
     if (!workspaceRoot) return [] as string[];
     const updatedMs = Date.parse(entry.updatedAt);
-    if (!Number.isFinite(updatedMs)) return [] as string[];
+    const recorded = parseFingerprintsJson(recordedFingerprintsRaw);
+    const nextFingerprints: SourceFileFingerprintMap = { ...recorded };
+    let fingerprintsDirty = false;
 
     const stale: string[] = [];
     for (const rawFile of entry.sourceFiles.slice(0, 20)) {
@@ -582,35 +716,197 @@ const make = Effect.gen(function* () {
       const relFromRoot = path.relative(workspaceRoot, candidate);
       if (relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) continue;
       const stat = yield* fs.stat(candidate).pipe(Effect.orElseSucceed(() => null));
-      if (!stat) {
+      if (!stat || stat.type !== "File") {
         stale.push(rel);
         continue;
       }
-      const mtimeOpt = stat.mtime;
-      if (Option.isSome(mtimeOpt) && mtimeOpt.value.getTime() > updatedMs + STALE_MTIME_GRACE_MS) {
+      const statSize = Number(stat.size);
+      const statMtimeMs = Option.isSome(stat.mtime) ? stat.mtime.value.getTime() : 0;
+      const previous = recorded[rel];
+
+      if (previous) {
+        if (Math.abs(statMtimeMs - previous.mtimeMs) <= 1 && statSize === previous.sizeBytes) {
+          continue;
+        }
+        const current = yield* computeFileFingerprint(candidate);
+        if (!current) {
+          stale.push(rel);
+          continue;
+        }
+        if (current.sha256 === previous.sha256) {
+          // Content is unchanged (e.g. branch checkout touched mtime); refresh cached stat.
+          nextFingerprints[rel] = current;
+          fingerprintsDirty = true;
+          continue;
+        }
         stale.push(rel);
+        continue;
+      }
+
+      if (Number.isFinite(updatedMs) && statMtimeMs > updatedMs + STALE_MTIME_GRACE_MS) {
+        stale.push(rel);
+        continue;
+      }
+
+      // Lazily record baseline fingerprint for pre-087 entries that are still fresh.
+      const baseline = yield* computeFileFingerprint(candidate);
+      if (baseline) {
+        nextFingerprints[rel] = baseline;
+        fingerprintsDirty = true;
       }
     }
+
+    if (fingerprintsDirty) {
+      yield* sql`
+        UPDATE knowledge_entries
+        SET source_file_fingerprints_json = ${encodeFingerprintsJson(nextFingerprints)}
+        WHERE id = ${entry.id}
+      `.pipe(Effect.ignore);
+    }
+
     return stale;
   });
 
   const attachStaleSourceFiles = Effect.fn("KnowledgeService.attachStaleSourceFiles")(function* (
-    entries: readonly KnowledgeEntrySummary[],
+    items: readonly { readonly row: KnowledgeEntryRow; readonly entry: KnowledgeEntrySummary }[],
+    workspaceRootByProject = new Map<ProjectId, string | null>(),
   ) {
-    const workspaceRootByProject = new Map<ProjectId, string | null>();
     return yield* Effect.forEach(
-      entries,
-      Effect.fnUntraced(function* (entry) {
-        const stale = yield* computeStaleSourceFiles(entry, workspaceRootByProject);
+      items,
+      Effect.fnUntraced(function* ({ row, entry }) {
+        const stale = yield* computeStaleSourceFiles(
+          entry,
+          row.source_file_fingerprints_json,
+          workspaceRootByProject,
+        );
         return stale.length > 0 ? { ...entry, staleSourceFiles: stale } : entry;
       }),
     );
   });
 
+  const resolveSearchableContent = Effect.fn("KnowledgeService.resolveSearchableContent")(
+    function* (
+      row: KnowledgeEntryRow,
+      summary: KnowledgeEntrySummary,
+      workspaceRootByProject: Map<ProjectId, string | null>,
+    ) {
+      if (summary.kind === "mounted-file" && summary.projectId && summary.mountedRelativePath) {
+        const workspaceRoot = yield* resolveWorkspaceRoot(
+          summary.projectId,
+          workspaceRootByProject,
+        );
+        if (workspaceRoot) {
+          const resolved = yield* resolveMountedWorkspaceFile(
+            fs,
+            path,
+            workspaceRoot,
+            summary.mountedRelativePath,
+          ).pipe(Effect.option);
+          if (Option.isSome(resolved)) {
+            const stat = yield* fs
+              .stat(resolved.value.absolutePath)
+              .pipe(Effect.orElseSucceed(() => null));
+            if (stat && stat.type === "File") {
+              const sizeBytes = Number(stat.size);
+              const mtimeMs = Option.isSome(stat.mtime) ? stat.mtime.value.getTime() : 0;
+              const cached = mountedContentSyncCache.get(summary.id);
+              if (
+                cached &&
+                row.content_text.length > 0 &&
+                Math.abs(cached.mtimeMs - mtimeMs) <= 1 &&
+                cached.sizeBytes === sizeBytes
+              ) {
+                return row.content_text;
+              }
+              const liveContent = yield* fs
+                .readFileString(resolved.value.absolutePath)
+                .pipe(Effect.orElseSucceed(() => null as string | null));
+              if (liveContent !== null) {
+                const indexed = toIndexedContentText(liveContent);
+                mountedContentSyncCache.set(summary.id, { mtimeMs, sizeBytes });
+                if (indexed !== row.content_text) {
+                  yield* sql`
+                    UPDATE knowledge_entries SET content_text = ${indexed} WHERE id = ${summary.id}
+                  `.pipe(Effect.ignore);
+                }
+                return indexed;
+              }
+            }
+          }
+        }
+      }
+
+      if (row.content_text.length > 0) {
+        return row.content_text;
+      }
+
+      const raw = yield* fs.readFileString(summary.filePath).pipe(Effect.orElseSucceed(() => ""));
+      const indexed = toIndexedContentText(raw);
+      if (indexed.length > 0) {
+        yield* sql`
+          UPDATE knowledge_entries SET content_text = ${indexed} WHERE id = ${summary.id}
+        `.pipe(Effect.ignore);
+      }
+      return indexed;
+    },
+  );
+
+  const loadScopedRows = Effect.fn("KnowledgeService.loadScopedRows")(function* (input: {
+    readonly scopeFilter: "all" | KnowledgeScope;
+    readonly projectId: ProjectId | null;
+    readonly resolvedRootThreadId: ThreadId | null;
+    readonly operation: string;
+    readonly rowCap?: number;
+  }) {
+    const cap = input.rowCap ?? MAX_SCOPED_RETRIEVAL_ROWS;
+    if (input.scopeFilter === "global") {
+      return yield* sql<KnowledgeEntryRow>`
+        SELECT * FROM knowledge_entries
+        WHERE scope = 'global'
+        ORDER BY pinned DESC, updated_at DESC
+        LIMIT ${cap}
+      `.pipe(Effect.mapError(mapSqlError(input.operation)));
+    }
+    if (input.scopeFilter === "project") {
+      return yield* (
+        input.projectId === null
+          ? sql<KnowledgeEntryRow>`
+              SELECT * FROM knowledge_entries
+              WHERE scope = 'project'
+              ORDER BY pinned DESC, updated_at DESC
+              LIMIT ${cap}
+            `
+          : sql<KnowledgeEntryRow>`
+              SELECT * FROM knowledge_entries
+              WHERE scope = 'project' AND project_id = ${input.projectId}
+              ORDER BY pinned DESC, updated_at DESC
+              LIMIT ${cap}
+            `
+      ).pipe(Effect.mapError(mapSqlError(input.operation)));
+    }
+    if (input.scopeFilter === "thread") {
+      if (input.resolvedRootThreadId === null) return [] as KnowledgeEntryRow[];
+      return yield* sql<KnowledgeEntryRow>`
+        SELECT * FROM knowledge_entries
+        WHERE scope = 'thread' AND thread_id = ${input.resolvedRootThreadId}
+        ORDER BY pinned DESC, updated_at DESC
+        LIMIT ${cap}
+      `.pipe(Effect.mapError(mapSqlError(input.operation)));
+    }
+    return yield* sql<KnowledgeEntryRow>`
+      SELECT * FROM knowledge_entries
+      WHERE scope = 'global'
+         OR (scope = 'project' AND (${input.projectId} IS NULL OR project_id = ${input.projectId}))
+         OR (scope = 'thread' AND ${input.resolvedRootThreadId} IS NOT NULL AND thread_id = ${input.resolvedRootThreadId})
+      ORDER BY pinned DESC, updated_at DESC
+      LIMIT ${cap}
+    `.pipe(Effect.mapError(mapSqlError(input.operation)));
+  });
+
   const read: KnowledgeService["Service"]["read"] = Effect.fn("KnowledgeService.read")(
     function* (input, callerThreadId) {
       const row = yield* loadEntryRow(input.entryId, "read");
-      const [summary] = yield* attachStaleSourceFiles([rowToEntrySummary(row)]);
+      const [summary] = yield* attachStaleSourceFiles([{ row, entry: rowToEntrySummary(row) }]);
       const resolvedSummary = summary!;
       if (
         callerThreadId &&
@@ -706,6 +1002,7 @@ const make = Effect.gen(function* () {
     readonly sourceThreadId: ThreadId | null;
     readonly sourceFiles: readonly string[];
     readonly historyAction: KnowledgeHistoryEntry["action"];
+    readonly indexedContent?: string;
   }) {
     const timestamp = yield* nowIso;
     const existingRow =
@@ -725,7 +1022,7 @@ const make = Effect.gen(function* () {
     const threadId = existingSummary ? existingSummary.threadId : input.threadId;
     const createdAt = existingSummary ? existingSummary.createdAt : timestamp;
     const normalizedTags = normalizeTags(input.tags);
-    const normalizedSourceFiles = normalizeTags(input.sourceFiles);
+    const normalizedSourceFiles = normalizeSourceFilePaths(input.sourceFiles);
     const computedSummary = input.summary.trim() || extractQuickSummary(input.title, input.content);
 
     const filePath = existingSummary
@@ -737,6 +1034,11 @@ const make = Effect.gen(function* () {
           threadId,
           entryId,
         });
+
+    const resolvedSourceFiles =
+      normalizedSourceFiles.length > 0
+        ? normalizedSourceFiles
+        : normalizeSourceFilePaths(existingSummary?.sourceFiles);
 
     const summaryRecord: Omit<KnowledgeEntrySummary, "filePath"> = {
       id: entryId,
@@ -755,10 +1057,7 @@ const make = Effect.gen(function* () {
       authorKind: input.actor.kind,
       authorLabel: input.actor.label,
       sourceThreadId: input.sourceThreadId ?? existingSummary?.sourceThreadId ?? null,
-      sourceFiles:
-        normalizedSourceFiles.length > 0
-          ? normalizedSourceFiles
-          : (existingSummary?.sourceFiles ?? []),
+      sourceFiles: resolvedSourceFiles,
       createdAt,
       updatedAt: timestamp,
     };
@@ -768,6 +1067,12 @@ const make = Effect.gen(function* () {
 
     const tagsJson = encodeStringArrayJson(summaryRecord.tags);
     const sourceFilesJson = encodeStringArrayJson(summaryRecord.sourceFiles);
+    const indexedContentText = toIndexedContentText(input.indexedContent ?? input.content);
+    const fingerprints =
+      scope === "project" && input.kind !== "mounted-file" && resolvedSourceFiles.length > 0
+        ? yield* captureSourceFileFingerprints(projectId, resolvedSourceFiles)
+        : {};
+    const fingerprintsJson = encodeFingerprintsJson(fingerprints);
 
     if (existingSummary) {
       yield* sql`
@@ -785,6 +1090,8 @@ const make = Effect.gen(function* () {
             author_label = ${summaryRecord.authorLabel},
             source_thread_id = ${summaryRecord.sourceThreadId},
             source_files_json = ${sourceFilesJson},
+            content_text = ${indexedContentText},
+            source_file_fingerprints_json = ${fingerprintsJson},
             updated_at = ${timestamp}
         WHERE id = ${entryId}
       `.pipe(Effect.mapError(mapSqlError("upsert")));
@@ -794,12 +1101,14 @@ const make = Effect.gen(function* () {
           id, scope, project_id, thread_id, title, summary, kind,
           mounted_relative_path, attachment_name, attachment_mime_type, attachment_size_bytes,
           tags_json, pinned, author_kind, author_label, source_thread_id, source_files_json,
+          content_text, source_file_fingerprints_json,
           file_path, created_at, updated_at
         )
         VALUES (
           ${entryId}, ${scope}, ${projectId}, ${threadId}, ${summaryRecord.title}, ${summaryRecord.summary}, ${summaryRecord.kind},
           ${summaryRecord.mountedRelativePath}, ${summaryRecord.attachmentName}, ${summaryRecord.attachmentMimeType}, ${summaryRecord.attachmentSizeBytes},
           ${tagsJson}, ${summaryRecord.pinned ? 1 : 0}, ${summaryRecord.authorKind}, ${summaryRecord.authorLabel}, ${summaryRecord.sourceThreadId}, ${sourceFilesJson},
+          ${indexedContentText}, ${fingerprintsJson},
           ${filePath}, ${createdAt}, ${timestamp}
         )
       `.pipe(Effect.mapError(mapSqlError("upsert")));
@@ -887,6 +1196,7 @@ const make = Effect.gen(function* () {
           sourceThreadId: null,
           sourceFiles: [candidate],
           historyAction: "create",
+          indexedContent: liveContent,
         }).pipe(Effect.ignore);
       }
     },
@@ -911,35 +1221,64 @@ const make = Effect.gen(function* () {
         yield* ensureAutoMountedProjectDocs(projectId);
       }
 
-      const rows = yield* sql<KnowledgeEntryRow>`
-      SELECT * FROM knowledge_entries
-      ORDER BY pinned DESC, updated_at DESC
-    `.pipe(Effect.mapError(mapSqlError("list")));
-
-      const filtered = rows
-        .map(rowToEntrySummary)
-        .filter((entry) => {
-          if (scopeFilter === "global") return entry.scope === "global";
-          if (scopeFilter === "project") {
-            return (
-              entry.scope === "project" && (projectId === null || entry.projectId === projectId)
-            );
-          }
-          if (scopeFilter === "thread") {
-            return (
-              entry.scope === "thread" &&
-              resolvedRootThreadId !== null &&
-              entry.threadId === resolvedRootThreadId
-            );
-          }
-          if (entry.scope === "global") return true;
-          if (entry.scope === "project") return projectId === null || entry.projectId === projectId;
-          return resolvedRootThreadId !== null && entry.threadId === resolvedRootThreadId;
-        })
-        .filter((entry) => matchesQuery(entry, input.query ?? ""));
-
       const limit = input.limit && input.limit > 0 ? input.limit : DEFAULT_LIST_LIMIT;
-      const entries = yield* attachStaleSourceFiles(filtered.slice(0, limit));
+      const query = input.query?.trim() ?? "";
+      const paths = normalizeSourceFilePaths(input.paths);
+      const useRetrieval = query.length > 0 || paths.length > 0;
+      const workspaceRootByProject = new Map<ProjectId, string | null>();
+
+      const rows = yield* loadScopedRows({
+        scopeFilter,
+        projectId,
+        resolvedRootThreadId,
+        operation: "list",
+        rowCap: useRetrieval
+          ? MAX_SCOPED_RETRIEVAL_ROWS
+          : Math.min(limit, MAX_SCOPED_RETRIEVAL_ROWS),
+      });
+
+      let entries: KnowledgeEntrySummary[];
+      if (!useRetrieval) {
+        const mapped = rows.slice(0, limit).map((row) => ({
+          row,
+          entry: rowToEntrySummary(row),
+        }));
+        entries = yield* attachStaleSourceFiles(mapped, workspaceRootByProject);
+      } else {
+        const rowById = new Map<string, KnowledgeEntryRow>();
+        const searchableDocs: SearchableKnowledgeDocument[] = yield* Effect.forEach(
+          rows,
+          Effect.fnUntraced(function* (row) {
+            const entry = rowToEntrySummary(row);
+            rowById.set(entry.id, row);
+            const contentText = yield* resolveSearchableContent(row, entry, workspaceRootByProject);
+            return { entry, contentText };
+          }),
+        );
+
+        const ranked = rankKnowledgeDocuments(searchableDocs, {
+          query,
+          paths,
+          requireMatch: true,
+        }).slice(0, limit);
+
+        const withStale = yield* attachStaleSourceFiles(
+          ranked.map((item) => ({
+            row: rowById.get(item.entry.id)!,
+            entry: item.entry,
+          })),
+          workspaceRootByProject,
+        );
+
+        entries = withStale.map((entry, idx) => {
+          const hit = ranked[idx]!;
+          return {
+            ...entry,
+            ...(hit.matchSnippet ? { matchSnippet: hit.matchSnippet } : {}),
+            ...(hit.score > 0 ? { relevanceScore: hit.score } : {}),
+          };
+        });
+      }
 
       const pendingRows = yield* sql<{ readonly count: number }>`
       SELECT COUNT(*) as count FROM knowledge_proposals
@@ -1178,6 +1517,7 @@ const make = Effect.gen(function* () {
       sourceThreadId: null,
       sourceFiles: [resolved.normalizedRelativePath],
       historyAction: existing ? "update" : "create",
+      indexedContent: liveContent,
     });
     return result.detail;
   });
@@ -1392,7 +1732,8 @@ const make = Effect.gen(function* () {
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.orElseSucceed(() => ({ knowledgeAutoApprovePromote: false })),
     );
-    const shouldAutoApprove = settings.knowledgeAutoApprovePromote === true;
+    const shouldAutoApprove =
+      options?.forcePending !== true && settings.knowledgeAutoApprovePromote === true;
 
     let status: KnowledgeProposalStatus = "pending";
     let appliedEntryId: KnowledgeEntryId | null = null;
@@ -1560,6 +1901,48 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const listRelevantCatalog = Effect.fn("KnowledgeService.listRelevantCatalog")(function* (input: {
+    readonly scope: KnowledgePromoteTargetScope;
+    readonly projectId: ProjectId | null;
+    readonly query?: string;
+    readonly paths?: readonly string[];
+    readonly limit: number;
+  }) {
+    const workspaceRootByProject = new Map<ProjectId, string | null>();
+    const rows = yield* loadScopedRows({
+      scopeFilter: input.scope,
+      projectId: input.scope === "project" ? input.projectId : null,
+      resolvedRootThreadId: null,
+      operation: "listRelevantCatalog",
+      rowCap: MAX_SCOPED_RETRIEVAL_ROWS,
+    });
+    if (rows.length === 0) return [] as KnowledgeEntrySummary[];
+
+    const rowById = new Map<string, KnowledgeEntryRow>();
+    const docs: SearchableKnowledgeDocument[] = yield* Effect.forEach(
+      rows,
+      Effect.fnUntraced(function* (row) {
+        const entry = rowToEntrySummary(row);
+        rowById.set(entry.id, row);
+        const contentText = yield* resolveSearchableContent(row, entry, workspaceRootByProject);
+        return { entry, contentText };
+      }),
+    );
+    const ranked = rankKnowledgeDocuments(docs, {
+      query: input.query,
+      paths: input.paths,
+      requireMatch: false,
+    }).slice(0, input.limit);
+
+    return yield* attachStaleSourceFiles(
+      ranked.map((item) => ({
+        row: rowById.get(item.entry.id)!,
+        entry: item.entry,
+      })),
+      workspaceRootByProject,
+    );
+  });
+
   const distillThread: KnowledgeService["Service"]["distillThread"] = Effect.fn(
     "KnowledgeService.distillThread",
   )(function* (input, actor = USER_ACTOR) {
@@ -1579,11 +1962,6 @@ const make = Effect.gen(function* () {
       threadId: rootThreadId,
       limit: 30,
     });
-    const existingTargetEntries = yield* list({
-      scope: targetScope,
-      projectId: targetScope === "project" ? input.projectId : null,
-      limit: 40,
-    });
     const distillCtx = yield* collectThreadDistillContext(rootThreadId, workspaceRoot);
 
     const blackboardBlocks: string[] = [];
@@ -1594,10 +1972,26 @@ const make = Effect.gen(function* () {
       );
     }
 
-    const combinedSourceFiles = normalizeTags([
+    const combinedSourceFiles = normalizeSourceFilePaths([
       ...threadEntriesResult.entries.flatMap((entry) => entry.sourceFiles),
       ...distillCtx.touchedFiles,
     ]);
+    const catalogQuery = [
+      threadTitle,
+      ...threadEntriesResult.entries.map((entry) => entry.title),
+      distillCtx.transcript.slice(0, 600),
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const existingTargetEntries = {
+      entries: yield* listRelevantCatalog({
+        scope: targetScope,
+        projectId: targetScope === "project" ? input.projectId : null,
+        query: catalogQuery,
+        paths: combinedSourceFiles,
+        limit: 25,
+      }),
+    };
 
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.orElseSucceed(() => ({ textGenerationModelSelection: null })),
@@ -1910,17 +2304,6 @@ const make = Effect.gen(function* () {
       return { evaluated: false, createdOrUpdatedProposals: 0, skippedReason: "empty_run" };
     }
 
-    const projectEntriesResult = yield* list({
-      scope: "project",
-      projectId,
-      limit: 40,
-    }).pipe(
-      Effect.orElseSucceed((): KnowledgeListResult => ({
-        entries: [],
-        pendingProposalCount: 0,
-        resolvedRootThreadId: null,
-      })),
-    );
     const threadEntriesResult = yield* list({
       scope: "thread",
       projectId,
@@ -1940,8 +2323,16 @@ const make = Effect.gen(function* () {
     let evaluated = false;
 
     if (hooks.knowledgeAutoRefreshStale && runTouchedFiles.length > 0) {
+      const allProjectRows = yield* loadScopedRows({
+        scopeFilter: "project",
+        projectId,
+        resolvedRootThreadId: null,
+        operation: "evaluateRunForKnowledge",
+        rowCap: MAX_SCOPED_RETRIEVAL_ROWS,
+      }).pipe(Effect.orElseSucceed(() => [] as KnowledgeEntryRow[]));
       const touchedSet = new Set(runTouchedFiles);
-      const affectedEntries = projectEntriesResult.entries
+      const affectedEntries = allProjectRows
+        .map(rowToEntrySummary)
         .filter(
           (entry) =>
             entry.kind !== "mounted-file" &&
@@ -2078,19 +2469,28 @@ const make = Effect.gen(function* () {
       );
     }
 
-    const existingCatalog = projectEntriesResult.entries
+    const combinedSourceFiles = normalizeSourceFilePaths([
+      ...runTouchedFiles,
+      ...threadEntriesResult.entries.flatMap((entry) => entry.sourceFiles),
+      ...distillCtx.touchedFiles,
+    ]);
+    const relevantProjectEntries = yield* listRelevantCatalog({
+      scope: "project",
+      projectId,
+      query: [threadTitle, userPrompt.slice(0, 600), assistantReply.slice(0, 600)]
+        .filter(Boolean)
+        .join("\n"),
+      paths: combinedSourceFiles,
+      limit: 25,
+    }).pipe(Effect.orElseSucceed(() => [] as KnowledgeEntrySummary[]));
+
+    const existingCatalog = relevantProjectEntries
       .filter((entry) => entry.kind !== "mounted-file")
       .map(
         (entry) =>
           `- id=${entry.id} | title=${entry.title} | summary=${entry.summary}${entry.staleSourceFiles?.length ? ` | stale=${entry.staleSourceFiles.join(",")}` : ""}`,
       )
       .join("\n");
-
-    const combinedSourceFiles = normalizeTags([
-      ...runTouchedFiles,
-      ...threadEntriesResult.entries.flatMap((entry) => entry.sourceFiles),
-      ...distillCtx.touchedFiles,
-    ]);
 
     const autoPrompt = [
       "你是项目知识库守门员。请严格评估本轮对话是否产生了值得沉淀到【项目级长期知识库】的结论。",
@@ -2139,7 +2539,7 @@ const make = Effect.gen(function* () {
     const validTargetId =
       parsed.mode === "update" &&
       parsed.targetEntryId &&
-      projectEntriesResult.entries.some(
+      relevantProjectEntries.some(
         (entry) => entry.id === parsed.targetEntryId && entry.kind !== "mounted-file",
       )
         ? KnowledgeEntryId.make(parsed.targetEntryId)
@@ -2210,17 +2610,18 @@ const make = Effect.gen(function* () {
         };
       }
 
-      const projectEntriesResult = yield* list({
+      const combinedSourceFiles = normalizeSourceFilePaths(
+        threadEntriesResult.entries.flatMap((entry) => entry.sourceFiles),
+      );
+      const relevantProjectEntries = yield* listRelevantCatalog({
         scope: "project",
         projectId: input.projectId,
-        limit: 40,
-      }).pipe(
-        Effect.orElseSucceed((): KnowledgeListResult => ({
-          entries: [],
-          pendingProposalCount: 0,
-          resolvedRootThreadId: null,
-        })),
-      );
+        query: [input.goal, ...threadEntriesResult.entries.map((entry) => entry.title)]
+          .filter(Boolean)
+          .join("\n"),
+        paths: combinedSourceFiles,
+        limit: 25,
+      }).pipe(Effect.orElseSucceed(() => [] as KnowledgeEntrySummary[]));
       const blackboardBlocks: string[] = [];
       for (const entry of threadEntriesResult.entries.slice(0, 12)) {
         const detail = yield* read({ entryId: entry.id, maxChars: 2_000 }).pipe(
@@ -2232,13 +2633,10 @@ const make = Effect.gen(function* () {
         );
       }
 
-      const existingCatalog = projectEntriesResult.entries
+      const existingCatalog = relevantProjectEntries
         .filter((entry) => entry.kind !== "mounted-file")
         .map((entry) => `- id=${entry.id} | title=${entry.title} | summary=${entry.summary}`)
         .join("\n");
-      const combinedSourceFiles = normalizeTags(
-        threadEntriesResult.entries.flatMap((entry) => entry.sourceFiles),
-      );
 
       const customInstructions = hooks.knowledgeAutoDistillInstructions.trim();
       const prompt = [
@@ -2281,7 +2679,7 @@ const make = Effect.gen(function* () {
       const validTargetId =
         parsed.mode === "update" &&
         parsed.targetEntryId &&
-        projectEntriesResult.entries.some(
+        relevantProjectEntries.some(
           (entry) => entry.id === parsed.targetEntryId && entry.kind !== "mounted-file",
         )
           ? KnowledgeEntryId.make(parsed.targetEntryId)
@@ -2450,65 +2848,291 @@ const make = Effect.gen(function* () {
     return { reverted: true, deletedEntryId: null, entry: applied.detail };
   });
 
+  const setPinned: KnowledgeService["Service"]["setPinned"] = Effect.fn(
+    "KnowledgeService.setPinned",
+  )(function* (input) {
+    const row = yield* loadEntryRow(input.entryId, "setPinned");
+    const summary = rowToEntrySummary(row);
+    if (summary.pinned !== input.pinned) {
+      yield* sql`
+        UPDATE knowledge_entries
+        SET pinned = ${input.pinned ? 1 : 0}
+        WHERE id = ${summary.id}
+      `.pipe(Effect.mapError(mapSqlError("setPinned")));
+
+      const rawDisk = yield* fs
+        .readFileString(summary.filePath)
+        .pipe(Effect.orElseSucceed(() => null));
+      if (rawDisk !== null) {
+        const { filePath: _filePath, ...metaWithoutPath } = summary;
+        const rewritten = renderKnowledgeMarkdownFile(
+          { ...metaWithoutPath, pinned: input.pinned },
+          stripFrontmatter(rawDisk),
+        );
+        yield* writeKnowledgeFile(fs, path, summary.filePath, rewritten).pipe(Effect.ignore);
+      }
+      yield* refreshScopeIndexFile({
+        scope: summary.scope,
+        projectId: summary.projectId,
+        threadId: summary.threadId,
+      });
+    }
+    return yield* read({ entryId: summary.id });
+  });
+
+  const acknowledgeFresh: KnowledgeService["Service"]["acknowledgeFresh"] = Effect.fn(
+    "KnowledgeService.acknowledgeFresh",
+  )(function* (input) {
+    const row = yield* loadEntryRow(input.entryId, "acknowledgeFresh");
+    const summary = rowToEntrySummary(row);
+    if (
+      summary.scope === "project" &&
+      summary.projectId !== null &&
+      summary.kind !== "mounted-file" &&
+      summary.sourceFiles.length > 0
+    ) {
+      const fingerprints = yield* captureSourceFileFingerprints(
+        summary.projectId,
+        summary.sourceFiles,
+      );
+      yield* sql`
+        UPDATE knowledge_entries
+        SET source_file_fingerprints_json = ${encodeFingerprintsJson(fingerprints)}
+        WHERE id = ${summary.id}
+      `.pipe(Effect.mapError(mapSqlError("acknowledgeFresh")));
+    }
+    return yield* read({ entryId: summary.id });
+  });
+
+  const inspectStale: KnowledgeService["Service"]["inspectStale"] = Effect.fn(
+    "KnowledgeService.inspectStale",
+  )(function* (input) {
+    const row = yield* loadEntryRow(input.entryId, "inspectStale");
+    const summary = rowToEntrySummary(row);
+    if (
+      summary.scope !== "project" ||
+      summary.projectId === null ||
+      summary.kind === "mounted-file" ||
+      summary.sourceFiles.length === 0
+    ) {
+      return {
+        entryId: summary.id,
+        outcome: "no_stale_files",
+        reason: "当前知识条目未绑定可巡检的工作区源文件。",
+        proposal: null,
+      };
+    }
+
+    const workspaceRootByProject = new Map<ProjectId, string | null>();
+    const staleFiles = yield* computeStaleSourceFiles(
+      summary,
+      row.source_file_fingerprints_json,
+      workspaceRootByProject,
+    );
+    if (staleFiles.length === 0) {
+      return {
+        entryId: summary.id,
+        outcome: "no_stale_files",
+        reason: "所有关联源文件内容与记录指纹一致，无需更新。",
+        proposal: null,
+      };
+    }
+
+    const { hooks, modelSelection } = yield* resolveAutomationHooksAndModel(summary.projectId);
+    if (Option.isNone(textGeneration) || modelSelection === null) {
+      return yield* new KnowledgeOperationError({
+        operation: "inspectStale",
+        reason: "generation_failed",
+        detail: "未配置可用的文本生成模型，请在设置中配置后再发起巡检。",
+      });
+    }
+
+    const workspaceRoot = yield* resolveWorkspaceRoot(summary.projectId, workspaceRootByProject);
+    if (!workspaceRoot) {
+      return yield* new KnowledgeOperationError({
+        operation: "inspectStale",
+        reason: "not_found",
+        detail: "未找到关联项目的工作区目录。",
+      });
+    }
+
+    const fileSections: string[] = [];
+    let totalChars = 0;
+    for (const rel of staleFiles.slice(0, MAX_INSPECT_STALE_FILES)) {
+      if (totalChars >= MAX_INSPECT_TOTAL_CHARS) break;
+      const candidate = path.resolve(workspaceRoot, rel);
+      const relFromRoot = path.relative(workspaceRoot, candidate);
+      if (relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) continue;
+      const fileText = yield* fs
+        .readFileString(candidate)
+        .pipe(Effect.orElseSucceed(() => null as string | null));
+      if (fileText === null) {
+        fileSections.push(`### ${rel}\n[文件已在工作区中删除或移动]`);
+        continue;
+      }
+      const remaining = Math.min(MAX_INSPECT_FILE_CHARS, MAX_INSPECT_TOTAL_CHARS - totalChars);
+      const snippet =
+        fileText.length > remaining
+          ? `${fileText.slice(0, remaining)}\n...(已截断，共 ${fileText.length} 字符)`
+          : fileText;
+      totalChars += snippet.length;
+      fileSections.push(`### ${rel}\n\`\`\`\n${snippet}\n\`\`\``);
+    }
+
+    const currentContent = yield* readEntryContent(summary);
+    const customInstructions = hooks.knowledgeAutoDistillInstructions.trim();
+    const inspectPrompt = [
+      "你是项目知识库巡检专家。请严格对照【变更后的工作区源文件内容】，核查这条已有项目知识是否真的过时并需要更新。",
+      "硬性原则：",
+      "1. 只能基于下面提供的真实源文件内容做判断，严禁编造未在文件中出现的代码或行为。",
+      '2. 如果源文件的变化只是注释、格式、日志或局部实现细节，未改变文档中记录的架构边界、接口契约、配置或业务规则，必须输出 {"shouldExtract":false,"skipReason":"说明为何仍有效"}。',
+      "3. 如果源文件确实改变了文档记录的规则、接口、结构或关联文件已删除/迁移，请输出 shouldExtract=true，并给出更新后的完整正文与简要说明。",
+      customInstructions ? `操作员指定的沉淀偏好：${customInstructions}` : "",
+      "只输出一个合法 JSON 对象放在 transcription 字段中，结构：",
+      '{"shouldExtract":boolean,"skipReason"?:string,"title"?:string,"summary"?:string,"content"?:string,"tags"?:string[],"sourceFiles"?:string[],"rationale"?:string}',
+      "",
+      `待巡检知识条目：id=${summary.id} | title=${summary.title}`,
+      `摘要：${summary.summary}`,
+      `关联源文件：${summary.sourceFiles.join(", ")}`,
+      `当前知识正文：\n${currentContent.slice(0, 5_000)}`,
+      "",
+      `变更后的源文件内容：\n${fileSections.join("\n\n")}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const llmResponse = yield* textGeneration.value
+      .generateTranscriptionPostProcessing({
+        cwd: workspaceRoot,
+        prompt: inspectPrompt,
+        modelSelection,
+      })
+      .pipe(
+        Effect.mapError(
+          (cause) =>
+            new KnowledgeOperationError({
+              operation: "inspectStale",
+              reason: "generation_failed",
+              detail: "巡检模型调用失败，请稍后重试。",
+              cause,
+            }),
+        ),
+      );
+
+    const parsed = llmResponse.transcription.trim()
+      ? yield* decodeAutoDistillLlmOutput(extractJsonObject(llmResponse.transcription)).pipe(
+          Effect.orElseSucceed(() => null),
+        )
+      : null;
+
+    if (!parsed || !parsed.shouldExtract || !parsed.content?.trim()) {
+      return {
+        entryId: summary.id,
+        outcome: "still_fresh",
+        reason:
+          parsed?.skipReason?.trim() ||
+          "经对照最新源文件核查，该知识条目的核心规则与结论仍然有效。",
+        proposal: null,
+      };
+    }
+
+    const proposal = yield* proposePromote(
+      {
+        targetScope: "project",
+        targetProjectId: summary.projectId,
+        mode: "update",
+        targetEntryId: summary.id,
+        title: parsed.title?.trim() || summary.title,
+        ...(parsed.summary?.trim() ? { summary: parsed.summary.trim() } : {}),
+        content: parsed.content.trim(),
+        tags: normalizeTags([...summary.tags, ...(parsed.tags ?? []), "stale-refresh"]),
+        sourceFiles: normalizeSourceFilePaths(
+          parsed.sourceFiles && parsed.sourceFiles.length > 0
+            ? parsed.sourceFiles
+            : summary.sourceFiles,
+        ),
+        rationale:
+          parsed.rationale?.trim() ||
+          `巡检变更源文件（${staleFiles.slice(0, 4).join(", ")}）后生成更新提案，请审阅合入。`,
+      },
+      { kind: "agent", label: `巡检更新 · ${modelSelection.model}` },
+      { deduplicatePending: true, forcePending: true },
+    );
+
+    return {
+      entryId: summary.id,
+      outcome: "proposal_created",
+      reason: proposal.rationale || "已根据变更后的源文件生成更新提案，请审阅并确认合入。",
+      proposal,
+    };
+  });
+
+  const buildTurnPromptContext: KnowledgeService["Service"]["buildTurnPromptContext"] = Effect.fn(
+    "KnowledgeService.buildTurnPromptContext",
+  )(function* (input) {
+    const maxBytes = Math.max(400, input.maxBytes ?? DEFAULT_PROMPT_INDEX_MAX_BYTES);
+    const resolvedRootThreadId = input.threadId
+      ? yield* resolveTaskRootThreadId(input.threadId)
+      : null;
+
+    let projectId: ProjectId | null = input.projectId ?? null;
+    if (!projectId && resolvedRootThreadId) {
+      const shell = yield* getThreadShellOrNull(resolvedRootThreadId);
+      if (shell) projectId = shell.projectId;
+    }
+
+    if (projectId) {
+      yield* ensureAutoMountedProjectDocs(projectId);
+    }
+
+    const rows = yield* loadScopedRows({
+      scopeFilter: "all",
+      projectId,
+      resolvedRootThreadId,
+      operation: "buildTurnPromptContext",
+      rowCap: MAX_SCOPED_RETRIEVAL_ROWS,
+    }).pipe(Effect.orElseSucceed(() => [] as KnowledgeEntryRow[]));
+
+    if (rows.length === 0) {
+      return {
+        text: "",
+        isDelta: Boolean(input.alreadyDeliveredVersions && input.alreadyDeliveredVersions.size > 0),
+        deliveredVersions: input.alreadyDeliveredVersions ?? new Map(),
+        includedEntryIds: [],
+      };
+    }
+
+    const workspaceRootByProject = new Map<ProjectId, string | null>();
+    const documents: SearchableKnowledgeDocument[] = yield* Effect.forEach(
+      rows,
+      Effect.fnUntraced(function* (row) {
+        const baseEntry = rowToEntrySummary(row);
+        const stale = yield* computeStaleSourceFiles(
+          baseEntry,
+          row.source_file_fingerprints_json,
+          workspaceRootByProject,
+        );
+        const entry = stale.length > 0 ? { ...baseEntry, staleSourceFiles: stale } : baseEntry;
+        const contentText = yield* resolveSearchableContent(row, entry, workspaceRootByProject);
+        return { entry, contentText };
+      }),
+    );
+
+    return assemblePromptIndex({
+      documents,
+      promptText: input.promptText,
+      mentionedPaths: input.mentionedPaths,
+      touchedPaths: input.touchedPaths,
+      alreadyDeliveredVersions: input.alreadyDeliveredVersions,
+      maxBytes,
+    });
+  });
+
   const buildPromptIndex: KnowledgeService["Service"]["buildPromptIndex"] = Effect.fn(
     "KnowledgeService.buildPromptIndex",
   )(function* (input) {
-    const maxBytes = Math.max(400, input.maxBytes ?? DEFAULT_PROMPT_INDEX_MAX_BYTES);
-    const listed = yield* list({
-      scope: "all",
-      projectId: input.projectId,
-      threadId: input.threadId,
-      limit: 80,
-    }).pipe(
-      Effect.orElseSucceed((): KnowledgeListResult => ({
-        entries: [],
-        pendingProposalCount: 0,
-        resolvedRootThreadId: null,
-      })),
-    );
-    if (listed.entries.length === 0) return "";
-
-    const scopeWeight: Record<KnowledgeScope, number> = {
-      thread: 0,
-      project: 1,
-      global: 2,
-    };
-    const ordered = [...listed.entries].sort((a, b) => {
-      const scopeDiff = scopeWeight[a.scope] - scopeWeight[b.scope];
-      if (scopeDiff !== 0) return scopeDiff;
-      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-      return b.updatedAt.localeCompare(a.updatedAt);
-    });
-
-    const header =
-      '## Shared Knowledge Index (call `knowledge_read` on demand; use `knowledge_write` for task handoffs; refresh `[stale:...]` docs via `knowledge_propose_promote` with `mode:"update"`)\n';
-    let result = header;
-    let included = 0;
-
-    for (const entry of ordered) {
-      const compactSummary = entry.summary.replace(/\s+/g, " ").trim().slice(0, 88);
-      const sourceNote =
-        entry.sourceThreadId && entry.scope !== "thread" ? ` [src:${entry.sourceThreadId}]` : "";
-      const staleNote =
-        entry.staleSourceFiles && entry.staleSourceFiles.length > 0
-          ? ` [stale:${entry.staleSourceFiles.slice(0, 3).join(",")}]`
-          : "";
-      const line = `- [${entry.id}] (${entry.scope}) ${entry.title}${compactSummary ? `: ${compactSummary}` : ""}${sourceNote}${staleNote}\n`;
-      const reserveFooter =
-        included + 1 < ordered.length
-          ? `...and ${ordered.length - included - 1} more entries; call \`knowledge_index\` to search.\n`
-          : "";
-      if (Buffer.byteLength(result + line + reserveFooter, "utf8") > maxBytes) {
-        break;
-      }
-      result += line;
-      included++;
-    }
-
-    if (included < ordered.length) {
-      result += `...and ${ordered.length - included} more entries; call \`knowledge_index\` to search.\n`;
-    }
-    return result.trimEnd();
+    const assembled = yield* buildTurnPromptContext(input);
+    return assembled.text;
   });
 
   return KnowledgeService.of({
@@ -2526,9 +3150,13 @@ const make = Effect.gen(function* () {
     distillThread,
     reviewProposal,
     revertHistory,
+    setPinned,
+    acknowledgeFresh,
+    inspectStale,
     recordSubagentRunToBlackboard,
     evaluateRunForKnowledge,
     evaluateTaskGraphForKnowledge,
+    buildTurnPromptContext,
     buildPromptIndex,
   });
 });

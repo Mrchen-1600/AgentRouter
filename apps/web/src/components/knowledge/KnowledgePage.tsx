@@ -13,6 +13,7 @@ import {
   AlertTriangleIcon,
   ArrowUpRightIcon,
   BookOpenIcon,
+  CheckCheckIcon,
   CheckIcon,
   DownloadIcon,
   FilePlus2Icon,
@@ -21,9 +22,12 @@ import {
   HistoryIcon,
   LinkIcon,
   PaperclipIcon,
+  PinIcon,
+  PinOffIcon,
   PlusIcon,
   RotateCcwIcon,
   SearchIcon,
+  SparklesIcon,
   Trash2Icon,
   UploadIcon,
   XIcon,
@@ -34,7 +38,9 @@ import { usePrimarySettings, useUpdateEnvironmentSettings } from "../../hooks/us
 import { useProjects } from "../../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import {
+  knowledgeAcknowledgeFreshCommand,
   knowledgeDeleteCommand,
+  knowledgeInspectStaleCommand,
   knowledgeListProposalsQuery,
   knowledgeListQuery,
   knowledgeMountProjectFileCommand,
@@ -42,6 +48,7 @@ import {
   knowledgeReadQuery,
   knowledgeRevertHistoryCommand,
   knowledgeReviewProposalCommand,
+  knowledgeSetPinnedCommand,
   knowledgeUploadFileCommand,
   knowledgeUpsertCommand,
   readBrowserFileAsBase64,
@@ -147,6 +154,9 @@ export function KnowledgePage() {
   const runDelete = useAtomCommand(knowledgeDeleteCommand);
   const runReviewProposal = useAtomCommand(knowledgeReviewProposalCommand);
   const runRevertHistory = useAtomCommand(knowledgeRevertHistoryCommand);
+  const runSetPinned = useAtomCommand(knowledgeSetPinnedCommand);
+  const runAcknowledgeFresh = useAtomCommand(knowledgeAcknowledgeFreshCommand);
+  const runInspectStale = useAtomCommand(knowledgeInspectStaleCommand);
 
   const entries = listResult.data?.entries ?? [];
   const pendingProposals = proposalsResult.data?.proposals ?? [];
@@ -368,6 +378,63 @@ export function KnowledgePage() {
     }
   };
 
+  const handleTogglePinned = async (entryId: KnowledgeEntryId, nextPinned: boolean) => {
+    if (!activeBucket) return;
+    setBusy(true);
+    const result = await runSetPinned({
+      environmentId: activeBucket.environmentId,
+      input: { entryId, pinned: nextPinned },
+    });
+    setBusy(false);
+    if (result._tag === "Success") {
+      refreshAll();
+      toastManager.add({
+        type: "success",
+        title: nextPinned ? "已置顶，将常驻 Agent 上下文" : "已取消置顶",
+      });
+    }
+  };
+
+  const handleAcknowledgeFresh = async (entryId: KnowledgeEntryId) => {
+    if (!activeBucket) return;
+    setBusy(true);
+    const result = await runAcknowledgeFresh({
+      environmentId: activeBucket.environmentId,
+      input: { entryId },
+    });
+    setBusy(false);
+    if (result._tag === "Success") {
+      refreshAll();
+      toastManager.add({ type: "success", title: "已刷新文件指纹，确认规则仍有效" });
+    }
+  };
+
+  const handleInspectStale = async (entryId: KnowledgeEntryId) => {
+    if (!activeBucket) return;
+    setBusy(true);
+    const result = await runInspectStale({
+      environmentId: activeBucket.environmentId,
+      input: { entryId },
+    });
+    setBusy(false);
+    if (result._tag === "Success") {
+      refreshAll();
+      if (result.value.outcome === "proposal_created") {
+        toastManager.add({
+          type: "success",
+          title: "已生成更新提案，请在左侧审阅合入",
+          description: result.value.reason,
+        });
+      } else {
+        toastManager.add({
+          type: "info",
+          title: result.value.outcome === "still_fresh" ? "巡检完成：规则仍有效" : "无需巡检更新",
+          description: result.value.reason,
+        });
+      }
+    }
+  };
+
   const jumpToThread = (threadId: ThreadId) => {
     if (!activeEnvironmentId) return;
     void navigate({
@@ -563,7 +630,7 @@ export function KnowledgePage() {
               <div className="min-w-0 flex-1">
                 <Input
                   size="sm"
-                  placeholder="搜索标题、摘要或标签..."
+                  placeholder="搜索标题、摘要、标签或正文..."
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.currentTarget.value)}
                 />
@@ -710,8 +777,11 @@ export function KnowledgePage() {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="truncate text-xs font-semibold text-foreground">
-                          {entry.title}
+                        <span className="flex min-w-0 items-center gap-1 truncate text-xs font-semibold text-foreground">
+                          {entry.pinned ? (
+                            <PinIcon className="size-3 shrink-0 text-primary" />
+                          ) : null}
+                          <span className="truncate">{entry.title}</span>
                         </span>
                         <Badge size="sm" variant="secondary">
                           {entry.kind === "mounted-file"
@@ -721,7 +791,11 @@ export function KnowledgePage() {
                               : scopeBadgeLabel(entry.scope)}
                         </Badge>
                       </div>
-                      {entry.summary ? (
+                      {entry.matchSnippet ? (
+                        <p className="line-clamp-2 rounded bg-muted/50 px-1.5 py-0.5 text-2xs text-foreground/85">
+                          {entry.matchSnippet}
+                        </p>
+                      ) : entry.summary ? (
                         <p className="line-clamp-2 text-2xs text-muted-foreground">
                           {entry.summary}
                         </p>
@@ -772,13 +846,33 @@ export function KnowledgePage() {
                     </Badge>
                   ) : null}
                   {detail?.staleSourceFiles && detail.staleSourceFiles.length > 0 ? (
-                    <Badge size="sm" variant="warning">
-                      <AlertTriangleIcon className="size-3" />
-                      关联文件已变更：{detail.staleSourceFiles.slice(0, 2).join("、")}
-                      {detail.staleSourceFiles.length > 2
-                        ? ` 等 ${detail.staleSourceFiles.length} 个`
-                        : ""}
-                    </Badge>
+                    <>
+                      <Badge size="sm" variant="warning">
+                        <AlertTriangleIcon className="size-3" />
+                        关联文件已变更：{detail.staleSourceFiles.slice(0, 2).join("、")}
+                        {detail.staleSourceFiles.length > 2
+                          ? ` 等 ${detail.staleSourceFiles.length} 个`
+                          : ""}
+                      </Badge>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => void handleAcknowledgeFresh(detail.id)}
+                      >
+                        <CheckCheckIcon className="size-3" />
+                        确认仍有效
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => void handleInspectStale(detail.id)}
+                      >
+                        <SparklesIcon className="size-3" />
+                        巡检更新
+                      </Button>
+                    </>
                   ) : null}
                   {detail?.attachmentName ? (
                     <Button
@@ -803,6 +897,26 @@ export function KnowledgePage() {
                   ) : null}
                 </div>
                 <div className="flex items-center gap-2">
+                  {detail ? (
+                    <Button
+                      size="xs"
+                      variant={detail.pinned ? "secondary" : "outline"}
+                      disabled={busy}
+                      onClick={() => void handleTogglePinned(detail.id, !detail.pinned)}
+                    >
+                      {detail.pinned ? (
+                        <>
+                          <PinOffIcon className="size-3" />
+                          取消置顶
+                        </>
+                      ) : (
+                        <>
+                          <PinIcon className="size-3" />
+                          置顶常驻
+                        </>
+                      )}
+                    </Button>
+                  ) : null}
                   {detail && detail.history.length > 0 ? (
                     <Button
                       size="xs"
@@ -903,6 +1017,16 @@ export function KnowledgePage() {
                     />
                   </div>
                 </div>
+                {detail && detail.sourceFiles.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
+                    <span>关联文件：</span>
+                    {detail.sourceFiles.map((file) => (
+                      <Badge key={file} size="sm" variant="outline">
+                        {file}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="flex min-h-80 flex-1 flex-col">
                   <label className="mb-1 block text-xs font-medium text-muted-foreground">
                     正文内容 (Markdown)

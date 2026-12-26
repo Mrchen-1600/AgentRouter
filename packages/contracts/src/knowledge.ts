@@ -59,6 +59,8 @@ export const KnowledgeEntrySummary = Schema.Struct({
   sourceThreadId: Schema.NullOr(ThreadId),
   sourceFiles: Schema.Array(TrimmedString),
   staleSourceFiles: Schema.optionalKey(Schema.Array(TrimmedString)),
+  matchSnippet: Schema.optionalKey(TrimmedString),
+  relevanceScore: Schema.optionalKey(Schema.Number),
   filePath: TrimmedNonEmptyString,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
@@ -123,6 +125,7 @@ export const KnowledgeListInput = Schema.Struct({
   projectId: Schema.optionalKey(Schema.NullOr(ProjectId)),
   threadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
   query: Schema.optionalKey(TrimmedString),
+  paths: Schema.optionalKey(Schema.Array(TrimmedString)),
   limit: Schema.optionalKey(NonNegativeInt),
 });
 export type KnowledgeListInput = typeof KnowledgeListInput.Type;
@@ -261,6 +264,37 @@ export const KnowledgeRevertHistoryResult = Schema.Struct({
   entry: Schema.NullOr(KnowledgeEntryDetail),
 });
 export type KnowledgeRevertHistoryResult = typeof KnowledgeRevertHistoryResult.Type;
+
+export const KnowledgeSetPinnedInput = Schema.Struct({
+  entryId: KnowledgeEntryId,
+  pinned: Schema.Boolean,
+});
+export type KnowledgeSetPinnedInput = typeof KnowledgeSetPinnedInput.Type;
+
+export const KnowledgeAcknowledgeFreshInput = Schema.Struct({
+  entryId: KnowledgeEntryId,
+});
+export type KnowledgeAcknowledgeFreshInput = typeof KnowledgeAcknowledgeFreshInput.Type;
+
+export const KnowledgeInspectStaleInput = Schema.Struct({
+  entryId: KnowledgeEntryId,
+});
+export type KnowledgeInspectStaleInput = typeof KnowledgeInspectStaleInput.Type;
+
+export const KnowledgeInspectStaleOutcome = Schema.Literals([
+  "proposal_created",
+  "still_fresh",
+  "no_stale_files",
+]);
+export type KnowledgeInspectStaleOutcome = typeof KnowledgeInspectStaleOutcome.Type;
+
+export const KnowledgeInspectStaleResult = Schema.Struct({
+  entryId: KnowledgeEntryId,
+  outcome: KnowledgeInspectStaleOutcome,
+  reason: TrimmedString,
+  proposal: Schema.NullOr(KnowledgeProposal),
+});
+export type KnowledgeInspectStaleResult = typeof KnowledgeInspectStaleResult.Type;
 
 export const KnowledgeErrorReason = Schema.Literals([
   "not_found",

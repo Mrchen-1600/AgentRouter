@@ -286,6 +286,8 @@ function makeLocalCommandHarness(input: {
   readonly writeFailure?: unknown;
   readonly failReadsAfterRunning?: boolean;
   readonly knowledgeIndex?: string;
+  readonly knowledgeContextHandler?: KnowledgeService.KnowledgeService["Service"]["buildTurnPromptContext"];
+  readonly messageContextRecords?: OrchestrationV2ThreadProjection["messages"][number]["context"];
   readonly previousTurn?: {
     readonly runStatus: "failed" | "completed";
     readonly turnStatus: "running" | "completed" | "interrupted";
@@ -359,6 +361,7 @@ function makeLocalCommandHarness(input: {
     nodeId: rootNodeId,
     role: "user",
     text: input.text,
+    ...(input.messageContextRecords !== undefined ? { context: input.messageContextRecords } : {}),
     attachments: [],
     streaming: false,
     createdBy: "user",
@@ -839,7 +842,9 @@ function makeLocalCommandHarness(input: {
   const startRootRun = vi.fn<
     (input: RunExecutionService.RunExecutionServiceV2StartRootRunInput) => Effect.Effect<void>
   >((runInput) =>
-    input.sideChat !== undefined || input.knowledgeIndex !== undefined
+    input.sideChat !== undefined ||
+    input.knowledgeIndex !== undefined ||
+    input.knowledgeContextHandler !== undefined
       ? runInput.session.startTurn(runInput as never).pipe(Effect.orDie)
       : input.failReadsAfterRunning === true || input.previousTurn !== undefined
         ? Effect.suspend(() =>
@@ -943,10 +948,26 @@ function makeLocalCommandHarness(input: {
         }),
         IdAllocator.layer,
         layerWorktreeLocation(input.worktreesDir),
-        input.knowledgeIndex === undefined
+        input.knowledgeIndex === undefined && input.knowledgeContextHandler === undefined
           ? Layer.empty
           : Layer.mock(KnowledgeService.KnowledgeService)({
               buildPromptIndex: () => Effect.succeed(input.knowledgeIndex ?? ""),
+              buildTurnPromptContext:
+                input.knowledgeContextHandler ??
+                ((ctx) => {
+                  const text = input.knowledgeIndex ?? "";
+                  const delivered = new Map(ctx.alreadyDeliveredVersions ?? []);
+                  if (text && !ctx.alreadyDeliveredVersions) {
+                    delivered.set("entry-a", "v1");
+                  }
+                  const isDelta = Boolean(ctx.alreadyDeliveredVersions?.size);
+                  return Effect.succeed({
+                    text: isDelta ? "" : text,
+                    isDelta,
+                    deliveredVersions: delivered,
+                    includedEntryIds: !isDelta && text ? ["entry-a"] : [],
+                  });
+                }),
             }),
         input.fileSystem === undefined
           ? FileSystem.layerNoop({ exists: () => Effect.succeed(true) })
@@ -977,7 +998,9 @@ function makeLocalCommandHarness(input: {
               ),
             }),
           getTurnStartHistory: () =>
-            input.sideChat !== undefined || input.knowledgeIndex !== undefined
+            input.sideChat !== undefined ||
+            input.knowledgeIndex !== undefined ||
+            input.knowledgeContextHandler !== undefined
               ? Effect.succeed([])
               : Effect.fail(
                   new ProjectionStore.ProjectionStoreReadError({
@@ -1031,6 +1054,9 @@ function makeLocalCommandHarness(input: {
     start: Effect.gen(function* () {
       yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start({ threadId, runId });
     }).pipe(Effect.provide(layer)),
+    layer,
+    threadId,
+    runId,
     startWithRetry: Effect.gen(function* () {
       yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start({
         threadId,
@@ -1278,6 +1304,109 @@ effectIt.effect.each(["- [entry-a] (thread) Review decision", ""])(
           knowledgeIndex &&
             `<shared_knowledge_index>\n${knowledgeIndex}\n</shared_knowledge_index>`,
           "Continue the review",
+        ),
+      ]);
+    }),
+);
+
+effectIt.effect(
+  "forwards mentioned paths and delivers incremental knowledge updates on follow-up turns in the same provider thread",
+  () =>
+    Effect.gen(function* () {
+      const seenCalls: Array<{
+        readonly promptText?: string | undefined;
+        readonly mentionedPaths?: ReadonlyArray<string> | undefined;
+        readonly deliveredCount: number;
+      }> = [];
+      let turnIndex = 0;
+
+      const harness = makeLocalCommandHarness({
+        text: "Check refund idempotency",
+        previousTurn: { runStatus: "completed", turnStatus: "completed" },
+        messageContextRecords: {
+          version: 1,
+          records: [
+            {
+              version: 1,
+              kind: "mention",
+              contextId: "mention_refund" as never,
+              label: "@src/billing/refund.ts",
+              path: "src/billing/refund.ts",
+            },
+          ],
+        },
+        knowledgeContextHandler: (ctx) => {
+          turnIndex += 1;
+          seenCalls.push({
+            promptText: ctx.promptText,
+            mentionedPaths: ctx.mentionedPaths,
+            deliveredCount: ctx.alreadyDeliveredVersions?.size ?? 0,
+          });
+          if (turnIndex === 1) {
+            return Effect.succeed({
+              text: "- [kn_1] (project) Refund rule",
+              isDelta: false,
+              deliveredVersions: new Map([["kn_1", "v1"]]),
+              includedEntryIds: ["kn_1"],
+            });
+          }
+          if (turnIndex === 2) {
+            return Effect.succeed({
+              text: "",
+              isDelta: true,
+              deliveredVersions: ctx.alreadyDeliveredVersions ?? new Map(),
+              includedEntryIds: [],
+            });
+          }
+          return Effect.succeed({
+            text: "- [kn_2] (thread) Subagent finding",
+            isDelta: true,
+            deliveredVersions: new Map([...(ctx.alreadyDeliveredVersions ?? []), ["kn_2", "v1"]]),
+            includedEntryIds: ["kn_2"],
+          });
+        },
+      });
+
+      const resetRunStarting = () => {
+        const current = harness.projection();
+        harness.setProjection({
+          ...current,
+          runs: current.runs.map((candidate) =>
+            candidate.id === harness.runId
+              ? { ...candidate, status: "starting" as const }
+              : candidate,
+          ),
+          attempts: current.attempts.map((candidate) =>
+            candidate.id === harness.attemptId
+              ? { ...candidate, status: "pending" as const }
+              : candidate,
+          ),
+        });
+      };
+
+      yield* Effect.gen(function* () {
+        const service = yield* ProviderTurnStart.ProviderTurnStartServiceV2;
+        yield* service.start({ threadId: harness.threadId, runId: harness.runId });
+        resetRunStarting();
+        yield* service.start({ threadId: harness.threadId, runId: harness.runId });
+        resetRunStarting();
+        yield* service.start({ threadId: harness.threadId, runId: harness.runId });
+      }).pipe(Effect.provide(harness.layer));
+
+      expect(seenCalls[0]?.mentionedPaths).toEqual(["src/billing/refund.ts"]);
+      expect(seenCalls[0]?.promptText).toContain("Check refund idempotency");
+      expect(seenCalls[0]?.deliveredCount).toBe(0);
+      expect(seenCalls[1]?.deliveredCount).toBe(1);
+      expect(seenCalls[2]?.deliveredCount).toBe(1);
+      expect(harness.startTurn.mock.calls.map(([turn]) => turn.message.text)).toEqual([
+        withInlineContext(
+          "<shared_knowledge_index>\n- [kn_1] (project) Refund rule\n</shared_knowledge_index>",
+          "Check refund idempotency",
+        ),
+        "Check refund idempotency",
+        withInlineContext(
+          "<shared_knowledge_updates>\n- [kn_2] (thread) Subagent finding\n</shared_knowledge_updates>",
+          "Check refund idempotency",
         ),
       ]);
     }),
