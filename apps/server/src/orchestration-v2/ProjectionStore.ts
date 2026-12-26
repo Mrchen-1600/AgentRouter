@@ -3,7 +3,6 @@ import { projectTurnItemForWire } from "./WireProjection.ts";
 import * as Stream from "effect/Stream";
 import * as NodeSqliteClient from "@agentrouter/shared/nodeSqliteClient";
 import { makeThreadFind } from "./ThreadFind.ts";
-import { readDeliveryHead, writeDeliveryVersion } from "./taskDeliveryProjection.ts";
 import type {
   OrchestrationV2ThreadLinkMetadata,
   OrchestrationV2SearchThreadInput,
@@ -39,14 +38,12 @@ import type {
   OrchestrationV2ThreadShellSnapshot,
   OrchestrationV2ShellThreadStatus,
   OrchestrationV2ThreadShell,
-  OrchestrationV2ThreadTaskDeliverySummary,
   OrchestrationV2ThreadTaskGraphSummary,
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
   ProviderThreadId,
   ProviderTurnId,
   RunAttemptId,
-  TaskDeliveryVersion,
 } from "@agentrouter/contracts";
 import {
   IDLE_COMPACTION_TEXT,
@@ -483,10 +480,6 @@ export interface ProjectionStoreV2Shape {
     ReadonlyMap<MessageId, OrchestrationV2ConversationMessage>,
     ProjectionStoreV2Error
   >;
-  readonly getTaskDeliveryHead: (
-    threadId: ThreadId,
-    deliveryId: string,
-  ) => Effect.Effect<TaskDeliveryVersion | null, ProjectionStoreV2Error>;
   readonly getThreadRecords: <K extends ProjectionRecordField>(
     threadId: ThreadId,
     fields: ReadonlyArray<K>,
@@ -829,8 +822,6 @@ export function applyToProjection(
   };
 
   switch (event.type) {
-    case "task-delivery.updated":
-      return projection;
     case "thread.pull-request-link-updated":
       return {
         ...projection,
@@ -1036,13 +1027,6 @@ type ShellThreadRow = {
   readonly task_graph_body: string | null;
 };
 
-type ShellTaskDeliverySummaryRow = {
-  readonly thread_id: string;
-  readonly total_count: number;
-  readonly pending_count: number;
-  readonly accepted_count: number;
-};
-
 const TASK_GRAPH_HUMAN_ATTENTION_STATES = new Set([
   "waiting",
   "needs_report",
@@ -1115,19 +1099,6 @@ function deriveTaskGraphShellSummary(
     };
   }
   return { phase, totalCount, doneCount, runningCount, needsHumanCount };
-}
-
-function deriveTaskDeliveryShellSummary(
-  totalCount: number,
-  pendingCount: number,
-  acceptedCount: number,
-): OrchestrationV2ThreadTaskDeliverySummary | null {
-  if (totalCount <= 0) return null;
-  return {
-    totalCount,
-    pendingCount: Math.max(0, pendingCount),
-    acceptedCount: Math.max(0, acceptedCount),
-  };
 }
 
 type ShellRunRow = {
@@ -1870,7 +1841,6 @@ type ShellThreadState = {
   readonly itemCount: number;
   readonly runlessItemCount: number;
   readonly taskGraphSummary: OrchestrationV2ThreadTaskGraphSummary | null;
-  readonly taskDeliverySummary: OrchestrationV2ThreadTaskDeliverySummary | null;
   readonly updatedAt: OrchestrationV2ThreadProjection["updatedAt"];
   readonly runOrdinalById: ReadonlyMap<RunId, number>;
   readonly itemCountByRunId: ReadonlyMap<RunId, number>;
@@ -2053,9 +2023,6 @@ function shellFromState(input: {
     ...(input.state.taskGraphSummary === null
       ? {}
       : { taskGraphSummary: input.state.taskGraphSummary }),
-    ...(input.state.taskDeliverySummary === null
-      ? {}
-      : { taskDeliverySummary: input.state.taskDeliverySummary }),
     deletedAt: input.state.thread.deletedAt,
   };
 }
@@ -2098,9 +2065,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       Effect.fnUntraced(
         function* (event) {
           switch (event.type) {
-            case "task-delivery.updated":
-              yield* writeDeliveryVersion(sql, event.payload);
-              break;
             case "thread.pull-request-link-updated": {
               const thread = yield* getThread(event.threadId);
               yield* apply({
@@ -6552,32 +6516,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         GROUP BY counts.thread_id
       `;
 
-    const selectShellTaskDeliverySummaries = (threadIds: ReadonlyArray<ThreadId>) =>
-      sql<ShellTaskDeliverySummaryRow>`
-        SELECT
-          item.thread_id,
-          COUNT(*) AS total_count,
-          SUM(CASE WHEN json_extract(item.payload_json, '$.decision') IS NULL THEN 1 ELSE 0 END)
-            AS pending_count,
-          SUM(
-            CASE
-              WHEN json_extract(item.payload_json, '$.decision.result.kind') = 'accept'
-                AND COALESCE(json_extract(item.payload_json, '$.stale'), 0) = 0
-              THEN 1
-              ELSE 0
-            END
-          ) AS accepted_count
-        FROM task_delivery_versions item
-        WHERE item.thread_id IN (SELECT value FROM json_each(${encodeIdList(threadIds)}))
-          AND NOT EXISTS (
-            SELECT 1 FROM task_delivery_versions newer
-            WHERE newer.thread_id = item.thread_id
-              AND newer.delivery_id = item.delivery_id
-              AND newer.revision > item.revision
-          )
-        GROUP BY item.thread_id
-      `;
-
     const selectShellProviderThreadRows = (threadIds?: ReadonlyArray<ThreadId>) =>
       threadIds === undefined
         ? sql<PayloadRow & { readonly thread_id: string }>`
@@ -6914,10 +6852,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           ThreadId,
           ReadonlyArray<OrchestrationV2TurnItem>
         >;
-        readonly taskDeliverySummariesByThreadId?: ReadonlyMap<
-          ThreadId,
-          OrchestrationV2ThreadTaskDeliverySummary
-        >;
       }) {
         const {
           row,
@@ -6926,7 +6860,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           shellItemCountsByThreadId,
           providerThreadsByThreadId,
           pendingTurnItemsByThreadId,
-          taskDeliverySummariesByThreadId,
         } = input;
         const thread = yield* decodeThreadPayload(row.payload_json);
         const latestUserAuthoredMessageAt =
@@ -7085,7 +7018,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           itemCount: shellItemCountsByThreadId.get(thread.id)?.itemCount ?? 0,
           runlessItemCount: shellItemCountsByThreadId.get(thread.id)?.runlessItemCount ?? 0,
           taskGraphSummary: deriveTaskGraphShellSummary(row.task_graph_phase, row.task_graph_body),
-          taskDeliverySummary: taskDeliverySummariesByThreadId?.get(thread.id) ?? null,
           updatedAt: thread.updatedAt,
           runOrdinalById: runOrdinalsByThreadId.get(ThreadId.make(row.thread_id)) ?? new Map(),
           itemCountByRunId: itemCountsByThreadId.get(ThreadId.make(row.thread_id)) ?? new Map(),
@@ -7129,7 +7061,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         runRows,
         itemCountRows,
         shellItemCountRows,
-        taskDeliverySummaryRows,
         sequenceRows,
         providerThreadRows,
         pendingTurnItemRows,
@@ -7137,7 +7068,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         readForThreadIds(selectShellRunRows, forkSourceIds),
         readForThreadIds(selectShellRunItemCounts, forkSourceIds),
         readForThreadIds(selectShellItemCounts),
-        readForThreadIds(selectShellTaskDeliverySummaries),
         sql<{ readonly snapshot_sequence: number | null }>`
         SELECT MAX(sequence) AS snapshot_sequence
         FROM orchestration_events
@@ -7162,29 +7092,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         runRows,
         itemCountRows,
         shellItemCountRows,
-        taskDeliverySummaryRows,
         sequenceRows,
         providerThreadRows,
         pendingTurnItemRows,
       };
     });
-
-    const taskDeliverySummaryMap = (
-      rows: ReadonlyArray<ShellTaskDeliverySummaryRow>,
-    ): ReadonlyMap<ThreadId, OrchestrationV2ThreadTaskDeliverySummary> => {
-      const summaries = new Map<ThreadId, OrchestrationV2ThreadTaskDeliverySummary>();
-      for (const row of rows) {
-        const summary = deriveTaskDeliveryShellSummary(
-          row.total_count,
-          row.pending_count,
-          row.accepted_count,
-        );
-        if (summary !== null) {
-          summaries.set(ThreadId.make(row.thread_id), summary);
-        }
-      }
-      return summaries;
-    };
 
     const decodeShellSnapshot = Effect.fn("ProjectionStore.decodeShellSnapshot")(function* ({
       targetThreadIds,
@@ -7192,7 +7104,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       runRows,
       itemCountRows,
       shellItemCountRows,
-      taskDeliverySummaryRows,
       sequenceRows,
       providerThreadRows,
       pendingTurnItemRows,
@@ -7202,7 +7113,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         itemCountRows,
       });
       const shellItemCountsByThreadId = shellItemCountMap(shellItemCountRows);
-      const taskDeliverySummariesByThreadId = taskDeliverySummaryMap(taskDeliverySummaryRows);
       const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
         yield* pendingBackgroundDataByThreadId({ providerThreadRows, pendingTurnItemRows });
       const states = yield* Effect.forEach(threadRows, (row) =>
@@ -7213,7 +7123,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           shellItemCountsByThreadId,
           providerThreadsByThreadId,
           pendingTurnItemsByThreadId,
-          taskDeliverySummariesByThreadId,
         }),
       );
       const statesByThreadId = new Map(states.map((state) => [state.thread.id, state]));
@@ -7504,7 +7413,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               runRows,
               itemCountRows,
               shellItemCountRows,
-              taskDeliverySummaryRows,
               providerThreadRows,
               pendingTurnItemRows,
             ] = yield* Effect.all([
@@ -7515,7 +7423,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 ? Effect.succeed([] as ReadonlyArray<ShellRunItemCountRow>)
                 : selectShellRunItemCounts(forkSourceIds),
               selectShellItemCounts(threadIds),
-              selectShellTaskDeliverySummaries(threadIds),
               selectShellProviderThreadRows(threadIds),
               selectShellPendingTurnItemRows(
                 threadIds,
@@ -7531,7 +7438,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               itemCountRows,
             });
             const shellItemCountsByThreadId = shellItemCountMap(shellItemCountRows);
-            const taskDeliverySummariesByThreadId = taskDeliverySummaryMap(taskDeliverySummaryRows);
             const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
               yield* pendingBackgroundDataByThreadId({ providerThreadRows, pendingTurnItemRows });
 
@@ -7543,7 +7449,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 shellItemCountsByThreadId,
                 providerThreadsByThreadId,
                 pendingTurnItemsByThreadId,
-                taskDeliverySummariesByThreadId,
               }),
             );
             const statesByThreadId = new Map(states.map((state) => [state.thread.id, state]));
@@ -7605,12 +7510,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       getNextTurnItemOrdinal: readOnReader(getNextTurnItemOrdinal),
       getTurnItem: readOnReader(getTurnItem),
       getMessagesById: readOnReader(getMessagesById),
-      getTaskDeliveryHead: Effect.fn("ProjectionStore.getTaskDeliveryHead")(
-        (threadId, deliveryId) =>
-          readDeliveryHead(sql, threadId, deliveryId).pipe(
-            Effect.mapError((cause) => new ProjectionStoreReadError({ threadId, cause })),
-          ),
-      ),
       getThreadRecords: (threadId, fields, filter) =>
         getThreadRecords(threadId, fields, filter).pipe(NodeSqliteClient.readOnly),
       getRuntimeRequest: readOnReader(getRuntimeRequest),

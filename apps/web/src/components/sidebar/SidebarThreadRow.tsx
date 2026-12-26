@@ -1228,40 +1228,24 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     ) : null;
   const diff = latestRunDiff(thread);
   const taskGraphSummary = thread.taskGraphSummary ?? null;
-  const taskDeliverySummary = thread.taskDeliverySummary ?? null;
   const workflowSummaryLine =
-    taskGraphSummary !== null || taskDeliverySummary !== null ? (
+    taskGraphSummary !== null ? (
       <div
         aria-hidden
         className="mt-0.5 flex min-w-0 items-center gap-2 text-2xs leading-tight tabular-nums text-sidebar-muted-foreground"
       >
-        {taskGraphSummary ? (
-          <>
-            <span className="truncate">
-              {taskGraphSummary.phase === "draft"
-                ? t("row.taskGraphDraft", { total: taskGraphSummary.totalCount })
-                : t("row.taskGraphProgress", {
-                    done: taskGraphSummary.doneCount,
-                    total: taskGraphSummary.totalCount,
-                  })}
-            </span>
-            {taskGraphSummary.needsHumanCount > 0 ? (
-              <span className="shrink-0 font-medium text-warning-foreground">
-                {t("row.taskGraphNeedsHuman", { count: taskGraphSummary.needsHumanCount })}
-              </span>
-            ) : null}
-          </>
-        ) : null}
-        {taskDeliverySummary ? (
-          taskDeliverySummary.pendingCount > 0 ? (
-            <span className="shrink-0 font-medium text-warning-foreground">
-              {t("row.deliveryPending", { count: taskDeliverySummary.pendingCount })}
-            </span>
-          ) : taskDeliverySummary.acceptedCount > 0 ? (
-            <span className="shrink-0 text-sidebar-muted-foreground">
-              {t("row.deliveryAccepted")}
-            </span>
-          ) : null
+        <span className="truncate">
+          {taskGraphSummary.phase === "draft"
+            ? t("row.taskGraphDraft", { total: taskGraphSummary.totalCount })
+            : t("row.taskGraphProgress", {
+                done: taskGraphSummary.doneCount,
+                total: taskGraphSummary.totalCount,
+              })}
+        </span>
+        {taskGraphSummary.needsHumanCount > 0 ? (
+          <span className="shrink-0 font-medium text-warning-foreground">
+            {t("row.taskGraphNeedsHuman", { count: taskGraphSummary.needsHumanCount })}
+          </span>
         ) : null}
       </div>
     ) : null;

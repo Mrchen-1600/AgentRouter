@@ -39,7 +39,7 @@ import {
   threadAttention,
   isThreadWorking,
 } from "@agentrouter/client-runtime/state/thread-inbox";
-import { EnvironmentTaskDeliveryInbox } from "./chat/TaskDelivery";
+import { EnvironmentThreadAttention } from "./chat/ThreadAttention";
 import { sortSettledThreads } from "@agentrouter/client-runtime/state/thread-sort";
 import {
   nextShownOrder,
@@ -3561,21 +3561,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {isSearchingThreads
             ? null
             : connectedEnvironmentIds.map((environmentId) => (
-                <EnvironmentTaskDeliveryInbox
+                <EnvironmentThreadAttention
                   key={environmentId}
                   environmentId={environmentId}
                   attention={threadAttention(
                     attentionThreads.filter((thread) => thread.environmentId === environmentId),
                   )}
-                  threadIds={
-                    projectScopeKey === null
-                      ? undefined
-                      : new Set(
-                          attentionThreads
-                            .filter((thread) => thread.environmentId === environmentId)
-                            .map((thread) => thread.id),
-                        )
-                  }
                 />
               ))}
           {isSearchingThreads ? (

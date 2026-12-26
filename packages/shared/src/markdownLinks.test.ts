@@ -14,6 +14,7 @@ describe("isMarkdownFileLinkLabel", () => {
   it.each([
     ["validates the input", "/repo/src/example.ts:12", false],
     ["example.ts:12", "/repo/src/example.ts:12", true],
+    ["example.ts:12-34", "/repo/src/example.ts:12", true],
     ["example.ts:99", "/repo/src/example.ts:12", false],
   ])("classifies %s for %s", (label, href, expected) => {
     expect(isMarkdownFileLinkLabel(label, href)).toBe(expected);
@@ -24,6 +25,7 @@ describe("inlineCodeFilePathCandidate", () => {
   // regression: #13909 model ids in inline code do not become file chips
   it.each([
     ["src\\main.ts", "src/main.ts"],
+    ["bin.ts:9-49", "bin.ts:9-49"],
     ["allocator.cc:217", "allocator.cc:217"],
     ["origin/main", null],
     ["z-ai/glm-5.3", null],

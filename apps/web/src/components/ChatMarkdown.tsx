@@ -20,7 +20,6 @@ import {
   CHAT_MARKDOWN_REHYPE_PLUGINS,
 } from "@agentrouter/shared/markdownPipeline";
 import { useAtomValue } from "@effect/atom-react";
-import { Link } from "@tanstack/react-router";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextClipboardHtml,
@@ -1112,19 +1111,6 @@ const CHAT_MARKDOWN_COMPONENTS = {
       renderContextReference,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
-    const deliveryHash = href?.match(/^#(task-delivery=[a-z0-9_-]{1,100})$/i)?.[1];
-    if (deliveryHash && threadRef) {
-      return (
-        <Link
-          to="/$environmentId/$threadId"
-          params={threadRef}
-          hash={deliveryHash}
-          resetScroll={false}
-        >
-          {children}
-        </Link>
-      );
-    }
     const citation = href ? parseAssistantCitationHref(href) : null;
     if (citation) return <AssistantCitationChip citation={citation} />;
     const threadLink = href ? parseThreadLinkHref(href) : null;

@@ -1410,10 +1410,6 @@ export const settingsMessages = {
     en: "Task graph completed",
     "zh-CN": "任务图全部完成",
   },
-  "notifications.webhook.event.delivery.pending_review": {
-    en: "Deliverable ready for review",
-    "zh-CN": "有交付物待验收",
-  },
   "notifications.webhook.save": { en: "Save", "zh-CN": "保存配置" },
   "notifications.webhook.saved": { en: "Webhook settings saved.", "zh-CN": "通知配置已保存。" },
   "notifications.webhook.test": { en: "Send test alert", "zh-CN": "发送测试通知" },

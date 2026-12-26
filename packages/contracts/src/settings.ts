@@ -931,9 +931,10 @@ export const OutboundNotificationEvent = Schema.Literals([
   "run.completed",
   "task_graph.blocked",
   "task_graph.completed",
-  "delivery.pending_review",
 ]);
 export type OutboundNotificationEvent = typeof OutboundNotificationEvent.Type;
+
+const isOutboundNotificationEvent = Schema.is(OutboundNotificationEvent);
 
 export const DEFAULT_OUTBOUND_NOTIFICATION_EVENTS: ReadonlyArray<OutboundNotificationEvent> = [
   "approval.requested",
@@ -942,14 +943,23 @@ export const DEFAULT_OUTBOUND_NOTIFICATION_EVENTS: ReadonlyArray<OutboundNotific
   "run.usage_limit",
   "run.guardrail_stopped",
   "task_graph.blocked",
-  "delivery.pending_review",
 ];
 
 export const OutboundNotificationsSettings = Schema.Struct({
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   webhookUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   signingSecret: SettingsSecretValue.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  events: Schema.Array(OutboundNotificationEvent).pipe(
+  events: Schema.Array(Schema.Unknown).pipe(
+    Schema.decodeTo(
+      Schema.Array(OutboundNotificationEvent),
+      SchemaTransformation.transform<
+        ReadonlyArray<OutboundNotificationEvent>,
+        ReadonlyArray<unknown>
+      >({
+        decode: (values) => values.filter(isOutboundNotificationEvent),
+        encode: (values) => values,
+      }),
+    ),
     Schema.withDecodingDefault(Effect.succeed([...DEFAULT_OUTBOUND_NOTIFICATION_EVENTS])),
   ),
   minIntervalSeconds: NonNegativeInt.check(Schema.isLessThanOrEqualTo(3600)).pipe(

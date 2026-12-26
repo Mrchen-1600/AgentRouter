@@ -93,7 +93,6 @@ import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as KnowledgeService from "./knowledge/KnowledgeService.ts";
-import { TaskDeliveryService } from "./orchestration-v2/TaskDeliveryService.ts";
 import { TaskGraphService } from "./orchestration-v2/TaskGraphService.ts";
 import * as FileMetadataService from "./files/FileMetadataService.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -814,7 +813,6 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(ReviewService.ReviewService)({}),
   Layer.mock(ScheduledTasks.ScheduledTaskService)({}),
   Layer.mock(KnowledgeService.KnowledgeService)({}),
-  Layer.mock(TaskDeliveryService)({}),
   Layer.mock(TaskGraphService)({}),
   Layer.mock(FileMetadataService.FileMetadataService)({}),
   Layer.mock(SecretRequests.SecretRequests)({}),

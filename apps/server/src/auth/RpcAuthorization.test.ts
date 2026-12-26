@@ -4,7 +4,6 @@ import {
   AuthFilesystemReadScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
-  CommandId,
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
   ProviderInstanceId,
@@ -144,40 +143,6 @@ describe("RPC scope middleware", () => {
     }).pipe(Effect.scoped),
   );
 });
-
-it.effect("requires filesystem read to capture a deliverable file", () =>
-  Effect.gen(function* () {
-    const group = WsRpcGroup.omit(
-      ...[...WsRpcGroup.requests.keys()].filter(
-        (
-          tag,
-        ): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof WS_METHODS.taskDeliverySubmit> =>
-          tag !== WS_METHODS.taskDeliverySubmit,
-      ),
-    );
-    const client = yield* RpcTest.makeClient(group).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          group.toLayerHandler(WS_METHODS.taskDeliverySubmit, () =>
-            Effect.die("File capture must not run"),
-          ),
-          RpcAuthorization.layer([AuthOrchestrationReadScope, AuthOrchestrationOperateScope]),
-        ),
-      ),
-    );
-    expect(
-      yield* client[WS_METHODS.taskDeliverySubmit]({
-        threadId: ThreadId.make("synthetic"),
-        commandId: CommandId.make("submit"),
-        title: "Report",
-        source: { kind: "file", path: "report.md" },
-      }).pipe(Effect.flip),
-    ).toMatchObject({
-      _tag: "EnvironmentAuthorizationError",
-      requiredPermission: AuthFilesystemReadScope,
-    });
-  }).pipe(Effect.scoped),
-);
 
 it.effect.each([WS_METHODS.subscribeVcsBranch, WS_METHODS.subscribeVcsStatus] as const)(
   "enforces read permission on stream %s",

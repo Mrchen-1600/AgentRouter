@@ -1,6 +1,4 @@
 import { formatFilePathForClipboard } from "@agentrouter/client-runtime/media-actions";
-import { scopeThreadRef } from "@agentrouter/client-runtime/environment";
-import { useMarkTaskDelivery } from "../threads/TaskDelivery";
 import { resolvePathLinkTarget } from "@agentrouter/shared/fileLinks";
 import { resolveFilesystemReadAccess } from "@agentrouter/client-runtime/state/filesystem";
 import { environmentSession } from "../../state/session";
@@ -770,27 +768,10 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     </>
   );
 
-  const deliveryPath =
-    cwd === null || targetPath === null ? null : resolveWorkspaceRelativeFilePath(cwd, targetPath);
-  const markDelivery = useMarkTaskDelivery(
-    environmentId === null || threadId === null ? null : scopeThreadRef(environmentId, threadId),
-    deliveryPath && canReadFiles && metadata.data?.kind === "file"
-      ? { kind: "file", path: deliveryPath }
-      : null,
-  );
   const fileMenuActions = (() => {
     if (relativePath === null) return [];
     const canToggleMode = canPreview && !isImageFile && !isVideoFile && !isAudioFile;
     return [
-      markDelivery.enabled
-        ? ({
-            id: "mark-delivery",
-            title: "Mark as delivery",
-            icon: "tray.and.arrow.up",
-            inline: false,
-            onPress: markDelivery.open,
-          } as const)
-        : null,
       canToggleMode
         ? ({
             id: "preview",
@@ -1009,7 +990,6 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         onReturnToThread={handleReturnToThread}
         actions={fileMenuActions}
       />
-      {markDelivery.sheet}
       <ScreenContent>
         <FileContent
           key={previewKey}

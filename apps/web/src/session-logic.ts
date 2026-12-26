@@ -550,6 +550,13 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
     )
       continue;
     if (item.type === "user_message" && foldedAnswerMessageIds.has(item.messageId)) continue;
+    // Older server builds posted raw blocked-graph status dumps into the parent thread.
+    if (
+      item.type === "user_message" &&
+      item.createdBy === "system" &&
+      /^task-graph:[a-f0-9]+:notice:/.test(item.messageId)
+    )
+      continue;
     const createdAt = projectedItemCreatedAt(row);
     const attempt = resolveAttempt(item);
     const attemptMetadata = attempt === undefined ? {} : { attempt };

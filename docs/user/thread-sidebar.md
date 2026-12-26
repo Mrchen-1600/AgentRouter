@@ -57,25 +57,6 @@ in a new thread's model picker to add or remove them. A regular click returns to
 single model. Choose a base branch and send. Each selection starts a separate thread
 and worktree while you stay in the new thread composer. This requires a Git project.
 
-## Submit and review a deliverable
-
-In a thread, choose **Mark as delivery** on a workspace file or a finished
-assistant reply. You can also ask an agent to submit a finished file for review.
-Only a submission adds a review item to **Needs attention**. Open it to see the saved
-version, check its sources and accept or return it. Returning a version sends
-your reason to the original thread. When the result is ready again, submit it
-as a revision of the same delivery to keep the review history.
-
-If a source changes after submission, open the saved version to see what was
-reviewed and submit a new version for acceptance. In a project with `BRIEF.md`
-and `SOURCES.md`, choose **Product claims review** when marking `review.json` as
-a delivery. A conflicting claim needs your confirmation of the proposed
-fallback before you can accept the version.
-
-Scheduled tasks and webhooks use the same review flow. In **Settings →
-Scheduled tasks → Run results**, see which dispatch started a run and what that
-run submitted for review.
-
 ## Pin and reorder threads
 
 Pin a thread from its menu to keep it above your active work.

@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@agentrouter/client-runtime/connection";
 import { AsyncResult } from "effect/reactivity";
-import { ProductClaimsTemplateButton, ScheduledDeliveryRuns } from "../chat/TaskDelivery";
 import {
   ChevronDownIcon,
   Clock3Icon,
@@ -853,7 +852,6 @@ function ScheduledTaskRow({
           {task.lastRunStatus !== "never" ? (
             <Badge variant={statusVariant(task.lastRunStatus)}>{lastRunStatusLabel}</Badge>
           ) : null}
-          <ScheduledDeliveryRuns environmentId={environmentId} taskId={task.id} />
           {task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread" ? (
             <ScheduledTaskThreadLink environmentId={environmentId} threadId={task.threadId} />
           ) : null}
@@ -1003,11 +1001,6 @@ function WebhookDeliveriesDialog({
                 {selected.signatureVerified ? (
                   <span className="text-muted-foreground">{t("sched.signatureVerified")}</span>
                 ) : null}
-                <ScheduledDeliveryRuns
-                  environmentId={environmentId}
-                  taskId={task.id}
-                  webhookDeliveryId={selected.id}
-                />
               </div>
               {selected.error ? (
                 <p
@@ -1817,14 +1810,6 @@ function ScheduledTaskEditorForm({
           ) : null}
 
           <Field label={t("sched.promptLabel")} htmlFor="scheduled-task-prompt">
-            {!draft.prompt.trim() || draft.prompt === DEFAULT_WEBHOOK_PROMPT ? (
-              <div className="pb-2">
-                <ProductClaimsTemplateButton
-                  environmentId={environmentId}
-                  onApply={(prompt) => setDraft((current) => ({ ...current, prompt }))}
-                />
-              </div>
-            ) : null}
             <Textarea
               id="scheduled-task-prompt"
               className="max-h-64 overflow-y-auto"

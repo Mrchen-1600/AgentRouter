@@ -29,7 +29,9 @@ describe("parseFileUrlHref", () => {
 describe("splitFilePathPosition", () => {
   it.each([
     ["src/main.ts:12:5", "", { path: "src/main.ts", line: 12, column: 5 }],
+    ["src/main.ts:12-34", "", { path: "src/main.ts", line: 12 }],
     ["src/main.ts", "#L18C2", { path: "src/main.ts", line: 18, column: 2 }],
+    ["src/main.ts", "#L18-L42", { path: "src/main.ts", line: 18 }],
     ["src/main.ts:3", "#L18C2", { path: "src/main.ts", line: 3 }],
     ["src/main.ts:0", "", { path: "src/main.ts" }],
   ])("splits %s%s", (path, hash, expected) => {

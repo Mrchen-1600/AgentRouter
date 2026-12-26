@@ -195,7 +195,6 @@ export const workspaceMessages = {
   },
   "gittree.taskGraphAttempt": { en: "Attempt #{attempt}", "zh-CN": "第 {attempt} 次" },
   "gittree.taskGraphFallbackUsed": { en: "Fallback model", "zh-CN": "已切备用模型" },
-  "gittree.taskGraphDelivered": { en: "Delivered", "zh-CN": "已提交交付" },
   "gittree.event.checkpoint": { en: "Checkpoint", "zh-CN": "Checkpoint" },
   "gittree.event.test": { en: "Test", "zh-CN": "测试" },
   "gittree.event.testFail": { en: "Test failed", "zh-CN": "测试失败" },

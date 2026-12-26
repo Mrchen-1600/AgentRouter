@@ -512,17 +512,6 @@ export const layerExecutor: Layer.Layer<
                   }),
               ),
             );
-          case "task-deliveries.cleanup":
-            return resourceCleanup.cleanupTaskDeliveries(effect.threadId).pipe(
-              Effect.mapError(
-                (cause) =>
-                  new OrchestrationEffectExecutionError({
-                    effectId: effect.id,
-                    effectType: effect.request.type,
-                    cause,
-                  }),
-              ),
-            );
           case "terminal.cleanup":
             return resourceCleanup.cleanupTerminals(effect.threadId).pipe(
               Effect.mapError(

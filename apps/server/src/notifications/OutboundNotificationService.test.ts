@@ -90,7 +90,7 @@ it.effect(
           enabled: true,
           webhookUrl: "https://hooks.example.test/agentrouter",
           signingSecret: "top-secret-key",
-          events: ["task_graph.blocked", "delivery.pending_review"],
+          events: ["task_graph.blocked"],
           minIntervalSeconds: 30,
         },
         recorded,

@@ -69,7 +69,6 @@ import { RoleTemplateFields } from "../settings/RoleTemplateFields";
 import { Checkbox } from "../ui/checkbox";
 import { TaskGraphCanvas, graphStateTone } from "./TaskGraphCanvas";
 import { TaskGraphDiffView } from "./TaskGraphDiffView";
-import { MarkTaskDelivery } from "./TaskDelivery";
 import { formatDurationCompact } from "../agentrouter-gittree/projection";
 import { graphDependents } from "./taskGraphLayout";
 import { getRuntimeModeConfig } from "./runtimeModeConfig";
@@ -89,7 +88,6 @@ const WORKSPACES = {
   worktree: "独立 Git 工作区",
   integrated: "集成前置代码",
 } satisfies Record<GraphNode["workspace"], string>;
-const PHASES = { draft: "草稿", active: "运行中", blocked: "待处理", completed: "已完成" } as const;
 
 const modeLabel = (mode: RuntimeMode) => getRuntimeModeConfig(mode, "zh-CN").label;
 const modelKey = (model: GraphPlan["model"]) => JSON.stringify([model.instanceId, model.model]);
@@ -310,121 +308,42 @@ export function TaskGraphStatusBar({
   );
 }
 
-export function TaskGraphProgress({
+export function TaskGraphConversationResults({
   record: g,
   environmentId,
-  renderChild,
-  defaultExpanded = true,
   onOpenGraph,
 }: {
   record: GraphRecord;
   environmentId: EnvironmentId;
-  renderChild: (id: ThreadId) => ReactNode;
-  defaultExpanded?: boolean;
   onOpenGraph?: ((nodeId?: string) => void) | undefined;
 }) {
-  const [selected, setSelected] = useState("");
-  const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null);
-  const bodyId = useId();
-  const attempts = g.viewedAttempt ? [g.viewedAttempt] : g.attempts;
   const results = graphFinalResults(g);
-  const hasResults = results.length > 0;
-  const expanded = !hasResults || (expandedOverride ?? defaultExpanded);
+  if (results.length === 0) return null;
   return (
-    <section
-      aria-label="任务图进度"
-      data-task-graph-results={hasResults && expanded ? "" : undefined}
-      className={cn(
-        "mx-auto flex min-h-0 max-h-[48vh] w-full max-w-4xl shrink-0 flex-col gap-2 px-4 py-3 text-sm",
-        "data-task-graph-results:has-[~[data-timeline-empty]]:max-h-none data-task-graph-results:has-[~[data-timeline-empty]]:flex-1",
-      )}
-    >
-      {hasResults && (
-        <div className="shrink-0 rounded-md border border-border bg-background">
-          <CollapsibleSectionHeader
-            expanded={expanded}
-            aria-controls={bodyId}
-            aria-label={expanded ? "收起任务图成果" : "展开任务图成果"}
-            tone="emphasized"
-            accessory={<span className="shrink-0">{expanded ? "收起" : "展开"}</span>}
-            onClick={() => setExpandedOverride(!expanded)}
-          >
-            任务图成果 · 已完成
-          </CollapsibleSectionHeader>
-        </div>
-      )}
-      <div id={bodyId} hidden={!expanded} className="min-h-0 space-y-2 overflow-y-auto">
-        {expanded && (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p role="status" className="font-medium">
-                {g.plan.goal} · {PHASES[g.phase]}
-              </p>
-              {onOpenGraph && (
-                <Button size="xs" variant="outline" onClick={() => onOpenGraph()}>
-                  在任务图中查看
-                </Button>
-              )}
-            </div>
-            {!g.completionRule && <p>历史运行，未记录显式成果。需要重新执行时请复制为新草稿。</p>}
-            {results.length > 0 && (
-              <section
-                aria-label="任务图成果"
-                className="space-y-3 rounded-lg border border-border p-3"
-              >
-                <h2 className="font-semibold">任务图成果</h2>
-                {results.map(({ node, attempt }) => (
-                  <div key={node.id} className="space-y-1">
-                    <h3 className="text-muted-foreground">{node.title}</h3>
-                    <PublishedGraphResult address={g} n={attempt} environmentId={environmentId} />
-                  </div>
-                ))}
-              </section>
-            )}
-            {attempts.map((n) => {
-              const open = selected === n.id;
-              const node = g.plan.nodes.find((v) => v.id === n.id)!;
-              const summaryText = graphNodeSummaryText(n);
-              return (
-                <div key={n.id} className="rounded-lg border border-border p-2">
-                  <button
+    <div className="messages-timeline-row-frame">
+      <section aria-label="任务图成果" className="chat-content-lane space-y-6 pt-3 pb-4">
+        {results.map(({ node, attempt }) => (
+          <article key={node.id} aria-label={node.title} className="space-y-2.5">
+            {results.length > 1 || onOpenGraph ? (
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="truncate font-medium">{node.title}</span>
+                {onOpenGraph ? (
+                  <Button
                     type="button"
-                    aria-expanded={open}
-                    onClick={() => setSelected(open ? "" : n.id)}
-                    className="flex w-full items-center justify-between gap-2 text-start"
+                    size="xs"
+                    variant="ghost-muted"
+                    onClick={() => onOpenGraph(node.id)}
                   >
-                    <strong>{node.title}</strong>
-                    <span>{graphAttemptLabel(n)}</span>
-                  </button>
-                  <p className="text-xs text-muted-foreground">
-                    {n.state === "pending"
-                      ? `等待 ${graphDependencies(g, node).join("、")}`
-                      : n.stage}
-                  </p>
-                  {summaryText && <p className="whitespace-pre-wrap">{summaryText}</p>}
-                  {!g.viewedAttempt && (
-                    <GraphAnswer
-                      key={`${n.attempt}:${n.runId}`}
-                      g={g}
-                      n={n}
-                      environmentId={environmentId}
-                    />
-                  )}
-                  {open && (
-                    <>
-                      {!results.some(({ attempt }) => attempt === n) && (
-                        <PublishedGraphResult address={g} n={n} environmentId={environmentId} />
-                      )}
-                      {!g.viewedAttempt && n.child && renderChild(n.child)}
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </>
-        )}
-      </div>
-    </section>
+                    在任务图中查看
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            <PublishedGraphResult address={g} n={attempt} environmentId={environmentId} />
+          </article>
+        ))}
+      </section>
+    </div>
   );
 }
 
@@ -1273,23 +1192,6 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                     <p className="text-2xs leading-relaxed text-muted-foreground">
                       「回合上限」限制单次尝试内的来回对话次数；失败自动重试次数可在下方节点配置中设置。
                     </p>
-                    <label className="flex items-start gap-2.5 rounded-lg bg-card p-2.5 text-xs">
-                      <Checkbox
-                        checked={plan.autoSubmitDelivery === true}
-                        disabled={!operate || busy}
-                        onCheckedChange={(checked) =>
-                          updatePlan({ ...plan, autoSubmitDelivery: checked === true })
-                        }
-                      />
-                      <span className="grid gap-0.5">
-                        <span className="font-medium text-foreground">
-                          完成后自动提交终点成果为版本交付
-                        </span>
-                        <span className="text-muted-foreground">
-                          任务图全部完成后，自动将最终节点报告提交到「待验收交付」收件箱。
-                        </span>
-                      </span>
-                    </label>
                   </div>
                 </details>
               </section>
@@ -1945,6 +1847,14 @@ function RunNode(
   const [excluded, setExcluded] = useState<readonly string[]>([]);
   const [confirmDropAll, setConfirmDropAll] = useState(false);
   const [tab, setTab] = useState<RunInspectorTab>("overview");
+  const taskText = node.task.trim();
+  const isLongTask = taskText.length > 160 || taskText.includes("\n");
+  const [taskExpanded, setTaskExpanded] = useState(!isLongTask);
+  const [handoffExpanded, setHandoffExpanded] = useState(false);
+  const [resultExpanded, setResultExpanded] = useState(false);
+  const taskBodyId = useId();
+  const handoffBodyId = useId();
+  const resultBodyId = useId();
   const hasDiffTarget = Boolean(
     attempt.sha || (node.workspace === "integrated" && attempt.inputSha),
   );
@@ -2065,9 +1975,6 @@ function RunNode(
               ...(attempt.nextRetryAt
                 ? [["下次重试", new Date(attempt.nextRetryAt).toLocaleTimeString()]]
                 : []),
-              ...(attempt.deliveryId
-                ? [["版本交付", `已提交 (${attempt.deliveryId.slice(0, 8)})`]]
-                : []),
             ].map(([label, value]) => (
               <div key={label} className="min-w-0 rounded-lg bg-muted/65 px-3 py-2.5">
                 <dt className="text-2xs text-muted-foreground">{label}</dt>
@@ -2075,11 +1982,43 @@ function RunNode(
               </div>
             ))}
           </dl>
-          {node.task.trim() ? (
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-muted-foreground">任务指令</p>
-              <div className="rounded-lg bg-muted/65 p-3 text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground/85">
-                {node.task.trim()}
+          {taskText ? (
+            <div className="rounded-lg bg-muted/65 p-1">
+              <CollapsibleSectionHeader
+                expanded={taskExpanded}
+                aria-controls={taskBodyId}
+                aria-label={taskExpanded ? "收起任务指令" : "展开任务指令"}
+                accessory={
+                  <span className="shrink-0 text-2xs">{taskExpanded ? "收起" : "展开"}</span>
+                }
+                onClick={() => setTaskExpanded((open) => !open)}
+              >
+                任务指令
+              </CollapsibleSectionHeader>
+              <div id={taskBodyId} className="px-2 pb-2">
+                {taskExpanded ? (
+                  <>
+                    <div className="text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground/85">
+                      {taskText}
+                    </div>
+                    {isLongTask ? (
+                      <div className="mt-2 flex justify-end">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost-muted"
+                          onClick={() => setTaskExpanded(false)}
+                        >
+                          收起
+                        </Button>
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                    {taskText}
+                  </p>
+                )}
               </div>
             </div>
           ) : null}
@@ -2169,41 +2108,113 @@ function RunNode(
             </fieldset>
           )}
           {attempt.handoff && (
-            <details className="rounded-lg border border-border/75 bg-muted/20 p-3 text-sm" open>
-              <summary className="flex cursor-pointer items-center gap-2 font-medium">
-                <span>交接成果摘要</span>
-                {attempt.submission?.verdict === "approved" && (
-                  <Badge size="sm" variant="success">
-                    审查通过
-                  </Badge>
-                )}
-                {attempt.submission?.verdict === "changes_requested" && (
-                  <Badge size="sm" variant="warning">
-                    需修改
-                  </Badge>
-                )}
-                {attempt.submission?.verdict === "blocked" && (
-                  <Badge size="sm" variant="error">
-                    审查受阻
-                  </Badge>
-                )}
-              </summary>
-              <div className="mt-2">
-                <PublishedGraphResult
-                  address={record}
-                  n={attempt}
-                  environmentId={p.environmentId}
-                />
+            <div className="rounded-lg border border-border/75 bg-muted/20 p-1 text-sm">
+              <CollapsibleSectionHeader
+                expanded={handoffExpanded}
+                aria-controls={handoffBodyId}
+                aria-label={handoffExpanded ? "收起交接成果摘要" : "展开交接成果摘要"}
+                tone="emphasized"
+                accessory={
+                  <span className="inline-flex shrink-0 items-center gap-1.5">
+                    {attempt.submission?.verdict === "approved" && (
+                      <Badge size="sm" variant="success">
+                        审查通过
+                      </Badge>
+                    )}
+                    {attempt.submission?.verdict === "changes_requested" && (
+                      <Badge size="sm" variant="warning">
+                        需修改
+                      </Badge>
+                    )}
+                    {attempt.submission?.verdict === "blocked" && (
+                      <Badge size="sm" variant="error">
+                        审查受阻
+                      </Badge>
+                    )}
+                    <span className="text-2xs text-muted-foreground">
+                      {handoffExpanded ? "收起" : "展开"}
+                    </span>
+                  </span>
+                }
+                onClick={() => setHandoffExpanded((open) => !open)}
+              >
+                交接成果摘要
+              </CollapsibleSectionHeader>
+              <div id={handoffBodyId} className="px-2 pb-2">
+                {handoffExpanded ? (
+                  <>
+                    <div className="mt-1">
+                      <PublishedGraphResult
+                        address={record}
+                        n={attempt}
+                        environmentId={p.environmentId}
+                      />
+                    </div>
+                    <div className="mt-2 flex items-center justify-end gap-1.5 border-t border-border/50 pt-2">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost-muted"
+                        onClick={() => setTab("report")}
+                      >
+                        在「交接成果」页签查看
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost-muted"
+                        onClick={() => setHandoffExpanded(false)}
+                      >
+                        收起
+                      </Button>
+                    </div>
+                  </>
+                ) : attempt.submission?.summary ? (
+                  <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                    {attempt.submission.summary}
+                  </p>
+                ) : null}
               </div>
-            </details>
+            </div>
           )}
           {attempt.result && !attempt.handoff && (
-            <details className="rounded-lg bg-muted/50 p-3 text-sm" open>
-              <summary className="cursor-pointer font-medium">结果与说明</summary>
-              <p className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap wrap-anywhere">
-                {attempt.result}
-              </p>
-            </details>
+            <div className="rounded-lg bg-muted/50 p-1 text-sm">
+              <CollapsibleSectionHeader
+                expanded={resultExpanded}
+                aria-controls={resultBodyId}
+                aria-label={resultExpanded ? "收起结果与说明" : "展开结果与说明"}
+                tone="emphasized"
+                accessory={
+                  <span className="shrink-0 text-2xs">{resultExpanded ? "收起" : "展开"}</span>
+                }
+                onClick={() => setResultExpanded((open) => !open)}
+              >
+                结果与说明
+              </CollapsibleSectionHeader>
+              <div id={resultBodyId} className="px-2 pb-2">
+                {resultExpanded ? (
+                  <>
+                    <p className="max-h-48 overflow-y-auto text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
+                      {attempt.result}
+                    </p>
+                    <div className="mt-2 flex justify-end">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost-muted"
+                        onClick={() => setResultExpanded(false)}
+                      >
+                        收起
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                    {attempt.result}
+                  </p>
+                )}
+              </div>
+            </div>
           )}
           <div className="flex flex-wrap gap-2">
             {child && (
@@ -2219,12 +2230,6 @@ function RunNode(
               <Button size="sm" variant="outline" onClick={() => setTab("diff")}>
                 查看版本差异
               </Button>
-            )}
-            {attempt.state === "completed" && (attempt.submission || attempt.handoff) && (
-              <MarkTaskDelivery
-                thread={{ environmentId: p.environmentId, threadId: p.threadId }}
-                source={{ kind: "task_graph", nodeId: node.id, attempt: attempt.attempt }}
-              />
             )}
             {actions.cancel && (
               <Button

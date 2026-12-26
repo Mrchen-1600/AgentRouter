@@ -215,12 +215,6 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
     request: { type: "scheduled-tasks.cleanup" },
   });
   effects.push({
-    id: `effect:${command.commandId}:task-deliveries.cleanup`,
-    commandId: command.commandId,
-    threadId: command.threadId,
-    request: { type: "task-deliveries.cleanup" },
-  });
-  effects.push({
     id: `effect:${command.commandId}:terminal.cleanup`,
     commandId: command.commandId,
     threadId: command.threadId,

@@ -280,10 +280,6 @@ vi.mock("../features/threads/thread-handoff-row", () => ({ ThreadModelSwitchDivi
 vi.mock("../features/threads/TaskGraph", () => ({
   MobileGraphConversation: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock("../features/threads/TaskDelivery", () => ({
-  DeliveryVersionSheet: () => null,
-  MarkReplyDelivery: () => null,
-}));
 vi.mock("../features/threads/SecretRequestCard", () => ({}));
 vi.mock("../features/threads/LinkRequestCard", () => ({ LinkRequestCard: () => null }));
 vi.mock("../features/threads/worktree-setup-card", () => ({}));

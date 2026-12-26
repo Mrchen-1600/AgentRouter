@@ -22,7 +22,6 @@ import {
 import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
 import { ProviderAdapterRegistryV2 } from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import { ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
-import { TaskDeliveryService } from "../orchestration-v2/TaskDeliveryService.ts";
 import { TaskGraphService } from "../orchestration-v2/TaskGraphService.ts";
 import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import { ThreadSearch } from "../orchestration-v2/ThreadSearch.ts";
@@ -73,7 +72,6 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(PullRequestReviewGuideService)({}),
   Layer.mock(RemoteDelegation)({}),
   Layer.mock(ScheduledTaskService)({}),
-  Layer.mock(TaskDeliveryService)({}),
   Layer.mock(TaskGraphService)({}),
   Layer.mock(KnowledgeService)({}),
   Layer.mock(SecretRequests)({}),
