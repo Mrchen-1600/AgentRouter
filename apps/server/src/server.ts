@@ -753,7 +753,9 @@ const layerMakeRoutes = Layer.mergeAll(
               model: input.model,
               mode: input.mode,
               autoStart: true,
-              ...(input.allowRepoCommands ? { allowRepoCommands: true } : {}),
+              ...(input.approvedRepoCommandsHash
+                ? { approvedRepoCommandsHash: input.approvedRepoCommandsHash }
+                : {}),
             },
             { untrustedFrameId: input.untrustedFrameId },
           )

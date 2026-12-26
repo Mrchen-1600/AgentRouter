@@ -88,6 +88,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { AuthOrchestrationOperateScope } from "@agentrouter/contracts";
 import { resolvePastedPath } from "@agentrouter/shared/path";
+import { playbookCommandDigest } from "@agentrouter/shared/playbookCommandDigest";
 import { readEnvironmentScope } from "~/state/session";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { EnvironmentRow, useEnvironmentTransportLabel } from "./EnvironmentRow";
@@ -194,7 +195,7 @@ const EMPTY_DRAFT: DraftState = {
   playbookKey: "",
   playbookInputBindings: {},
   maxConcurrentGraphs: "1",
-  allowRepoCommands: false,
+  approvedRepoCommandsHash: "",
   enabled: true,
   scheduleMode: "fixed",
   intervalMinutes: "15",
@@ -1625,8 +1626,18 @@ function ScheduledTaskEditorForm({
   const selectedPlaybookCommands = selectedPlaybook
     ? playbookCommandVerifiers(selectedPlaybook.plan)
     : [];
+  const selectedPlaybookCommandsHash =
+    selectedPlaybookCommands.length > 0 ? playbookCommandDigest(selectedPlaybookCommands) : "";
   const needsRepoCommandApproval =
     selectedPlaybook?.source === "repo" && selectedPlaybookCommands.length > 0;
+  const repoCommandsApproved =
+    !needsRepoCommandApproval ||
+    (selectedPlaybookCommandsHash !== "" &&
+      draft.approvedRepoCommandsHash === selectedPlaybookCommandsHash);
+  const repoCommandsChangedSinceApproval =
+    needsRepoCommandApproval &&
+    draft.approvedRepoCommandsHash !== "" &&
+    draft.approvedRepoCommandsHash !== selectedPlaybookCommandsHash;
   const instanceEntries = providerInstanceEntriesFor(
     providers,
     settings,
@@ -1696,8 +1707,13 @@ function ScheduledTaskEditorForm({
       reportFailure("并发上限无效", "最大并发任务图数必须为 1 到 8 之间的整数。");
       return;
     }
-    if (isPlaybookTarget && needsRepoCommandApproval && !draft.allowRepoCommands) {
-      reportFailure("需要确认仓库命令", "所选仓库模板包含本地命令检查，请先核对命令并勾选确认。");
+    if (isPlaybookTarget && needsRepoCommandApproval && !repoCommandsApproved) {
+      reportFailure(
+        "需要确认仓库命令",
+        repoCommandsChangedSinceApproval
+          ? "仓库模板中的命令已发生变化，请重新核对命令并勾选确认。"
+          : "所选仓库模板包含本地命令检查，请先核对命令并勾选确认。",
+      );
       return;
     }
     const parsedFilters = parseWebhookFilterDrafts(draft.filters);
@@ -1759,7 +1775,9 @@ function ScheduledTaskEditorForm({
             Object.entries(draft.playbookInputBindings).filter(([, value]) => value.trim() !== ""),
           ),
           maxConcurrentGraphs,
-          ...(draft.allowRepoCommands ? { allowRepoCommands: true } : {}),
+          ...(needsRepoCommandApproval && repoCommandsApproved && selectedPlaybookCommandsHash
+            ? { approvedRepoCommandsHash: selectedPlaybookCommandsHash }
+            : {}),
         }
       : { kind: "prompt" };
     const effectivePrompt = isPlaybookTarget
@@ -2063,7 +2081,7 @@ function ScheduledTaskEditorForm({
                           ...current,
                           playbookKey: nextKey,
                           playbookInputBindings: nextBindings,
-                          allowRepoCommands: false,
+                          approvedRepoCommandsHash: "",
                         };
                       });
                     }}
@@ -2146,19 +2164,27 @@ function ScheduledTaskEditorForm({
                     ))}
                   </ul>
                   {needsRepoCommandApproval ? (
-                    <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-foreground">
-                      <Checkbox
-                        checked={draft.allowRepoCommands}
-                        disabled={saving}
-                        onCheckedChange={(checked) =>
-                          setDraft((current) => ({
-                            ...current,
-                            allowRepoCommands: checked === true,
-                          }))
-                        }
-                      />
-                      <span>我已核对上述仓库命令并允许该定时任务自动执行</span>
-                    </label>
+                    <div className="space-y-1 pt-1">
+                      {repoCommandsChangedSinceApproval ? (
+                        <p className="text-2xs font-medium text-destructive">
+                          仓库模板中的命令自上次保存后已发生变化，请重新核对并勾选确认。
+                        </p>
+                      ) : null}
+                      <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                        <Checkbox
+                          checked={repoCommandsApproved}
+                          disabled={saving}
+                          onCheckedChange={(checked) =>
+                            setDraft((current) => ({
+                              ...current,
+                              approvedRepoCommandsHash:
+                                checked === true ? selectedPlaybookCommandsHash : "",
+                            }))
+                          }
+                        />
+                        <span>我已核对上述仓库命令并允许该定时任务自动执行</span>
+                      </label>
+                    </div>
                   ) : null}
                 </div>
               ) : null}

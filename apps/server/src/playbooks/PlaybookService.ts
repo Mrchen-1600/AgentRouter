@@ -32,6 +32,7 @@ import {
   type ProjectId,
   type RuntimeMode,
 } from "@agentrouter/contracts";
+import { playbookCommandDigest } from "@agentrouter/shared/playbookCommandDigest";
 import { rolePromptDigest } from "@agentrouter/shared/rolePromptDigest";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -492,15 +493,17 @@ const make = Effect.gen(function* () {
     function* (input, options) {
       const playbook = yield* get({ projectId: input.projectId, ref: input.playbookRef });
       const shouldStart = input.autoStart !== false;
-      if (
-        shouldStart &&
-        playbook.source === "repo" &&
-        playbookCommandVerifiers(playbook.plan).length > 0 &&
-        input.allowRepoCommands !== true
-      ) {
-        return yield* fail(
-          "该仓库模板包含本地命令检查，直接启动前必须先核对命令并显式确认（或先载入草稿检查后再启动）。",
-        );
+      const repoCommands =
+        playbook.source === "repo" ? playbookCommandVerifiers(playbook.plan) : [];
+      if (shouldStart && repoCommands.length > 0) {
+        const expectedHash = playbookCommandDigest(repoCommands);
+        if (input.approvedRepoCommandsHash !== expectedHash) {
+          return yield* fail(
+            input.approvedRepoCommandsHash
+              ? "仓库模板中的本地命令已发生变化，请重新核对命令并确认授权后再运行。"
+              : "该仓库模板包含本地命令检查，直接启动前必须先核对命令并显式确认（或先载入草稿检查后再启动）。",
+          );
+        }
       }
 
       const validated = validatePlaybookInputValues(playbook.inputs, input.inputValues ?? {});

@@ -1456,6 +1456,79 @@ it.effect(
           afterForkReject.attempts.find((a) => a.id === "independent")?.state,
           "completed",
         );
+
+        // 8. Resuming a node that failed during in-node verification MUST re-run verifier instead of bypassing it
+        const resumeVerifyThread = ThreadId.make("thread-resume-verify");
+        const resumeChild = ThreadId.make("child-resume-verify-1");
+        const resumeVerifyRecord: GraphRecord = {
+          projectId,
+          threadId: resumeVerifyThread,
+          revision: 1,
+          phase: "blocked",
+          completionRule: "explicit",
+          generation: 1,
+          plan: {
+            goal: "Resume must not bypass verifier",
+            model: primaryModel,
+            mode: "full-access",
+            nodes: [
+              {
+                id: "dev",
+                title: "Dev with verifier",
+                task: "Implement feature",
+                role: "implementation",
+                after: [],
+                workspace: "shared",
+                verifier: { kind: "command", command: "vp test" },
+                verifyMaxRounds: 1,
+              },
+            ],
+          },
+          attempts: [
+            {
+              id: "dev",
+              attempt: 1,
+              state: "failed",
+              failureKind: "verification_failed",
+              rolePrompt: "Implement feature",
+              roleLabel: "开发",
+              model: primaryModel,
+              mode: "full-access",
+              child: resumeChild,
+              dispatched: true,
+              runId: RunId.make("run-agent-1"),
+              verifyRound: 1,
+              submission: {
+                key: "k-rv-verify-1",
+                summary: "Implemented v1",
+                runId: RunId.make("run-agent-1"),
+              },
+            },
+          ],
+        };
+        yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${resumeVerifyThread}, ${projectId}, 1, 'blocked', ${encodeGraph(resumeVerifyRecord)})`;
+        yield* sql`INSERT INTO task_graph_children(child_id, thread_id, node_id, attempt) VALUES(${resumeChild}, ${resumeVerifyThread}, 'dev', 1)`;
+        yield* sql`INSERT INTO task_graph_reports(child_id, report_key, run_id, body) VALUES(${resumeChild}, 'k-rv-verify-1', 'run-agent-1', ${JSON.stringify({ action: "submit", key: "k-rv-verify-1", summary: "Implemented v1", body: "Done" })})`;
+        verifyResults.push({
+          status: "failed",
+          summary: "Still failing unit tests",
+          issues: [{ severity: "error", message: "AssertionError in auth.test.ts" }],
+        });
+
+        const afterResume = yield* graphs.change({
+          projectId,
+          threadId: resumeVerifyThread,
+          revision: 1,
+          action: { type: "resume", node: "dev" },
+        });
+        assert.equal(afterResume.attempts[0]?.state, "running");
+        assert.equal(afterResume.attempts[0]?.verifyingRunId, RunId.make("run-agent-1"));
+        yield* graphs.awaitPendingGates;
+        const afterResumeVerify = yield* graphs.load({ projectId, threadId: resumeVerifyThread });
+        // Verifier failed again -> enters fix loop (running, verifyRound 1), MUST NOT be completed!
+        assert.equal(afterResumeVerify?.attempts[0]?.state, "running");
+        assert.equal(afterResumeVerify?.attempts[0]?.verifyRound, 1);
+        assert.include(sentMessages.at(-1)?.text ?? "", "AssertionError in auth.test.ts");
       }).pipe(Effect.provide(testLayer));
     }),
 );

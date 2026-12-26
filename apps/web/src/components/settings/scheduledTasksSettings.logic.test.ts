@@ -415,12 +415,12 @@ it("round-trips playbook target settings and playbook keys", () => {
       playbookRef: repoRef,
       inputBindings: { branch: "main", url: "{{body.html_url}}" },
       maxConcurrentGraphs: 3,
-      allowRepoCommands: true,
+      approvedRepoCommandsHash: "b".repeat(64),
     },
   });
   expect(draft.targetKind).toBe("playbook");
   expect(draft.playbookKey).toBe("repo:nightly-audit");
   expect(draft.playbookInputBindings).toEqual({ branch: "main", url: "{{body.html_url}}" });
   expect(draft.maxConcurrentGraphs).toBe("3");
-  expect(draft.allowRepoCommands).toBe(true);
+  expect(draft.approvedRepoCommandsHash).toBe("b".repeat(64));
 });

@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
+import { playbookCommandDigest } from "@agentrouter/shared/playbookCommandDigest";
 import {
   extractPlaybookPlaceholders,
   graphPlanToPlaybookTemplate,
@@ -483,6 +484,7 @@ export function LoadPlaybookDialog({
 
   const active = playbooks.find((item) => item.id === selectedId) ?? playbooks[0] ?? null;
   const activeCommands = active ? playbookCommandVerifiers(active.plan) : [];
+  const activeCommandsHash = activeCommands.length > 0 ? playbookCommandDigest(activeCommands) : "";
   const needsRepoCommandApproval = active?.source === "repo" && activeCommands.length > 0;
 
   const selectPlaybook = (playbook: Playbook) => {
@@ -519,8 +521,8 @@ export function LoadPlaybookDialog({
         model,
         mode,
         autoStart,
-        ...(autoStart && needsRepoCommandApproval && confirmRepoCommands
-          ? { allowRepoCommands: true }
+        ...(autoStart && needsRepoCommandApproval && confirmRepoCommands && activeCommandsHash
+          ? { approvedRepoCommandsHash: activeCommandsHash }
           : {}),
       },
     });

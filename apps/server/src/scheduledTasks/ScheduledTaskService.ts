@@ -1010,7 +1010,9 @@ export const layer = Layer.effect(
               inputValues,
               model: active.modelSelection,
               mode: active.runtimeMode,
-              ...(target.allowRepoCommands ? { allowRepoCommands: true } : {}),
+              ...(target.approvedRepoCommandsHash
+                ? { approvedRepoCommandsHash: target.approvedRepoCommandsHash }
+                : {}),
               ...(webhook?.frameId ? { untrustedFrameId: webhook.frameId } : {}),
             });
           },

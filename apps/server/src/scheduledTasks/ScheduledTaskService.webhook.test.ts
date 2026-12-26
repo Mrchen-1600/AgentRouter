@@ -2176,7 +2176,7 @@ it.effect(
                     event_name: "{{headers.x-event}}",
                   },
                   maxConcurrentGraphs: 1,
-                  allowRepoCommands: true,
+                  approvedRepoCommandsHash: "a".repeat(64),
                 },
               }),
             );
@@ -2201,7 +2201,7 @@ it.effect(
               baseRef: "release",
               startFromOrigin: true,
             });
-            assert.equal(firstLaunch.allowRepoCommands, true);
+            assert.equal(firstLaunch.approvedRepoCommandsHash, "a".repeat(64));
             assert.deepEqual(firstLaunch.inputValues, {
               pr_url: "https://github.com/org/repo/pull/45",
               event_name: "pull_request",

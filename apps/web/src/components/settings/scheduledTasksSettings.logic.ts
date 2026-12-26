@@ -84,7 +84,7 @@ export interface DraftState {
   readonly playbookKey: string;
   readonly playbookInputBindings: Readonly<Record<string, string>>;
   readonly maxConcurrentGraphs: string;
-  readonly allowRepoCommands: boolean;
+  readonly approvedRepoCommandsHash: string;
   readonly enabled: boolean;
   readonly scheduleMode: ScheduleMode;
   readonly intervalMinutes: string;
@@ -276,8 +276,8 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     playbookInputBindings: task.target?.kind === "playbook" ? { ...task.target.inputBindings } : {},
     maxConcurrentGraphs:
       task.target?.kind === "playbook" ? String(task.target.maxConcurrentGraphs ?? 1) : "1",
-    allowRepoCommands:
-      task.target?.kind === "playbook" ? task.target.allowRepoCommands === true : false,
+    approvedRepoCommandsHash:
+      task.target?.kind === "playbook" ? (task.target.approvedRepoCommandsHash ?? "") : "",
     enabled: task.enabled,
     scheduleMode: schedule.type === "fixed_time" ? "fixed" : schedule.type,
     intervalMinutes:
@@ -353,7 +353,12 @@ export function unbindDraftFromThread(draft: DraftState): DraftState {
 
 export function changeDraftProject(draft: DraftState, projectId: string): DraftState {
   if (projectId === draft.projectId) return draft;
-  return { ...unbindDraftFromThread(draft), projectId, playbookKey: "", allowRepoCommands: false };
+  return {
+    ...unbindDraftFromThread(draft),
+    projectId,
+    playbookKey: "",
+    approvedRepoCommandsHash: "",
+  };
 }
 
 /** Threads a task can move to. The current one is left out; the picker always shows it. */

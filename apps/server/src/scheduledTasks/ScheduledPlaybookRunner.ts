@@ -24,7 +24,7 @@ export interface ScheduledPlaybookLaunchInput {
   readonly inputValues: Readonly<Record<string, string>>;
   readonly model: ModelSelection;
   readonly mode: RuntimeMode;
-  readonly allowRepoCommands?: boolean | undefined;
+  readonly approvedRepoCommandsHash?: string | undefined;
   readonly untrustedFrameId?: string | undefined;
 }
 

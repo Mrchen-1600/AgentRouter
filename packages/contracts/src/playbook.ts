@@ -186,6 +186,9 @@ export const PlaybookExportRepoResult = Schema.Struct({
 });
 export type PlaybookExportRepoResult = typeof PlaybookExportRepoResult.Type;
 
+export const PlaybookCommandDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+export type PlaybookCommandDigest = typeof PlaybookCommandDigest.Type;
+
 export const PlaybookLaunchInput = Schema.Struct({
   projectId: ProjectId,
   threadId: Schema.optionalKey(ThreadId),
@@ -196,7 +199,7 @@ export const PlaybookLaunchInput = Schema.Struct({
   model: Schema.optionalKey(ModelSelection),
   mode: Schema.optionalKey(RuntimeMode),
   autoStart: Schema.optionalKey(Schema.Boolean),
-  allowRepoCommands: Schema.optionalKey(Schema.Boolean),
+  approvedRepoCommandsHash: Schema.optionalKey(PlaybookCommandDigest),
 });
 export type PlaybookLaunchInput = typeof PlaybookLaunchInput.Type;
 

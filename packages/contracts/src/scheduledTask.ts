@@ -19,7 +19,7 @@ import {
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   OrchestrationV2ThreadTaskGraphSummary,
 } from "./orchestrationV2.ts";
-import { PlaybookRef } from "./playbook.ts";
+import { PlaybookCommandDigest, PlaybookRef } from "./playbook.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
 
 const TimeOfDay = TrimmedNonEmptyString.check(
@@ -251,7 +251,7 @@ export const ScheduledTaskTarget = Schema.Union([
     maxConcurrentGraphs: Schema.optionalKey(
       PositiveInt.check(Schema.isBetween({ minimum: 1, maximum: 8 })),
     ),
-    allowRepoCommands: Schema.optionalKey(Schema.Boolean),
+    approvedRepoCommandsHash: Schema.optionalKey(PlaybookCommandDigest),
   }),
 ]);
 export type ScheduledTaskTarget = typeof ScheduledTaskTarget.Type;

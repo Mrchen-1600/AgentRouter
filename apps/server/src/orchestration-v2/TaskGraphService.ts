@@ -2469,28 +2469,55 @@ const make = Effect.gen(function* () {
           }
           if (n.submission) {
             const nowIso = DateTime.formatIso(yield* DateTime.now);
-            let settled: GraphAttempt = {
-              ...n,
-              state: "completed",
-              result: n.submission.summary,
-              stage: "已沿用收件成果完成",
-            };
-            settled = yield* enforceReadOnlyAttempt(old, planNode, settled, nowIso);
-            if (settled.state === "completed" && planNode.workspace !== "shared") {
-              settled = yield* capture(old, settled);
-            }
-            if (settled.state === "completed") {
-              settled = yield* publish(old, settled).pipe(
-                Effect.catch((e) =>
-                  Effect.succeed({
-                    ...settled,
-                    state: "handoff_failed" as const,
-                    result: e.message.slice(0, 8000),
-                  }),
-                ),
+            if (planNode.verifier && n.verifiedRunId !== n.submission.runId) {
+              const checked = yield* enforceReadOnlyAttempt(
+                old,
+                planNode,
+                { ...n, state: "completed" },
+                nowIso,
               );
+              if (checked.state !== "completed") {
+                updated = checked;
+              } else {
+                const {
+                  completedAt: _ca,
+                  failureKind: _fk,
+                  verifyingRunId: _vr,
+                  nextRetryAt: _nr,
+                  ...runningRest
+                } = checked;
+                updated = {
+                  ...runningRest,
+                  state: "running",
+                  runId: n.submission.runId,
+                  verifyRound: 0,
+                  stage: "正在重新执行节点自检…",
+                };
+              }
+            } else {
+              let settled: GraphAttempt = {
+                ...n,
+                state: "completed",
+                result: n.submission.summary,
+                stage: "已沿用收件成果完成",
+              };
+              settled = yield* enforceReadOnlyAttempt(old, planNode, settled, nowIso);
+              if (settled.state === "completed" && planNode.workspace !== "shared") {
+                settled = yield* capture(old, settled);
+              }
+              if (settled.state === "completed") {
+                settled = yield* publish(old, settled).pipe(
+                  Effect.catch((e) =>
+                    Effect.succeed({
+                      ...settled,
+                      state: "handoff_failed" as const,
+                      result: e.message.slice(0, 8000),
+                    }),
+                  ),
+                );
+              }
+              updated = settled;
             }
-            updated = settled;
           } else {
             const sent = yield* threads
               .sendToThread({

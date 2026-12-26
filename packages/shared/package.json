@@ -7,6 +7,10 @@
       "types": "./src/rolePromptDigest.ts",
       "import": "./src/rolePromptDigest.ts"
     },
+    "./playbookCommandDigest": {
+      "types": "./src/playbookCommandDigest.ts",
+      "import": "./src/playbookCommandDigest.ts"
+    },
     "./changedFileKind": {
       "types": "./src/changedFileKind.ts",
       "import": "./src/changedFileKind.ts"
