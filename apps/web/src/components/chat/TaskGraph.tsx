@@ -21,7 +21,10 @@ import {
 import { squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
 import {
   CommandId,
+  graphNodeAncestors,
+  graphNodeKind,
   graphReportInstructions,
+  nodeSupportsRevision,
   RuntimeMode,
   ThreadId,
   isProviderAvailable,
@@ -39,17 +42,22 @@ import {
   type GraphAddress,
   type GraphChange,
   type GraphNode,
+  type GraphNodeKind,
   type GraphNodeOnExhausted,
   type GraphNodePolicy,
   type GraphPlan,
   type GraphRecord,
   type ProjectAgentRole,
   type ServerProvider,
+  type VerificationReport,
+  type VerifierSpec,
 } from "@agentrouter/contracts";
 import {
   ArrowRightIcon,
+  BookmarkPlusIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  FolderOpenIcon,
   Settings2Icon,
   SparklesIcon,
   Trash2Icon,
@@ -72,6 +80,7 @@ import { RoleTemplateFields } from "../settings/RoleTemplateFields";
 import { Checkbox } from "../ui/checkbox";
 import { TaskGraphCanvas, graphStateTone } from "./TaskGraphCanvas";
 import { TaskGraphDiffView } from "./TaskGraphDiffView";
+import { LoadPlaybookDialog, SavePlaybookDialog } from "./TaskGraphPlaybookDialogs";
 import { formatDurationCompact } from "../agentrouter-gittree/projection";
 import { graphDependents } from "./taskGraphLayout";
 import { getRuntimeModeConfig } from "./runtimeModeConfig";
@@ -91,6 +100,21 @@ const WORKSPACES = {
   worktree: "独立 Git 工作区",
   integrated: "集成前置代码",
 } satisfies Record<GraphNode["workspace"], string>;
+
+function reconcileGateWorkspace(node: GraphNode, nodes: readonly GraphNode[]): GraphNode {
+  if (graphNodeKind(node) === "agent") return node;
+  const hasCodeParent = node.after.some((id) => {
+    const parent = nodes.find((candidate) => candidate.id === id);
+    return parent !== undefined && parent.workspace !== "shared";
+  });
+  if (hasCodeParent && node.workspace === "shared") {
+    return { ...node, workspace: "integrated" };
+  }
+  if (!hasCodeParent && node.workspace === "integrated") {
+    return { ...node, workspace: "shared" };
+  }
+  return node;
+}
 
 const modeLabel = (mode: RuntimeMode) => getRuntimeModeConfig(mode, "zh-CN").label;
 const modelKey = (model: GraphPlan["model"]) => JSON.stringify([model.instanceId, model.model]);
@@ -237,6 +261,190 @@ function GraphAnswer({
         </p>
       )}
     </form>
+  );
+}
+
+function GraphApprovalPanel({
+  g,
+  node,
+  n,
+  operate,
+  busy,
+  send,
+  hasDiffTarget,
+  onOpenDiff,
+}: {
+  g: GraphRecord;
+  node: GraphNode;
+  n: GraphRecord["attempts"][number];
+  operate: boolean;
+  busy: boolean;
+  send: (operation: GraphChange["action"]) => Promise<void>;
+  hasDiffTarget: boolean;
+  onOpenDiff: () => void;
+}) {
+  const checklist = node.approvalChecklist ?? [];
+  const [checkedItems, setCheckedItems] = useState<readonly string[]>([]);
+  const [note, setNote] = useState("");
+  if (n.state !== "waiting_approval") return null;
+  const allChecked = checklist.every((item) => checkedItems.includes(item));
+  return (
+    <div className="space-y-3 rounded-xl border-0 border-l-4 border-l-warning bg-warning-surface p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-warning-foreground">
+          <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true" />
+          <span>等待人工审批拍板</span>
+        </div>
+        {hasDiffTarget && (
+          <Button type="button" size="xs" variant="outline" onClick={onOpenDiff}>
+            审阅合并差异
+          </Button>
+        )}
+      </div>
+      {node.approvalPrompt?.trim() ? (
+        <p className="text-xs leading-relaxed whitespace-pre-wrap text-foreground/90">
+          {node.approvalPrompt.trim()}
+        </p>
+      ) : null}
+      {checklist.length > 0 && (
+        <fieldset className="space-y-1.5">
+          <legend className="text-2xs font-medium text-muted-foreground">
+            请逐项核对确认（{checkedItems.length}/{checklist.length}）
+          </legend>
+          {checklist.map((item) => {
+            const checked = checkedItems.includes(item);
+            return (
+              <label
+                key={item}
+                className="flex items-start gap-2 rounded-md bg-background/85 px-2.5 py-1.5 text-xs"
+              >
+                <Checkbox
+                  checked={checked}
+                  onCheckedChange={(next) =>
+                    setCheckedItems((old) =>
+                      next
+                        ? old.includes(item)
+                          ? old
+                          : [...old, item]
+                        : old.filter((entry) => entry !== item),
+                    )
+                  }
+                />
+                <span className="wrap-anywhere text-foreground">{item}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+      <Textarea
+        aria-label="审批意见或驳回原因"
+        placeholder={
+          node.revision
+            ? "可选填通过备注；若驳回请填写具体问题（将自动打回上游修复）…"
+            : "可选填通过备注；若驳回请填写驳回原因…"
+        }
+        rows={2}
+        maxLength={8000}
+        value={note}
+        onChange={(event) => setNote(event.target.value)}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          disabled={!operate || busy || !allChecked}
+          onClick={() => {
+            void send({
+              type: "approve",
+              node: node.id,
+              ...(note.trim() ? { note: note.trim() } : {}),
+              ...(checkedItems.length ? { checkedItems: [...checkedItems] } : {}),
+            }).then(() => setNote(""));
+          }}
+        >
+          通过审批
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="destructive"
+          disabled={!operate || busy || !note.trim()}
+          onClick={() => {
+            void send({
+              type: "reject",
+              node: node.id,
+              reason: note.trim(),
+            }).then(() => setNote(""));
+          }}
+        >
+          {node.revision ? "驳回并打回修复" : "驳回审批"}
+        </Button>
+      </div>
+      {g.revisionCount ? (
+        <p className="text-2xs text-muted-foreground">当前整图已自动返工 {g.revisionCount} 轮。</p>
+      ) : null}
+    </div>
+  );
+}
+
+function VerificationReportCard({ report }: { report: VerificationReport }) {
+  const variant =
+    report.status === "passed" ? "success" : report.status === "failed" ? "error" : "warning";
+  const label =
+    report.status === "passed"
+      ? "检查通过"
+      : report.status === "failed"
+        ? "检查未通过"
+        : "运行异常";
+  return (
+    <div className="space-y-2.5 rounded-lg border border-border/75 bg-muted/35 p-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Badge size="sm" variant={variant}>
+            {label}
+          </Badge>
+          <span className="font-medium text-foreground">{report.summary}</span>
+        </div>
+        <span className="font-mono text-2xs tabular-nums text-muted-foreground">
+          {report.exitCode !== undefined && report.exitCode !== null
+            ? `exit ${report.exitCode}`
+            : ""}
+          {report.durationMs !== undefined ? ` · ${report.durationMs}ms` : ""}
+        </span>
+      </div>
+      {report.issues.length > 0 && (
+        <ul className="space-y-1.5 border-t border-border/60 pt-2">
+          {report.issues.map((issue) => (
+            <li
+              key={`${issue.code ?? ""}:${issue.location ?? ""}:${issue.message}`}
+              className="space-y-0.5 text-foreground/90"
+            >
+              <p className="wrap-anywhere">
+                {issue.location ? (
+                  <span className="me-1.5 font-mono text-2xs text-muted-foreground">
+                    [{issue.location}]
+                  </span>
+                ) : null}
+                {issue.message}
+              </p>
+              {issue.hint ? (
+                <p className="text-2xs text-muted-foreground">建议：{issue.hint}</p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(report.stderrExcerpt || report.stdoutExcerpt) && (
+        <details className="rounded-md bg-background/80 p-2">
+          <summary className="cursor-pointer text-2xs font-medium text-muted-foreground">
+            查看命令输出日志
+          </summary>
+          <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere font-mono text-2xs leading-relaxed text-foreground/85">
+            {report.stderrExcerpt || report.stdoutExcerpt}
+          </pre>
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -589,6 +797,8 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
   const [quickPrompt, setQuickPrompt] = useState("");
   const [plannerModelKey, setPlannerModelKey] = useState("");
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [savePlaybookOpen, setSavePlaybookOpen] = useState(false);
+  const [loadPlaybookOpen, setLoadPlaybookOpen] = useState(false);
   const [savedHint, setSavedHint] = useState("");
   const [selected, setSelected] = useState(p.initialNodeId ?? record?.viewedAttempt?.id ?? "");
   const canvasSection = useRef<HTMLElement>(null);
@@ -658,6 +868,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
   const roleById = new Map(roles.map((role) => [role.id, role]));
   const configurationIssue = draft
     ? plan.nodes.flatMap((node, index) => {
+        if (graphNodeKind(node) !== "agent") return [];
         const target = executionConfig(node, plan, roleById.get(node.role), p.providers);
         const label = node.title.trim() || `Agent ${index + 1}`;
         if (
@@ -874,6 +1085,15 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
             size="sm"
             variant="outline"
             disabled={!operate || busy || editing}
+            onClick={() => setSavePlaybookOpen(true)}
+          >
+            <BookmarkPlusIcon aria-hidden="true" />
+            保存为模板
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!operate || busy || editing}
             onClick={() => void send({ type: "save", plan })}
           >
             {action === "save" ? "保存中…" : "保存草稿"}
@@ -900,6 +1120,14 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
               返回对话
             </Button>
           )}
+          <Button
+            variant="outline"
+            disabled={!operate || busy}
+            onClick={() => setSavePlaybookOpen(true)}
+          >
+            <BookmarkPlusIcon aria-hidden="true" />
+            保存为模板
+          </Button>
           <Button
             variant="outline"
             disabled={!operate || busy}
@@ -988,6 +1216,16 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
               <Button
                 type="button"
                 size="sm"
+                variant="outline"
+                disabled={!operate || busy || editing}
+                onClick={() => setLoadPlaybookOpen(true)}
+              >
+                <FolderOpenIcon aria-hidden="true" />
+                从模板载入
+              </Button>
+              <Button
+                type="button"
+                size="sm"
                 disabled={!canGenerate || busy || editing || !quickPrompt.trim()}
                 onClick={() => void handleGenerateDraft()}
               >
@@ -1014,6 +1252,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
               </p>
               <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                 {completed}/{shown.nodes.length} 已完成
+                {record.revisionCount ? ` · 已返工 ${record.revisionCount} 轮` : ""}
                 {attention && attention.needsHumanCount > 0
                   ? ` · ${attention.needsHumanCount} 待裁决`
                   : ""}
@@ -1067,26 +1306,45 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
               attempts={record?.attempts ?? []}
               selected={current?.id}
               title={title}
-              headerSummary={`${shown.nodes.length} 个 Agent · ${draft ? `${ready} 个可先启动` : `${completed} 个已完成`} · ${links} 条依赖`}
+              headerSummary={`${shown.nodes.length} 个节点 · ${draft ? `${ready} 个可先启动` : `${completed} 个已完成`} · ${links} 条依赖`}
+              revisionCountsByEdge={record?.revisionCountsByEdge}
               onAddNode={
                 draft && operate && !busy
-                  ? () => {
-                      const node = newGraphNode(randomUUID());
+                  ? (kind = "agent") => {
+                      const node = newGraphNode(randomUUID(), kind);
                       updatePlan((old) => ({ ...old, nodes: [...old.nodes, node] }));
                       selectNode(node.id);
                     }
                   : undefined
               }
               caption={(node, run) => {
+                const kind = graphNodeKind(node);
                 const role = roleById.get(node.role);
-                const target = run ?? executionConfig(node, shown, role, p.providers);
-                const model = "selection" in target ? target.selection : target.model;
                 const detail = run
                   ? run.state === "pending"
                     ? `等待 ${graphDependencies(record!, node).join("、")}`
                     : run.stage || graphNodeSummaryText(run)
-                  : node.task.trim();
+                  : kind === "command_gate"
+                    ? node.verifier?.kind === "command"
+                      ? node.verifier.command
+                      : (node.verifier?.filePath ?? "")
+                    : kind === "approval_gate"
+                      ? (node.approvalPrompt?.trim() ?? "")
+                      : node.task.trim();
                 const durationMs = run ? graphAttemptDurationMs(run) : null;
+                if (kind !== "agent") {
+                  return {
+                    role: kind === "command_gate" ? "命令检查" : "人工审批",
+                    execution: "零 Token 门禁",
+                    detail,
+                    duration:
+                      durationMs !== null
+                        ? (formatDurationCompact(durationMs) ?? undefined)
+                        : undefined,
+                  };
+                }
+                const target = run ?? executionConfig(node, shown, role, p.providers);
+                const model = "selection" in target ? target.selection : target.model;
                 return {
                   role: run?.roleLabel ?? role?.label ?? "角色已移除",
                   execution: modelName(model, p.providers),
@@ -1128,7 +1386,10 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                         ...old,
                         nodes: old.nodes.map((node) =>
                           node.id === toId && !node.after.includes(fromId)
-                            ? { ...node, after: [...node.after, fromId] }
+                            ? reconcileGateWorkspace(
+                                { ...node, after: [...node.after, fromId] },
+                                old.nodes,
+                              )
                             : node,
                         ),
                       }));
@@ -1142,7 +1403,10 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                         ...old,
                         nodes: old.nodes.map((node) =>
                           node.id === toId
-                            ? { ...node, after: node.after.filter((id) => id !== fromId) }
+                            ? reconcileGateWorkspace(
+                                { ...node, after: node.after.filter((id) => id !== fromId) },
+                                old.nodes,
+                              )
                             : node,
                         ),
                       }));
@@ -1200,14 +1464,14 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 )}
                 <details className="group rounded-lg bg-muted/55 px-3 py-2">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-                    <span>运行限额与自动交付</span>
+                    <span>运行限额与返工上限</span>
                     <ChevronDownIcon
                       className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
                       aria-hidden="true"
                     />
                   </summary>
                   <div className="mt-3 space-y-3">
-                    <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div className="grid gap-2.5 sm:grid-cols-3">
                       <Field label="单节点回合上限">
                         <Input
                           size="sm"
@@ -1250,9 +1514,30 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                           }}
                         />
                       </Field>
+                      <Field label="整图最大返工轮次">
+                        <Input
+                          size="sm"
+                          type="number"
+                          min={1}
+                          max={20}
+                          placeholder="默认 5"
+                          disabled={!operate || busy}
+                          value={plan.maxTotalRevisionRounds ?? ""}
+                          onChange={(event) => {
+                            const raw = event.target.value.trim();
+                            const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                            const { maxTotalRevisionRounds: _prev, ...rest } = plan;
+                            updatePlan(
+                              parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
+                                ? { ...rest, maxTotalRevisionRounds: Math.min(20, parsed) }
+                                : rest,
+                            );
+                          }}
+                        />
+                      </Field>
                     </div>
                     <p className="text-2xs leading-relaxed text-muted-foreground">
-                      「回合上限」限制单次尝试内的来回对话次数；失败自动重试次数可在下方节点配置中设置。
+                      「整图最大返工轮次」兜底限制跨节点自动打回的总次数，防止死循环。
                     </p>
                   </div>
                 </details>
@@ -1371,6 +1656,37 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
           </DialogFooter>
         </DialogPopup>
       </Dialog>
+      {savePlaybookOpen ? (
+        <SavePlaybookDialog
+          environmentId={p.environmentId}
+          projectId={p.projectId}
+          plan={shown}
+          onClose={() => setSavePlaybookOpen(false)}
+          onSaved={(message) => setSavedHint(message)}
+        />
+      ) : null}
+      {loadPlaybookOpen ? (
+        <LoadPlaybookDialog
+          environmentId={p.environmentId}
+          projectId={p.projectId}
+          threadId={p.threadId}
+          model={resolveDefaultPlannerModel()}
+          mode={plan.mode}
+          onClose={() => setLoadPlaybookOpen(false)}
+          onLoaded={(loaded) => {
+            setDraftState({
+              baseRevision: loaded.revision,
+              dirty: false,
+              plan: loaded.plan,
+            });
+            setSelected(loaded.plan.nodes[0]?.id ?? "");
+            setSavedHint(loaded.phase === "draft" ? "已从模板载入草稿" : "已从模板启动任务图");
+            if (loaded.phase !== "draft" && p.presentation === "dialog") {
+              p.onOpenThread(loaded.threadId);
+            }
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -1478,6 +1794,212 @@ function GraphTemplateEditor({
   );
 }
 
+function VerifierEditorFields({
+  verifier,
+  onChange,
+  allowClear = false,
+}: {
+  verifier: VerifierSpec | undefined;
+  onChange: (next: VerifierSpec | undefined) => void;
+  allowClear?: boolean;
+}) {
+  const kind = verifier?.kind ?? "";
+  return (
+    <div className="space-y-2.5">
+      <Field label="检查方式">
+        <SelectField
+          value={kind}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value === "") {
+              onChange(undefined);
+            } else if (value === "command") {
+              onChange({ kind: "command", command: "vp test", timeoutSeconds: 120 });
+            } else if (value === "json_schema") {
+              onChange({
+                kind: "json_schema",
+                filePath: "output.json",
+                requiredFields: [],
+              });
+            }
+          }}
+        >
+          {allowClear && <option value="">不开启节点内自动检查</option>}
+          <option value="command">本地命令检查（测试 / 脚本）</option>
+          <option value="json_schema">JSON 文件规则校验（零进程）</option>
+        </SelectField>
+      </Field>
+      {verifier?.kind === "command" && (
+        <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_8rem]">
+          <Field label="执行命令">
+            <Input
+              value={verifier.command}
+              maxLength={2000}
+              placeholder="例如：vp test 或 python3 verify.py review.json"
+              onChange={(event) => onChange({ ...verifier, command: event.target.value })}
+            />
+          </Field>
+          <Field label="超时（秒）">
+            <Input
+              type="number"
+              min={5}
+              max={600}
+              value={verifier.timeoutSeconds ?? 120}
+              onChange={(event) => {
+                const parsed = Number.parseInt(event.target.value, 10);
+                onChange({
+                  ...verifier,
+                  timeoutSeconds:
+                    Number.isFinite(parsed) && parsed >= 5 ? Math.min(600, parsed) : 120,
+                });
+              }}
+            />
+          </Field>
+        </div>
+      )}
+      {verifier?.kind === "json_schema" && (
+        <div className="space-y-2.5">
+          <Field label="目标 JSON 文件路径（相对工作区）">
+            <Input
+              value={verifier.filePath}
+              maxLength={500}
+              placeholder="例如：review.json"
+              onChange={(event) => onChange({ ...verifier, filePath: event.target.value })}
+            />
+          </Field>
+          <Field label="必填字段（逗号分隔，支持点路径如 meta.sku）">
+            <Input
+              value={(verifier.requiredFields ?? []).join(", ")}
+              placeholder="例如：sku, revision, claims"
+              onChange={(event) => {
+                const requiredFields = event.target.value
+                  .split(/[,，\n]+/)
+                  .map((item) => item.trim())
+                  .filter(Boolean);
+                onChange({ ...verifier, requiredFields });
+              }}
+            />
+          </Field>
+          <label className="flex items-center gap-2 text-xs text-foreground">
+            <Checkbox
+              checked={verifier.disallowUnknownFields === true}
+              onCheckedChange={(checked) =>
+                onChange({ ...verifier, disallowUnknownFields: checked === true })
+              }
+            />
+            <span>禁止出现未声明的多余顶层字段</span>
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RevisionPolicyEditor({
+  node,
+  nodes,
+  nameOf,
+  replace,
+}: {
+  node: GraphNode;
+  nodes: GraphPlan["nodes"];
+  nameOf: (node: GraphNode) => string;
+  replace: (node: GraphNode) => void;
+}) {
+  if (!nodeSupportsRevision(node)) return null;
+  const ancestors = graphNodeAncestors(nodes, node.id);
+  const ancestorAgents = nodes.filter(
+    (candidate) => ancestors.has(candidate.id) && graphNodeKind(candidate) === "agent",
+  );
+  const currentTarget = node.revision?.targetNodeId ?? "";
+  return (
+    <section className="space-y-2.5 border-t border-border/75 pt-4">
+      <div>
+        <h4 className="text-sm font-semibold">不通过时自动打回返工</h4>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          当本节点不通过或被驳回时，自动将原因发回上游 Agent 增量修复并重跑链路。
+        </p>
+      </div>
+      {ancestorAgents.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          请先为本节点设置前置 Agent 节点后再配置打回。
+        </p>
+      ) : (
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <Field label="打回目标节点">
+            <SelectField
+              value={currentTarget}
+              onChange={(event) => {
+                const targetNodeId = event.target.value;
+                if (!targetNodeId) {
+                  const { revision: _, ...rest } = node;
+                  replace(rest);
+                } else {
+                  replace({
+                    ...node,
+                    revision: {
+                      targetNodeId,
+                      maxRounds: node.revision?.maxRounds ?? 2,
+                      workspaceBase: node.revision?.workspaceBase ?? "previous_attempt",
+                    },
+                  });
+                }
+              }}
+            >
+              <option value="">不自动打回</option>
+              {ancestorAgents.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {nameOf(candidate)}
+                </option>
+              ))}
+            </SelectField>
+          </Field>
+          {node.revision && (
+            <>
+              <Field label="最多打回轮次（1–5）">
+                <Input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={node.revision.maxRounds}
+                  onChange={(event) => {
+                    const parsed = Number.parseInt(event.target.value, 10);
+                    replace({
+                      ...node,
+                      revision: {
+                        ...node.revision!,
+                        maxRounds: Number.isFinite(parsed) && parsed >= 1 ? Math.min(5, parsed) : 2,
+                      },
+                    });
+                  }}
+                />
+              </Field>
+              <Field label="返工代码起点">
+                <SelectField
+                  value={node.revision.workspaceBase ?? "previous_attempt"}
+                  onChange={(event) =>
+                    replace({
+                      ...node,
+                      revision: {
+                        ...node.revision!,
+                        workspaceBase:
+                          event.target.value === "graph_base" ? "graph_base" : "previous_attempt",
+                      },
+                    })
+                  }
+                >
+                  <option value="previous_attempt">保留上次代码，增量修复（推荐）</option>
+                  <option value="graph_base">从初始基线重新实现</option>
+                </SelectField>
+              </Field>
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function NodeEditor({
   node,
   title,
@@ -1505,10 +2027,14 @@ function NodeEditor({
   disabled: boolean;
   replace: (node: GraphNode) => void;
 }) {
+  const kind = graphNodeKind(node);
   const role = roles.find((value) => value.id === node.role);
-  const fields = role && templatesEnabled ? roleVariableFields(role, project) : undefined;
+  const fields =
+    kind === "agent" && role && templatesEnabled ? roleVariableFields(role, project) : undefined;
   const preview =
-    role && templatesEnabled ? graphRolePreview(plan, node, role, project) : undefined;
+    kind === "agent" && role && templatesEnabled
+      ? graphRolePreview(plan, node, role, project)
+      : undefined;
   const candidates = nodes.filter((value) => value.id !== node.id);
   const dependents = candidates.filter((value) => value.after.includes(node.id));
   const cycleCandidates = graphDependents(nodes, node.id);
@@ -1529,50 +2055,208 @@ function NodeEditor({
   const promptHeader = roleTemplateText(role?.prompt ?? "")
     .split("\n")
     .find((line) => line.trim() && !line.includes("{{"));
+  const switchNodeKind = (nextKind: GraphNodeKind) => {
+    if (nextKind === kind) return;
+    if (nextKind === "command_gate") {
+      const { approvalPrompt: _ap, approvalChecklist: _ac, autoCapture: _auto, ...rest } = node;
+      replace({
+        ...rest,
+        kind: "command_gate",
+        title: node.title.trim() || "命令检查",
+        workspace: node.workspace === "integrated" ? "integrated" : "shared",
+        verifier: node.verifier ?? { kind: "command", command: "vp test", timeoutSeconds: 120 },
+      });
+    } else if (nextKind === "approval_gate") {
+      const { verifier: _v, verifyMaxRounds: _vm, autoCapture: _auto, ...rest } = node;
+      replace({
+        ...rest,
+        kind: "approval_gate",
+        title: node.title.trim() || "人工审批",
+        workspace: node.workspace === "integrated" ? "integrated" : "shared",
+        approvalPrompt: node.approvalPrompt ?? "请确认前置成果无误后放行。",
+      });
+    } else {
+      const { approvalPrompt: _ap, approvalChecklist: _ac, ...rest } = node;
+      replace({ ...rest, kind: "agent" });
+    }
+  };
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-4">
       <legend className="sr-only">{title}的配置</legend>
       <div>
         <p className="text-xs font-medium text-muted-foreground">
-          节点配置{role ? ` / ${role.label}` : ""}
+          节点配置 /{" "}
+          {kind === "command_gate"
+            ? "命令检查（零 Token）"
+            : kind === "approval_gate"
+              ? "人工审批（零 Token）"
+              : (role?.label ?? "Agent")}
         </p>
         <h3 className="mt-0.5 min-w-0 text-lg font-semibold wrap-anywhere">{title}</h3>
       </div>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <Field label="节点类型">
+          <SelectField
+            value={kind}
+            onChange={(event) => switchNodeKind(event.target.value as GraphNodeKind)}
+          >
+            <option value="agent">Agent 节点（调用模型）</option>
+            <option value="command_gate">命令检查（零 Token）</option>
+            <option value="approval_gate">人工审批（零 Token）</option>
+          </SelectField>
+        </Field>
         <Field label="节点名称">
           <Input
             value={node.title}
             maxLength={160}
-            placeholder="例如：实现登录表单"
+            placeholder={
+              kind === "command_gate"
+                ? "例如：运行单元测试"
+                : kind === "approval_gate"
+                  ? "例如：上线前人工拍板"
+                  : "例如：实现登录表单"
+            }
             onChange={(event) => replace({ ...node, title: event.target.value })}
           />
         </Field>
-        <Field label="角色">
-          <SelectField
-            value={node.role}
-            onChange={(event) => {
-              const next = roles.find((item) => item.id === event.target.value);
-              if (next) replace({ ...node, role: next.id });
-            }}
-          >
-            {!role && <option value={node.role}>角色已移除</option>}
-            {roles.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </SelectField>
-        </Field>
       </div>
-      <Field label="具体任务">
-        <Textarea
-          value={node.task}
-          rows={3}
-          maxLength={8000}
-          placeholder="这个 Agent 负责什么？"
-          onChange={(event) => replace({ ...node, task: event.target.value })}
-        />
-      </Field>
+      {kind === "agent" && (
+        <>
+          <Field label="角色">
+            <SelectField
+              value={node.role}
+              onChange={(event) => {
+                const next = roles.find((item) => item.id === event.target.value);
+                if (next) replace({ ...node, role: next.id });
+              }}
+            >
+              {!role && <option value={node.role}>角色已移除</option>}
+              {roles.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </SelectField>
+          </Field>
+          <Field label="具体任务">
+            <Textarea
+              value={node.task}
+              rows={3}
+              maxLength={8000}
+              placeholder="这个 Agent 负责什么？"
+              onChange={(event) => replace({ ...node, task: event.target.value })}
+            />
+          </Field>
+        </>
+      )}
+      {kind === "command_gate" && (
+        <section className="space-y-3 rounded-lg bg-muted/45 p-3">
+          <VerifierEditorFields
+            verifier={node.verifier}
+            onChange={(verifier) => {
+              const { verifier: _prev, ...rest } = node;
+              replace(verifier ? { ...rest, verifier } : rest);
+            }}
+          />
+          <Field label="检查工作区">
+            <SelectField
+              value={node.workspace === "integrated" ? "integrated" : "shared"}
+              onChange={(event) =>
+                replace({
+                  ...node,
+                  workspace: event.target.value === "integrated" ? "integrated" : "shared",
+                })
+              }
+            >
+              <option value="shared">共享父工作区</option>
+              <option value="integrated">集成前置代码（合并上游 Worktree 后检查）</option>
+            </SelectField>
+          </Field>
+          {node.workspace === "shared" &&
+            node.after.some((id) => {
+              const parent = nodes.find((candidate) => candidate.id === id);
+              return parent !== undefined && parent.workspace !== "shared";
+            }) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-2 text-2xs text-warning-foreground">
+                <span>
+                  上游节点在独立 Worktree 改代码，选「共享父工作区」会检查未修改的旧代码。
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => replace({ ...node, workspace: "integrated" })}
+                >
+                  改为集成前置代码
+                </Button>
+              </div>
+            )}
+        </section>
+      )}
+      {kind === "approval_gate" && (
+        <section className="space-y-3 rounded-lg bg-muted/45 p-3">
+          <Field label="审批说明">
+            <Textarea
+              value={node.approvalPrompt ?? ""}
+              rows={2}
+              maxLength={8000}
+              placeholder="告诉审批人需要核对哪些结论、风险或变更…"
+              onChange={(event) => replace({ ...node, approvalPrompt: event.target.value })}
+            />
+          </Field>
+          <Field label="必填确认清单（每行一项，可选）">
+            <Textarea
+              value={(node.approvalChecklist ?? []).join("\n")}
+              rows={2}
+              maxLength={2000}
+              placeholder={"例如：\n已核对接口兼容性\n已确认测试报告通过"}
+              onChange={(event) => {
+                const items = event.target.value
+                  .split(/\r?\n/)
+                  .map((line) => line.trim())
+                  .filter(Boolean)
+                  .slice(0, 20);
+                const { approvalChecklist: _prev, ...rest } = node;
+                replace(items.length > 0 ? { ...rest, approvalChecklist: items } : rest);
+              }}
+            />
+          </Field>
+          <Field label="审阅工作区">
+            <SelectField
+              value={node.workspace === "integrated" ? "integrated" : "shared"}
+              onChange={(event) =>
+                replace({
+                  ...node,
+                  workspace: event.target.value === "integrated" ? "integrated" : "shared",
+                })
+              }
+            >
+              <option value="shared">共享父工作区</option>
+              <option value="integrated">集成前置代码（审批前可直接看合并 Diff）</option>
+            </SelectField>
+          </Field>
+          {node.workspace === "shared" &&
+            node.after.some((id) => {
+              const parent = nodes.find((candidate) => candidate.id === id);
+              return parent !== undefined && parent.workspace !== "shared";
+            }) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/35 bg-warning/10 px-2.5 py-2 text-2xs text-warning-foreground">
+                <span>
+                  上游节点在独立 Worktree 改代码，建议切换为「集成前置代码」以便审批时查看完整
+                  Diff。
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => replace({ ...node, workspace: "integrated" })}
+                >
+                  改为集成前置代码
+                </Button>
+              </div>
+            )}
+        </section>
+      )}
       <fieldset className="min-w-0 space-y-2">
         <legend className="text-sm font-semibold">等待前置节点</legend>
         {candidates.length ? (
@@ -1599,12 +2283,17 @@ function NodeEditor({
                       checked={checked}
                       disabled={wouldCycle}
                       onCheckedChange={(value) =>
-                        replace({
-                          ...node,
-                          after: value
-                            ? [...node.after, candidate.id]
-                            : node.after.filter((id) => id !== candidate.id),
-                        })
+                        replace(
+                          reconcileGateWorkspace(
+                            {
+                              ...node,
+                              after: value
+                                ? [...node.after, candidate.id]
+                                : node.after.filter((id) => id !== candidate.id),
+                            },
+                            nodes,
+                          ),
+                        )
                       }
                     />
                     <span className="truncate">
@@ -1620,182 +2309,33 @@ function NodeEditor({
           <p className="text-xs text-muted-foreground">目前只有这一个节点，可以直接开始。</p>
         )}
       </fieldset>
-      <section className="grid min-w-0 gap-3 border-t border-border/75 pt-4">
-        <h4 className="flex items-center gap-2 text-sm font-semibold">
-          <Settings2Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-          执行设置
-        </h4>
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-          <Field label="模型">
-            <SelectField
-              value={explicitModel}
-              onChange={(event) => {
-                const next = models.find((item) => modelKey(item.selection) === event.target.value);
-                const { model: _, ...rest } = node;
-                replace(next ? { ...rest, model: next.selection } : rest);
-              }}
-            >
-              <option value="">
-                {role?.defaultModel ? "角色默认" : "任务图默认"} ·{" "}
-                {modelName(execution.inheritedModel, providers)}
-              </option>
-              {missingModel && (
-                <option value={explicitModel} disabled>
-                  不可用 · {node.model?.model}
-                </option>
-              )}
-              {models.map((item) => (
-                <option
-                  value={modelKey(item.selection)}
-                  key={modelKey(item.selection)}
-                  disabled={item.unavailable || !roleAllowsModel(item.selection)}
-                >
-                  {item.provider} · {item.label}
-                  {item.unavailable
-                    ? "（当前项目不可用）"
-                    : !roleAllowsModel(item.selection)
-                      ? "（角色不允许）"
-                      : ""}
-                </option>
-              ))}
-            </SelectField>
-          </Field>
-          <Field label="运行模式">
-            <SelectField
-              value={node.mode ?? ""}
-              onChange={(event) => {
-                const mode = RuntimeMode.literals.find((item) => item === event.target.value);
-                const { mode: _, ...rest } = node;
-                replace(mode ? { ...rest, mode } : rest);
-              }}
-            >
-              <option value="">继承 · {modeLabel(execution.inheritedMode)}</option>
-              {RuntimeMode.literals.map((mode) => (
-                <option value={mode} key={mode} disabled={!execution.allowsMode(mode)}>
-                  {modeLabel(mode)}
-                  {!execution.allowsMode(mode) ? "（不可用）" : ""}
-                </option>
-              ))}
-            </SelectField>
-          </Field>
-        </div>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          预计使用{" "}
-          <span className="font-medium text-foreground">
-            {modelName(execution.selection, providers)} · {modeLabel(execution.mode)}
-          </span>
-          {node.mode && !execution.allowsMode(node.mode) && (
-            <span className="text-destructive"> · 请重选运行模式</span>
-          )}
-        </p>
-        <div className="min-w-0 space-y-2.5">
-          <Field label="工作区">
-            <SelectField
-              value={node.workspace}
-              onChange={(event) => {
-                const workspace = event.target.value as GraphNode["workspace"];
-                if (workspace === "worktree") {
-                  replace({ ...node, workspace, autoCapture: node.autoCapture ?? true });
-                } else {
-                  const { autoCapture: _, ...rest } = node;
-                  replace({ ...rest, workspace });
-                }
-              }}
-            >
-              {Object.entries(WORKSPACES).map(([id, text]) => (
-                <option value={id} key={id}>
-                  {text}
-                </option>
-              ))}
-            </SelectField>
-          </Field>
-          {node.workspace === "worktree" && (
-            <label className="flex items-start gap-2.5 rounded-lg bg-muted/55 p-2.5 text-xs">
-              <Checkbox
-                checked={node.autoCapture === true}
-                onCheckedChange={(checked) => replace({ ...node, autoCapture: checked === true })}
-              />
-              <span className="grid gap-0.5">
-                <span className="font-medium text-foreground">提交报告后自动固定未提交改动</span>
-                <span className="text-muted-foreground">
-                  开启后自动固定工作区文件并放行下游；关闭则交接前暂停让你逐个挑选文件。
-                </span>
-              </span>
-            </label>
-          )}
-        </div>
-        <details className="group rounded-lg bg-muted/55 p-3">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-            <span>异常重试、超时与备用模型</span>
-            <ChevronDownIcon
-              className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
-              aria-hidden="true"
-            />
-          </summary>
-          <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
-            <Field label="失败后最多尝试次数（1–5）">
-              <Input
-                type="number"
-                min={1}
-                max={5}
-                value={node.policy?.maxAttempts ?? 1}
-                onChange={(event) => {
-                  const parsed = Number.parseInt(event.target.value, 10);
-                  const nextPolicy: GraphNodePolicy = {
-                    ...node.policy,
-                    maxAttempts: Number.isFinite(parsed) && parsed >= 1 ? Math.min(5, parsed) : 1,
-                  };
-                  replace({ ...node, policy: nextPolicy });
-                }}
-              />
-            </Field>
-            <Field label="单次运行超时（分钟）">
-              <Input
-                type="number"
-                min={1}
-                max={720}
-                placeholder="沿用整图/全局"
-                value={node.policy?.timeoutMinutes ?? ""}
-                onChange={(event) => {
-                  const raw = event.target.value.trim();
-                  const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
-                  const { timeoutMinutes: _prev, ...restPolicy } = node.policy ?? {};
-                  const nextPolicy: GraphNodePolicy =
-                    parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
-                      ? { ...restPolicy, timeoutMinutes: Math.min(720, parsed) }
-                      : restPolicy;
-                  replace({ ...node, policy: nextPolicy });
-                }}
-              />
-            </Field>
-            <Field label="全部失败后的处理">
+      {kind === "agent" && (
+        <section className="grid min-w-0 gap-3 border-t border-border/75 pt-4">
+          <h4 className="flex items-center gap-2 text-sm font-semibold">
+            <Settings2Icon className="size-4 text-muted-foreground" aria-hidden="true" />
+            执行设置
+          </h4>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <Field label="模型">
               <SelectField
-                value={node.policy?.onExhausted ?? "fail_graph"}
-                onChange={(event) => {
-                  const onExhausted = event.target.value as GraphNodeOnExhausted;
-                  replace({ ...node, policy: { ...node.policy, onExhausted } });
-                }}
-              >
-                <option value="fail_graph">暂停整图，等待处理</option>
-                <option value="skip_dependents">跳过下游，继续其他分支</option>
-                <option value="continue">继续下游（仅共享工作区）</option>
-              </SelectField>
-            </Field>
-            <Field label="限流/异常时切换模型">
-              <SelectField
-                value={node.policy?.fallbackModel ? modelKey(node.policy.fallbackModel) : ""}
+                value={explicitModel}
                 onChange={(event) => {
                   const next = models.find(
                     (item) => modelKey(item.selection) === event.target.value,
                   );
-                  const { fallbackModel: _prev, ...restPolicy } = node.policy ?? {};
-                  replace({
-                    ...node,
-                    policy: next ? { ...restPolicy, fallbackModel: next.selection } : restPolicy,
-                  });
+                  const { model: _, ...rest } = node;
+                  replace(next ? { ...rest, model: next.selection } : rest);
                 }}
               >
-                <option value="">不切换模型</option>
+                <option value="">
+                  {role?.defaultModel ? "角色默认" : "任务图默认"} ·{" "}
+                  {modelName(execution.inheritedModel, providers)}
+                </option>
+                {missingModel && (
+                  <option value={explicitModel} disabled>
+                    不可用 · {node.model?.model}
+                  </option>
+                )}
                 {models.map((item) => (
                   <option
                     value={modelKey(item.selection)}
@@ -1803,14 +2343,209 @@ function NodeEditor({
                     disabled={item.unavailable || !roleAllowsModel(item.selection)}
                   >
                     {item.provider} · {item.label}
+                    {item.unavailable
+                      ? "（当前项目不可用）"
+                      : !roleAllowsModel(item.selection)
+                        ? "（角色不允许）"
+                        : ""}
+                  </option>
+                ))}
+              </SelectField>
+            </Field>
+            <Field label="运行模式">
+              <SelectField
+                value={node.mode ?? ""}
+                onChange={(event) => {
+                  const mode = RuntimeMode.literals.find((item) => item === event.target.value);
+                  const { mode: _, ...rest } = node;
+                  replace(mode ? { ...rest, mode } : rest);
+                }}
+              >
+                <option value="">继承 · {modeLabel(execution.inheritedMode)}</option>
+                {RuntimeMode.literals.map((mode) => (
+                  <option value={mode} key={mode} disabled={!execution.allowsMode(mode)}>
+                    {modeLabel(mode)}
+                    {!execution.allowsMode(mode) ? "（不可用）" : ""}
                   </option>
                 ))}
               </SelectField>
             </Field>
           </div>
-        </details>
-      </section>
-      {role && (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            预计使用{" "}
+            <span className="font-medium text-foreground">
+              {modelName(execution.selection, providers)} · {modeLabel(execution.mode)}
+            </span>
+            {node.mode && !execution.allowsMode(node.mode) && (
+              <span className="text-destructive"> · 请重选运行模式</span>
+            )}
+          </p>
+          <div className="min-w-0 space-y-2.5">
+            <Field label="工作区">
+              <SelectField
+                value={node.workspace}
+                onChange={(event) => {
+                  const workspace = event.target.value as GraphNode["workspace"];
+                  if (workspace === "worktree") {
+                    replace({ ...node, workspace, autoCapture: node.autoCapture ?? true });
+                  } else {
+                    const { autoCapture: _, ...rest } = node;
+                    replace({ ...rest, workspace });
+                  }
+                }}
+              >
+                {Object.entries(WORKSPACES).map(([id, text]) => (
+                  <option value={id} key={id}>
+                    {text}
+                  </option>
+                ))}
+              </SelectField>
+            </Field>
+            {node.workspace === "worktree" && (
+              <label className="flex items-start gap-2.5 rounded-lg bg-muted/55 p-2.5 text-xs">
+                <Checkbox
+                  checked={node.autoCapture === true}
+                  onCheckedChange={(checked) => replace({ ...node, autoCapture: checked === true })}
+                />
+                <span className="grid gap-0.5">
+                  <span className="font-medium text-foreground">提交报告后自动固定未提交改动</span>
+                  <span className="text-muted-foreground">
+                    开启后自动固定工作区文件并放行下游；关闭则交接前暂停让你逐个挑选文件。
+                  </span>
+                </span>
+              </label>
+            )}
+          </div>
+          <details className="group rounded-lg bg-muted/55 p-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <span>异常重试、超时与备用模型</span>
+              <ChevronDownIcon
+                className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
+              <Field label="失败后最多尝试次数（1–5）">
+                <Input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={node.policy?.maxAttempts ?? 1}
+                  onChange={(event) => {
+                    const parsed = Number.parseInt(event.target.value, 10);
+                    const nextPolicy: GraphNodePolicy = {
+                      ...node.policy,
+                      maxAttempts: Number.isFinite(parsed) && parsed >= 1 ? Math.min(5, parsed) : 1,
+                    };
+                    replace({ ...node, policy: nextPolicy });
+                  }}
+                />
+              </Field>
+              <Field label="单次运行超时（分钟）">
+                <Input
+                  type="number"
+                  min={1}
+                  max={720}
+                  placeholder="沿用整图/全局"
+                  value={node.policy?.timeoutMinutes ?? ""}
+                  onChange={(event) => {
+                    const raw = event.target.value.trim();
+                    const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                    const { timeoutMinutes: _prev, ...restPolicy } = node.policy ?? {};
+                    const nextPolicy: GraphNodePolicy =
+                      parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
+                        ? { ...restPolicy, timeoutMinutes: Math.min(720, parsed) }
+                        : restPolicy;
+                    replace({ ...node, policy: nextPolicy });
+                  }}
+                />
+              </Field>
+              <Field label="全部失败后的处理">
+                <SelectField
+                  value={node.policy?.onExhausted ?? "fail_graph"}
+                  onChange={(event) => {
+                    const onExhausted = event.target.value as GraphNodeOnExhausted;
+                    replace({ ...node, policy: { ...node.policy, onExhausted } });
+                  }}
+                >
+                  <option value="fail_graph">暂停整图，等待处理</option>
+                  <option value="skip_dependents">跳过下游，继续其他分支</option>
+                  <option value="continue">继续下游（仅共享工作区）</option>
+                </SelectField>
+              </Field>
+              <Field label="限流/异常时切换模型">
+                <SelectField
+                  value={node.policy?.fallbackModel ? modelKey(node.policy.fallbackModel) : ""}
+                  onChange={(event) => {
+                    const next = models.find(
+                      (item) => modelKey(item.selection) === event.target.value,
+                    );
+                    const { fallbackModel: _prev, ...restPolicy } = node.policy ?? {};
+                    replace({
+                      ...node,
+                      policy: next ? { ...restPolicy, fallbackModel: next.selection } : restPolicy,
+                    });
+                  }}
+                >
+                  <option value="">不切换模型</option>
+                  {models.map((item) => (
+                    <option
+                      value={modelKey(item.selection)}
+                      key={modelKey(item.selection)}
+                      disabled={item.unavailable || !roleAllowsModel(item.selection)}
+                    >
+                      {item.provider} · {item.label}
+                    </option>
+                  ))}
+                </SelectField>
+              </Field>
+            </div>
+          </details>
+          <details className="group rounded-lg bg-muted/55 p-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <span>节点内自动验收与回炉（提交前自检）</span>
+              <ChevronDownIcon
+                className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            <div className="mt-3 space-y-2.5">
+              <VerifierEditorFields
+                allowClear
+                verifier={node.verifier}
+                onChange={(verifier) => {
+                  const { verifier: _v, verifyMaxRounds: _m, ...rest } = node;
+                  replace(
+                    verifier
+                      ? { ...rest, verifier, verifyMaxRounds: node.verifyMaxRounds ?? 2 }
+                      : rest,
+                  );
+                }}
+              />
+              {node.verifier && (
+                <Field label="未通过时最多自动修复轮次（1–5）">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={5}
+                    value={node.verifyMaxRounds ?? 2}
+                    onChange={(event) => {
+                      const parsed = Number.parseInt(event.target.value, 10);
+                      replace({
+                        ...node,
+                        verifyMaxRounds:
+                          Number.isFinite(parsed) && parsed >= 1 ? Math.min(5, parsed) : 2,
+                      });
+                    }}
+                  />
+                </Field>
+              )}
+            </div>
+          </details>
+        </section>
+      )}
+      <RevisionPolicyEditor node={node} nodes={nodes} nameOf={nameOf} replace={replace} />
+      {kind === "agent" && role && (
         <section className="grid gap-3 border-t border-border/75 pt-4">
           <div className="flex min-w-0 items-center justify-between gap-2">
             <h4 className="text-sm font-semibold">角色提示词</h4>
@@ -1939,6 +2674,7 @@ function RunNode(
   const StatusIcon = tone.icon;
 
   const durationMs = graphAttemptDurationMs(attempt);
+  const kind = graphNodeKind(node);
 
   return (
     <div className="space-y-4">
@@ -2024,26 +2760,61 @@ function RunNode(
       ) : (
         <div className="space-y-4">
           <dl className="grid grid-cols-2 gap-2 text-xs">
-            {[
-              [
-                "模型",
-                `${modelName(attempt.model, p.providers)}${attempt.fallbackUsed ? "（备用）" : ""}`,
-              ],
-              ["工作区", WORKSPACES[node.workspace]],
-              ["运行模式", modeLabel(attempt.mode)],
-              ...(attempt.failureKind
-                ? [["失败分类", graphFailureKindLabel[attempt.failureKind]]]
-                : []),
-              ...(attempt.nextRetryAt
-                ? [["下次重试", new Date(attempt.nextRetryAt).toLocaleTimeString()]]
-                : []),
-            ].map(([label, value]) => (
+            {(kind === "agent"
+              ? [
+                  [
+                    "模型",
+                    `${modelName(attempt.model, p.providers)}${attempt.fallbackUsed ? "（备用）" : ""}`,
+                  ],
+                  ["工作区", WORKSPACES[node.workspace]],
+                  ["运行模式", modeLabel(attempt.mode)],
+                  ...(attempt.verifyRound ? [["节点内返工", `第 ${attempt.verifyRound} 轮`]] : []),
+                  ...(attempt.failureKind
+                    ? [["失败分类", graphFailureKindLabel[attempt.failureKind]]]
+                    : []),
+                  ...(attempt.nextRetryAt
+                    ? [["下次重试", new Date(attempt.nextRetryAt).toLocaleTimeString()]]
+                    : []),
+                ]
+              : [
+                  [
+                    "门禁类型",
+                    kind === "command_gate" ? "命令检查（零 Token）" : "人工审批（零 Token）",
+                  ],
+                  ["工作区", WORKSPACES[node.workspace]],
+                  ...(attempt.failureKind
+                    ? [["状态说明", graphFailureKindLabel[attempt.failureKind]]]
+                    : []),
+                ]
+            ).map(([label, value]) => (
               <div key={label} className="min-w-0 rounded-lg bg-muted/65 px-3 py-2.5">
                 <dt className="text-2xs text-muted-foreground">{label}</dt>
                 <dd className="mt-0.5 font-semibold wrap-anywhere text-foreground">{value}</dd>
               </div>
             ))}
           </dl>
+          {attempt.revisionFeedback && (
+            <div className="space-y-1 rounded-xl border-0 border-l-4 border-l-warning bg-warning-surface p-3 text-xs">
+              <p className="font-semibold text-warning-foreground">
+                返工轮次 #{attempt.revisionFeedback.round} · 来自「
+                {attempt.revisionFeedback.fromNodeTitle}」
+              </p>
+              <p className="whitespace-pre-wrap wrap-anywhere leading-relaxed text-foreground/85">
+                {attempt.revisionFeedback.reason}
+              </p>
+            </div>
+          )}
+          <GraphApprovalPanel
+            g={record}
+            node={node}
+            n={attempt}
+            operate={p.operate}
+            busy={p.busy}
+            send={p.send}
+            hasDiffTarget={hasDiffTarget}
+            onOpenDiff={() => setTab("diff")}
+          />
+          {attempt.verification && <VerificationReportCard report={attempt.verification} />}
           {taskText ? (
             <div className="rounded-lg bg-muted/65 p-1">
               <CollapsibleSectionHeader

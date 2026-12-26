@@ -2,6 +2,8 @@ import { isListedThreadLineage, isWebhookDedupeTemplate } from "@agentrouter/con
 import {
   EnvironmentId,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
+  PlaybookId,
+  type PlaybookRef,
   type ProjectId,
   ScheduledTaskId,
   type ScheduledTask,
@@ -58,11 +60,31 @@ export function validateScheduledTasksSearch(raw: Record<string, unknown>) {
 
 export type ScheduleMode = "fixed" | "once" | "interval" | "webhook";
 export type WorkspaceMode = "root" | "worktree" | "existing_worktree";
+export type ScheduledTaskTargetKind = "prompt" | "playbook";
+
+export function playbookRefToKey(ref: PlaybookRef): string {
+  return ref.source === "repo" ? `repo:${ref.slug}` : `db:${ref.id}`;
+}
+
+export function parsePlaybookKey(key: string): PlaybookRef | null {
+  if (key.startsWith("repo:") && key.length > 5) {
+    return { source: "repo", slug: key.slice(5) };
+  }
+  if (key.startsWith("db:") && key.length > 3) {
+    return { source: "db", id: PlaybookId.make(key.slice(3)) };
+  }
+  return null;
+}
 
 export interface DraftState {
   readonly editingId: string | null;
   readonly title: string;
   readonly prompt: string;
+  readonly targetKind: ScheduledTaskTargetKind;
+  readonly playbookKey: string;
+  readonly playbookInputBindings: Readonly<Record<string, string>>;
+  readonly maxConcurrentGraphs: string;
+  readonly approvedRepoCommandsHash: string;
   readonly enabled: boolean;
   readonly scheduleMode: ScheduleMode;
   readonly intervalMinutes: string;
@@ -249,6 +271,13 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     editingId: task.id,
     title: task.title,
     prompt: task.prompt,
+    targetKind: task.target?.kind === "playbook" ? "playbook" : "prompt",
+    playbookKey: task.target?.kind === "playbook" ? playbookRefToKey(task.target.playbookRef) : "",
+    playbookInputBindings: task.target?.kind === "playbook" ? { ...task.target.inputBindings } : {},
+    maxConcurrentGraphs:
+      task.target?.kind === "playbook" ? String(task.target.maxConcurrentGraphs ?? 1) : "1",
+    approvedRepoCommandsHash:
+      task.target?.kind === "playbook" ? (task.target.approvedRepoCommandsHash ?? "") : "",
     enabled: task.enabled,
     scheduleMode: schedule.type === "fixed_time" ? "fixed" : schedule.type,
     intervalMinutes:
@@ -324,7 +353,12 @@ export function unbindDraftFromThread(draft: DraftState): DraftState {
 
 export function changeDraftProject(draft: DraftState, projectId: string): DraftState {
   if (projectId === draft.projectId) return draft;
-  return { ...unbindDraftFromThread(draft), projectId };
+  return {
+    ...unbindDraftFromThread(draft),
+    projectId,
+    playbookKey: "",
+    approvedRepoCommandsHash: "",
+  };
 }
 
 /** Threads a task can move to. The current one is left out; the picker always shows it. */

@@ -4,6 +4,7 @@ import {
   AuthAccessWriteScope,
   AuthEnvironmentMaintainScope,
   AuthFilesystemReadScope,
+  AuthFilesystemWriteScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
@@ -14,6 +15,7 @@ import {
   type AuthEnvironmentScope,
 } from "./auth.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
+import { PlaybookUpsertInput } from "./playbook.ts";
 import { WS_METHODS } from "./rpc.ts";
 import { GraphChange } from "./taskGraph.ts";
 
@@ -74,6 +76,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.taskGraphApply]: AuthSourceControlWriteScope,
   [WS_METHODS.taskGraphGenerateDraft]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskGraphClearDraft]: AuthOrchestrationOperateScope,
+  [WS_METHODS.playbooksUpsert]: AuthOrchestrationOperateScope,
+  [WS_METHODS.playbooksDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.playbooksExportRepo]: AuthFilesystemWriteScope,
+  [WS_METHODS.playbooksLaunch]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeUploadFile]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeMountProjectFile]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeDelete]: AuthOrchestrationOperateScope,
@@ -96,6 +102,7 @@ export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 const decodePrepareThread = Schema.decodeUnknownSync(GitPreparePullRequestThreadInput);
 const decodeStackedAction = Schema.decodeUnknownSync(GitRunStackedActionInput);
 const decodeGraphChange = Schema.decodeUnknownSync(GraphChange);
+const decodePlaybookUpsert = Schema.decodeUnknownSync(PlaybookUpsertInput);
 
 export function clientRpcRequiredScopes(
   method: string,
@@ -105,6 +112,16 @@ export function clientRpcRequiredScopes(
     return [AuthSourceControlWriteScope, AuthOrchestrationOperateScope];
   if (method === WS_METHODS.taskGraphGenerateDraft)
     return [AuthOrchestrationOperateScope, AuthFilesystemReadScope];
+  if (method === WS_METHODS.playbooksExportRepo)
+    return [AuthOrchestrationOperateScope, AuthFilesystemWriteScope];
+  if (method === WS_METHODS.playbooksUpsert && input !== undefined) {
+    const payload = decodePlaybookUpsert(input);
+    if (payload.exportToRepo) {
+      return [AuthOrchestrationOperateScope, AuthFilesystemWriteScope];
+    }
+  }
+  if (method === WS_METHODS.playbooksLaunch)
+    return [AuthOrchestrationOperateScope, AuthSourceControlWriteScope];
   if (method === WS_METHODS.knowledgeMountProjectFile)
     return [AuthOrchestrationOperateScope, AuthFilesystemReadScope];
   if (method === WS_METHODS.taskGraphChange && input !== undefined) {

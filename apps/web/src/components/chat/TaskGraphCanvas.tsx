@@ -2,7 +2,12 @@ import {
   graphAttemptLabel,
   graphAttemptNeedsHuman,
 } from "@agentrouter/client-runtime/state/task-graphs";
-import type { GraphAttempt, GraphNode } from "@agentrouter/contracts";
+import {
+  graphNodeKind,
+  type GraphAttempt,
+  type GraphNode,
+  type GraphNodeKind,
+} from "@agentrouter/contracts";
 import { useId, useRef, useState } from "react";
 import {
   AlertCircleIcon,
@@ -13,6 +18,8 @@ import {
   MinusIcon,
   PlusIcon,
   RotateCcwIcon,
+  ShieldCheckIcon,
+  TerminalIcon,
   Trash2Icon,
   WorkflowIcon,
 } from "lucide-react";
@@ -68,6 +75,7 @@ export function graphStateTone(state: GraphAttempt["state"] | undefined) {
     case "running":
       return tones.running;
     case "waiting":
+    case "waiting_approval":
     case "needs_report":
     case "handoff_failed":
     case "awaiting_artifact":
@@ -88,6 +96,7 @@ export function TaskGraphCanvas({
   title,
   caption,
   headerSummary,
+  revisionCountsByEdge,
   onAddNode,
   onSelect,
   onDelete,
@@ -110,7 +119,8 @@ export function TaskGraphCanvas({
     duration?: string | undefined;
   };
   headerSummary: string;
-  onAddNode?: (() => void) | undefined;
+  revisionCountsByEdge?: Readonly<Record<string, number>> | undefined;
+  onAddNode?: ((kind?: GraphNodeKind) => void) | undefined;
   onSelect: (id: string) => void;
   onDelete: ((id: string) => void) | undefined;
   onAddDownstream?: ((afterId: string) => void) | undefined;
@@ -211,16 +221,38 @@ export function TaskGraphCanvas({
             </Button>
           </div>
           {onAddNode && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={disabled || nodes.length >= 32}
-              onClick={onAddNode}
-            >
-              <PlusIcon />
-              添加 Agent
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disabled || nodes.length >= 32}
+                onClick={() => onAddNode("agent")}
+              >
+                <PlusIcon />
+                添加 Agent
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disabled || nodes.length >= 32}
+                onClick={() => onAddNode("command_gate")}
+              >
+                <TerminalIcon aria-hidden="true" />
+                命令检查
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disabled || nodes.length >= 32}
+                onClick={() => onAddNode("approval_gate")}
+              >
+                <ShieldCheckIcon aria-hidden="true" />
+                人工审批
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -377,6 +409,36 @@ export function TaskGraphCanvas({
                           </g>
                         );
                       })}
+                    {layout.revisionEdges.map((edge) => {
+                      const used = revisionCountsByEdge?.[`${edge.from}->${edge.to}`] ?? 0;
+                      const related = isRelated(edge);
+                      return (
+                        <g
+                          key={`rev:${edge.from}->${edge.to}`}
+                          className={cn("text-warning", selected && !related && "opacity-30")}
+                        >
+                          <path
+                            d={edge.d}
+                            stroke="currentColor"
+                            strokeWidth={related ? 2 : 1.5}
+                            strokeDasharray="5 4"
+                            fill="none"
+                            strokeLinejoin="round"
+                          />
+                          <path d={edge.arrow} fill="currentColor" />
+                          <text
+                            x={edge.labelX}
+                            y={edge.labelY}
+                            textAnchor="middle"
+                            className="fill-warning-foreground font-mono text-3xs"
+                          >
+                            {used > 0
+                              ? `返工 ${used}/${edge.maxRounds}`
+                              : `打回 ≤${edge.maxRounds} 轮`}
+                          </text>
+                        </g>
+                      );
+                    })}
                   </svg>
                   <ol aria-label="节点与依赖">
                     {layout.cards.map(({ node, x, y }) => {
@@ -472,7 +534,14 @@ export function TaskGraphCanvas({
                                   : "text-muted-foreground",
                               )}
                             >
-                              {secondary.detail || node.task.trim() || "点击配置任务内容"}
+                              {secondary.detail ||
+                                (graphNodeKind(node) === "command_gate"
+                                  ? node.verifier?.kind === "command"
+                                    ? node.verifier.command
+                                    : node.verifier?.filePath || "点击配置检查规则"
+                                  : graphNodeKind(node) === "approval_gate"
+                                    ? node.approvalPrompt?.trim() || "等待人工审批确认"
+                                    : node.task.trim() || "点击配置任务内容")}
                             </span>
                             <span className="flex items-center justify-between gap-2 border-t border-border/60 pt-2 font-mono text-3xs text-muted-foreground">
                               <span className="min-w-0 truncate">

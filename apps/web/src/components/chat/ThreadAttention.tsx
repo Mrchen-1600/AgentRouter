@@ -15,7 +15,7 @@ export function EnvironmentThreadAttention({
 }) {
   const { t } = useDomainI18n(sidebarMessages);
   const navigate = useNavigate();
-  const [category, setCategory] = useState<"all" | "answer" | "failed">("all");
+  const [category, setCategory] = useState<"all" | "answer" | "failed" | "task_graph">("all");
   if (!attention.length) return null;
   return (
     <details className="space-y-1 border-b px-2 py-2">
@@ -28,17 +28,26 @@ export function EnvironmentThreadAttention({
         value={category}
         onChange={(event) => {
           const value = event.target.value;
-          if (value === "all" || value === "answer" || value === "failed") setCategory(value);
+          if (
+            value === "all" ||
+            value === "answer" ||
+            value === "failed" ||
+            value === "task_graph"
+          ) {
+            setCategory(value);
+          }
         }}
       >
-        {(["all", "answer", "failed"] as const).map((kind) => (
+        {(["all", "answer", "failed", "task_graph"] as const).map((kind) => (
           <option key={kind} value={kind}>
             {t(
               kind === "all"
                 ? "attention.all"
                 : kind === "answer"
                   ? "attention.answer"
-                  : "attention.failedRun",
+                  : kind === "task_graph"
+                    ? "attention.taskGraph"
+                    : "attention.failedRun",
             )}
           </option>
         ))}
@@ -59,7 +68,14 @@ export function EnvironmentThreadAttention({
               }
             >
               {item.title} ·{" "}
-              {t(item.kind === "failed" ? "attention.failedRun" : "attention.answer")}
+              {t(
+                item.kind === "failed"
+                  ? "attention.failedRun"
+                  : item.kind === "task_graph"
+                    ? "attention.taskGraph"
+                    : "attention.answer",
+              )}
+              {item.count && item.count > 1 ? ` (${item.count})` : ""}
             </Button>
           ))}
       </div>

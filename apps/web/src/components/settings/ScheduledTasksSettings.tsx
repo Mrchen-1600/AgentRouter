@@ -5,6 +5,7 @@ import {
   ChevronDownIcon,
   Clock3Icon,
   CopyIcon,
+  HistoryIcon,
   InboxIcon,
   MessageSquareIcon,
   MoreHorizontalIcon,
@@ -12,6 +13,7 @@ import {
   PlayIcon,
   PlusIcon,
   Trash2Icon,
+  WorkflowIcon,
 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import type {
@@ -22,6 +24,7 @@ import type {
   ScheduledTask,
   ScheduledTaskId,
   ScheduledTaskSchedule,
+  ScheduledTaskTarget,
   ScheduledTaskThreadMode,
   ScheduledTaskUpsertInput,
   ScheduledTaskWebhookDeliverySummary,
@@ -40,6 +43,7 @@ import {
   MAX_WEBHOOK_FILTERS,
   MIN_SCHEDULED_TASK_INTERVAL_MS,
   ProviderInstanceId,
+  playbookCommandVerifiers,
   resolveEnvironmentMachineKind,
   scheduledTaskThreadMode,
 } from "@agentrouter/contracts";
@@ -76,6 +80,7 @@ import { environmentAtomList, environmentIdsKey } from "../../state/environmentA
 import { useThreadSearch } from "../../state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import { graphs } from "../../state/taskGraph";
 import { threadFamilies } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { WorktreeBaseBranchPicker } from "../WorktreeBaseBranchPicker";
@@ -83,6 +88,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { AuthOrchestrationOperateScope } from "@agentrouter/contracts";
 import { resolvePastedPath } from "@agentrouter/shared/path";
+import { playbookCommandDigest } from "@agentrouter/shared/playbookCommandDigest";
 import { readEnvironmentScope } from "~/state/session";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { EnvironmentRow, useEnvironmentTransportLabel } from "./EnvironmentRow";
@@ -92,6 +98,8 @@ import {
   WEBHOOK_SIGNATURE_DEFAULTS,
   changeDraftProject,
   moveDraftToThread,
+  parsePlaybookKey,
+  playbookRefToKey,
   scheduleDraftErrors,
   scheduledTaskDestinationThreads,
   toDateTimeLocalValue,
@@ -104,6 +112,7 @@ import {
   unbindDraftFromThread,
   type DraftState,
   type ScheduleMode,
+  type ScheduledTaskTargetKind,
   type WorkspaceMode,
 } from "./scheduledTasksSettings.logic";
 import { Label } from "../ui/label";
@@ -113,6 +122,7 @@ import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyMedia } from "..
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import {
   Combobox,
   ComboboxEmpty,
@@ -181,6 +191,11 @@ const EMPTY_DRAFT: DraftState = {
   editingId: null,
   title: "",
   prompt: "",
+  targetKind: "prompt",
+  playbookKey: "",
+  playbookInputBindings: {},
+  maxConcurrentGraphs: "1",
+  approvedRepoCommandsHash: "",
   enabled: true,
   scheduleMode: "fixed",
   intervalMinutes: "15",
@@ -790,6 +805,7 @@ function ScheduledTaskRow({
   );
   const [busy, setBusy] = useState(false);
   const [deliveriesOpen, setDeliveriesOpen] = useState(false);
+  const [dispatchesOpen, setDispatchesOpen] = useState(false);
   const isWebhook = task.schedule.type === "webhook";
   const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     label: "scheduled task enabled",
@@ -849,6 +865,7 @@ function ScheduledTaskRow({
               t("sched.notScheduled")
             )}
           </span>
+          {task.target?.kind === "playbook" ? <Badge variant="secondary">任务图模板</Badge> : null}
           {task.lastRunStatus !== "never" ? (
             <Badge variant={statusVariant(task.lastRunStatus)}>{lastRunStatusLabel}</Badge>
           ) : null}
@@ -884,6 +901,10 @@ function ScheduledTaskRow({
                 <PencilIcon />
                 {t("sched.actionEdit")}
               </MenuItem>
+              <MenuItem onClick={() => setDispatchesOpen(true)}>
+                <HistoryIcon />
+                运行记录
+              </MenuItem>
               {isWebhook ? (
                 <MenuItem onClick={() => setDeliveriesOpen(true)}>
                   <InboxIcon />
@@ -909,9 +930,126 @@ function ScheduledTaskRow({
               onClose={() => setDeliveriesOpen(false)}
             />
           ) : null}
+          {dispatchesOpen ? (
+            <ScheduledTaskDispatchesDialog
+              environmentId={environmentId}
+              task={task}
+              onClose={() => setDispatchesOpen(false)}
+            />
+          ) : null}
         </div>
       }
     />
+  );
+}
+
+function ScheduledTaskDispatchesDialog({
+  environmentId,
+  task,
+  onClose,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly task: ScheduledTask;
+  readonly onClose: () => void;
+}) {
+  const query = useEnvironmentQuery(
+    serverEnvironment.scheduledTaskDispatches({
+      environmentId,
+      input: { id: task.id },
+    }),
+  );
+  const dispatches = query.data?.dispatches ?? null;
+  const triggerLabel = (trigger: string) =>
+    trigger === "webhook" ? "Webhook" : trigger === "manual" ? "手动" : "定时";
+  const phaseLabel = (phase: string) =>
+    phase === "completed"
+      ? "已完成"
+      : phase === "active"
+        ? "运行中"
+        : phase === "blocked"
+          ? "待处理"
+          : "草稿";
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogPopup className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{task.title} · 运行记录</DialogTitle>
+          <DialogDescription>
+            查看最近 20 次触发派发生成的线程与任务图实时进度，点击即可直达对应线程。
+          </DialogDescription>
+        </DialogHeader>
+        <DialogPanel>
+          {query.error ? (
+            <p className="text-sm text-destructive">{query.error}</p>
+          ) : dispatches === null ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              正在读取运行记录…
+            </p>
+          ) : dispatches.length === 0 ? (
+            <p className="text-sm text-muted-foreground">暂无运行记录。</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {dispatches.map((item) => {
+                const ref = scopeThreadRef(environmentId, item.threadId);
+                const summary = item.taskGraphSummary;
+                return (
+                  <li
+                    key={item.messageId}
+                    className="flex flex-wrap items-center gap-2 py-2.5 text-sm"
+                  >
+                    <Badge variant={item.dispatchKind === "playbook" ? "secondary" : "outline"}>
+                      {item.dispatchKind === "playbook" ? "任务图" : "单次对话"}
+                    </Badge>
+                    <Badge variant="outline">{triggerLabel(item.trigger)}</Badge>
+                    <span className="text-xs text-muted-foreground">
+                      <ScheduledRelativeLabel value={item.dispatchedAt} />
+                    </span>
+                    <Link
+                      to="/$environmentId/$threadId"
+                      params={buildThreadRouteParams(ref)}
+                      onClick={onClose}
+                      className="min-w-0 flex-1 truncate font-medium underline underline-offset-2 hover:text-foreground"
+                    >
+                      {item.threadTitle?.trim() || item.threadId}
+                    </Link>
+                    {summary ? (
+                      <div className="flex items-center gap-1.5">
+                        <Badge
+                          variant={
+                            summary.needsHumanCount > 0
+                              ? "warning"
+                              : summary.phase === "completed"
+                                ? "success"
+                                : "info"
+                          }
+                        >
+                          {phaseLabel(summary.phase)} {summary.doneCount}/{summary.totalCount}
+                        </Badge>
+                        {summary.needsHumanCount > 0 ? (
+                          <Badge variant="warning">待处理 {summary.needsHumanCount}</Badge>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </DialogPanel>
+        <DialogFooter>
+          <Button variant="outline" size="sm" disabled={query.isPending} onClick={query.refresh}>
+            刷新
+          </Button>
+          <DialogClose render={<Button size="sm" />}>完成</DialogClose>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
   );
 }
 
@@ -1467,6 +1605,39 @@ function ScheduledTaskEditorForm({
     : task;
   const selectedProjectId = draft.projectId || projects[0]?.id || "";
   const selectedProject = projects.find((project) => project.id === selectedProjectId);
+  const playbooksQuery = useEnvironmentQuery(
+    connected && draft.targetKind === "playbook"
+      ? graphs.playbooksList({
+          environmentId,
+          input: selectedProjectId ? { projectId: selectedProjectId as ProjectId } : {},
+        })
+      : null,
+  );
+  const availablePlaybooks = playbooksQuery.data?.playbooks ?? [];
+  const selectedPlaybook =
+    availablePlaybooks.find(
+      (item) =>
+        playbookRefToKey(
+          item.source === "repo"
+            ? { source: "repo", slug: item.slug }
+            : { source: "db", id: item.id },
+        ) === draft.playbookKey,
+    ) ?? null;
+  const selectedPlaybookCommands = selectedPlaybook
+    ? playbookCommandVerifiers(selectedPlaybook.plan)
+    : [];
+  const selectedPlaybookCommandsHash =
+    selectedPlaybookCommands.length > 0 ? playbookCommandDigest(selectedPlaybookCommands) : "";
+  const needsRepoCommandApproval =
+    selectedPlaybook?.source === "repo" && selectedPlaybookCommands.length > 0;
+  const repoCommandsApproved =
+    !needsRepoCommandApproval ||
+    (selectedPlaybookCommandsHash !== "" &&
+      draft.approvedRepoCommandsHash === selectedPlaybookCommandsHash);
+  const repoCommandsChangedSinceApproval =
+    needsRepoCommandApproval &&
+    draft.approvedRepoCommandsHash !== "" &&
+    draft.approvedRepoCommandsHash !== selectedPlaybookCommandsHash;
   const instanceEntries = providerInstanceEntriesFor(
     providers,
     settings,
@@ -1511,13 +1682,38 @@ function ScheduledTaskEditorForm({
     )
       return;
     const selection = activeSelection;
+    const isPlaybookTarget = draft.targetKind === "playbook";
+    const parsedPlaybookRef = isPlaybookTarget ? parsePlaybookKey(draft.playbookKey) : null;
     if (
       !draft.title.trim() ||
-      !draft.prompt.trim() ||
+      (!isPlaybookTarget && !draft.prompt.trim()) ||
+      (isPlaybookTarget && parsedPlaybookRef === null) ||
       !projects.some((project) => project.id === selectedProjectId) ||
       selection === null
     ) {
-      reportFailure(t("sched.errIncompleteTitle"), t("sched.errIncompleteDesc"));
+      reportFailure(
+        t("sched.errIncompleteTitle"),
+        isPlaybookTarget && parsedPlaybookRef === null
+          ? "请先选择一个任务图模板。"
+          : t("sched.errIncompleteDesc"),
+      );
+      return;
+    }
+    const maxConcurrentGraphs = Number.parseInt(draft.maxConcurrentGraphs.trim() || "1", 10);
+    if (
+      isPlaybookTarget &&
+      (!Number.isInteger(maxConcurrentGraphs) || maxConcurrentGraphs < 1 || maxConcurrentGraphs > 8)
+    ) {
+      reportFailure("并发上限无效", "最大并发任务图数必须为 1 到 8 之间的整数。");
+      return;
+    }
+    if (isPlaybookTarget && needsRepoCommandApproval && !repoCommandsApproved) {
+      reportFailure(
+        "需要确认仓库命令",
+        repoCommandsChangedSinceApproval
+          ? "仓库模板中的命令已发生变化，请重新核对命令并勾选确认。"
+          : "所选仓库模板包含本地命令检查，请先核对命令并勾选确认。",
+      );
       return;
     }
     const parsedFilters = parseWebhookFilterDrafts(draft.filters);
@@ -1571,15 +1767,34 @@ function ScheduledTaskEditorForm({
               baseRef: draft.baseRef.trim() || "main",
               startFromOrigin: draft.startFromOrigin,
             };
+    const target: ScheduledTaskTarget = isPlaybookTarget
+      ? {
+          kind: "playbook",
+          playbookRef: parsedPlaybookRef!,
+          inputBindings: Object.fromEntries(
+            Object.entries(draft.playbookInputBindings).filter(([, value]) => value.trim() !== ""),
+          ),
+          maxConcurrentGraphs,
+          ...(needsRepoCommandApproval && repoCommandsApproved && selectedPlaybookCommandsHash
+            ? { approvedRepoCommandsHash: selectedPlaybookCommandsHash }
+            : {}),
+        }
+      : { kind: "prompt" };
+    const effectivePrompt = isPlaybookTarget
+      ? `运行任务图模板：${selectedPlaybook?.name ?? draft.title.trim()}`
+      : draft.prompt.trim();
     const input: ScheduledTaskUpsertInput = {
       ...(draft.editingId ? { id: draft.editingId as ScheduledTaskId, requireExisting: true } : {}),
       title: draft.title.trim(),
-      prompt: draft.prompt.trim(),
+      prompt: effectivePrompt,
+      target,
       enabled: draft.enabled,
       schedule,
       projectId: selectedProjectId as ProjectId,
-      threadId: draft.threadId ? (draft.threadId as ThreadId) : null,
-      ...(offersThreadModes ? { threadMode: draft.threadMode } : {}),
+      threadId: isPlaybookTarget ? null : draft.threadId ? (draft.threadId as ThreadId) : null,
+      ...(offersThreadModes
+        ? { threadMode: isPlaybookTarget ? "new_thread" : draft.threadMode }
+        : {}),
       workspaceStrategy,
       modelSelection,
       runtimeMode: draft.runtimeMode,
@@ -1697,29 +1912,59 @@ function ScheduledTaskEditorForm({
             />
           </Field>
 
-          <ScheduledTaskDestination
-            environmentId={environmentId}
-            projectId={selectedProjectId}
-            threadId={draft.threadId ? (draft.threadId as ThreadId) : null}
-            threadMode={draft.threadMode}
-            disabled={saving || !connected}
-            onSelect={(thread) =>
-              setDraft((current) =>
-                thread === null
-                  ? { ...unbindDraftFromThread(current), threadMode: "new_thread" }
-                  : moveDraftToThread(current, thread),
-              )
-            }
-            onThreadModeChange={
-              offersThreadModes
-                ? (threadMode) =>
-                    setDraft((current) => ({
-                      ...(threadMode === "new_thread" ? unbindDraftFromThread(current) : current),
-                      threadMode,
-                    }))
-                : undefined
-            }
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label>执行目标</Label>
+            <ToggleGroup
+              aria-label="执行目标类型"
+              value={[draft.targetKind]}
+              onValueChange={(values) => {
+                const kind = values[0] as ScheduledTaskTargetKind | undefined;
+                if (kind === "prompt" || kind === "playbook") {
+                  setDraft((current) => ({
+                    ...current,
+                    targetKind: kind,
+                    ...(kind === "playbook" ? { threadId: "", threadMode: "new_thread" } : {}),
+                  }));
+                }
+              }}
+            >
+              <Toggle value="prompt">单个 AI 提示词</Toggle>
+              <Toggle value="playbook">
+                <WorkflowIcon aria-hidden="true" />
+                任务图模板
+              </Toggle>
+            </ToggleGroup>
+          </div>
+
+          {draft.targetKind === "playbook" ? (
+            <p className="text-xs text-muted-foreground">
+              每次触发都会自动创建一条新线程并运行整个任务图（含门禁检查与自动回炉）。
+            </p>
+          ) : (
+            <ScheduledTaskDestination
+              environmentId={environmentId}
+              projectId={selectedProjectId}
+              threadId={draft.threadId ? (draft.threadId as ThreadId) : null}
+              threadMode={draft.threadMode}
+              disabled={saving || !connected}
+              onSelect={(thread) =>
+                setDraft((current) =>
+                  thread === null
+                    ? { ...unbindDraftFromThread(current), threadMode: "new_thread" }
+                    : moveDraftToThread(current, thread),
+                )
+              }
+              onThreadModeChange={
+                offersThreadModes
+                  ? (threadMode) =>
+                      setDraft((current) => ({
+                        ...(threadMode === "new_thread" ? unbindDraftFromThread(current) : current),
+                        threadMode,
+                      }))
+                  : undefined
+              }
+            />
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t("sched.projectLabel")} htmlFor="scheduled-task-project">
@@ -1809,17 +2054,193 @@ function ScheduledTaskEditorForm({
             </Field>
           ) : null}
 
-          <Field label={t("sched.promptLabel")} htmlFor="scheduled-task-prompt">
-            <Textarea
-              id="scheduled-task-prompt"
-              className="max-h-64 overflow-y-auto"
-              placeholder={t("sched.promptPlaceholder")}
-              value={draft.prompt}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, prompt: event.target.value }))
-              }
-            />
-          </Field>
+          {draft.targetKind === "playbook" ? (
+            <div className="space-y-3 rounded-lg border border-border/70 p-3">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+                <Field label="选择任务图模板" htmlFor="scheduled-task-playbook">
+                  <Select
+                    value={draft.playbookKey}
+                    disabled={saving || !connected}
+                    onValueChange={(value) => {
+                      const nextKey = value ?? "";
+                      const picked = availablePlaybooks.find(
+                        (item) =>
+                          playbookRefToKey(
+                            item.source === "repo"
+                              ? { source: "repo", slug: item.slug }
+                              : { source: "db", id: item.id },
+                          ) === nextKey,
+                      );
+                      setDraft((current) => {
+                        const nextBindings: Record<string, string> = {};
+                        for (const field of picked?.inputs ?? []) {
+                          nextBindings[field.name] =
+                            current.playbookInputBindings[field.name] ?? field.defaultValue ?? "";
+                        }
+                        return {
+                          ...current,
+                          playbookKey: nextKey,
+                          playbookInputBindings: nextBindings,
+                          approvedRepoCommandsHash: "",
+                        };
+                      });
+                    }}
+                  >
+                    <SelectTrigger size="sm" id="scheduled-task-playbook">
+                      <SelectValue placeholder="请选择一个任务图模板">
+                        {selectedPlaybook ? selectedPlaybook.name : draft.playbookKey || undefined}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {availablePlaybooks.map((item) => {
+                        const key = playbookRefToKey(
+                          item.source === "repo"
+                            ? { source: "repo", slug: item.slug }
+                            : { source: "db", id: item.id },
+                        );
+                        const tag =
+                          item.source === "repo"
+                            ? "[仓库]"
+                            : item.scope === "global"
+                              ? "[全局]"
+                              : "[项目]";
+                        return (
+                          <SelectItem key={key} value={key} label={item.name}>
+                            {tag} {item.name}
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectPopup>
+                  </Select>
+                </Field>
+                <Field label="并发上限" htmlFor="scheduled-task-max-concurrent">
+                  <Input
+                    id="scheduled-task-max-concurrent"
+                    type="number"
+                    nativeInput
+                    min={1}
+                    max={8}
+                    value={draft.maxConcurrentGraphs}
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        maxConcurrentGraphs: event.target.value,
+                      }))
+                    }
+                  />
+                </Field>
+              </div>
+
+              {playbooksQuery.error ? (
+                <p className="text-xs text-destructive">{playbooksQuery.error}</p>
+              ) : availablePlaybooks.length === 0 && playbooksQuery.data !== null ? (
+                <p className="text-xs text-muted-foreground">
+                  当前项目还没有任务图模板。请先在任务图界面中保存一个模板，或在仓库的{" "}
+                  <code>.agentrouter/playbooks/</code> 目录下添加模板文件。
+                </p>
+              ) : null}
+
+              {selectedPlaybookCommands.length > 0 ? (
+                <div
+                  className={`space-y-2 rounded-lg border p-2.5 ${
+                    needsRepoCommandApproval
+                      ? "border-warning/40 bg-warning/10"
+                      : "border-border/60 bg-muted/20"
+                  }`}
+                >
+                  <p className="text-2xs font-medium text-foreground">
+                    {needsRepoCommandApproval
+                      ? "注意：该仓库模板包含以下本地命令，每次触发时会在本机执行"
+                      : "该模板包含以下本地验收命令"}
+                  </p>
+                  <ul className="space-y-1 font-mono text-2xs text-foreground/90">
+                    {selectedPlaybookCommands.map((entry) => (
+                      <li key={entry.nodeId} className="break-all">
+                        <span className="text-muted-foreground">[{entry.nodeTitle}]</span>{" "}
+                        {entry.args?.length
+                          ? `${entry.command} ${entry.args.join(" ")}`
+                          : entry.command}
+                      </li>
+                    ))}
+                  </ul>
+                  {needsRepoCommandApproval ? (
+                    <div className="space-y-1 pt-1">
+                      {repoCommandsChangedSinceApproval ? (
+                        <p className="text-2xs font-medium text-destructive">
+                          仓库模板中的命令自上次保存后已发生变化，请重新核对并勾选确认。
+                        </p>
+                      ) : null}
+                      <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                        <Checkbox
+                          checked={repoCommandsApproved}
+                          disabled={saving}
+                          onCheckedChange={(checked) =>
+                            setDraft((current) => ({
+                              ...current,
+                              approvedRepoCommandsHash:
+                                checked === true ? selectedPlaybookCommandsHash : "",
+                            }))
+                          }
+                        />
+                        <span>我已核对上述仓库命令并允许该定时任务自动执行</span>
+                      </label>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {selectedPlaybook && selectedPlaybook.inputs.length > 0 ? (
+                <div className="space-y-2.5">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-medium text-foreground">模板输入参数映射</p>
+                    <p className="text-2xs text-muted-foreground">
+                      {draft.scheduleMode === "webhook"
+                        ? "可直接填固定值，或使用 Webhook 占位符如 {{body.issue.url}}、{{headers.x-event}}。"
+                        : "每次定时触发时将把这些参数值注入到任务图模板中。"}
+                    </p>
+                  </div>
+                  {selectedPlaybook.inputs.map((field) => (
+                    <Field
+                      key={field.name}
+                      label={`${field.label}${field.required ? " *" : ""}`}
+                      hint={`{{input.${field.name}}}`}
+                    >
+                      <Input
+                        size="sm"
+                        placeholder={
+                          draft.scheduleMode === "webhook"
+                            ? `例如 {{body.${field.name}}} 或固定值`
+                            : field.defaultValue || `请输入${field.label}`
+                        }
+                        value={draft.playbookInputBindings[field.name] ?? field.defaultValue ?? ""}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            playbookInputBindings: {
+                              ...current.playbookInputBindings,
+                              [field.name]: event.target.value,
+                            },
+                          }))
+                        }
+                      />
+                    </Field>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <Field label={t("sched.promptLabel")} htmlFor="scheduled-task-prompt">
+              <Textarea
+                id="scheduled-task-prompt"
+                className="max-h-64 overflow-y-auto"
+                placeholder={t("sched.promptPlaceholder")}
+                value={draft.prompt}
+                onChange={(event) =>
+                  setDraft((current) => ({ ...current, prompt: event.target.value }))
+                }
+              />
+            </Field>
+          )}
 
           <Field label={t("sched.modelLabel")}>
             <div>
@@ -1877,7 +2298,9 @@ function ScheduledTaskEditorForm({
                               savedRunAt: suggested.toISOString(),
                             }),
                         prompt:
-                          mode === "webhook" && !current.prompt.trim()
+                          mode === "webhook" &&
+                          current.targetKind !== "playbook" &&
+                          !current.prompt.trim()
                             ? DEFAULT_WEBHOOK_PROMPT
                             : current.prompt,
                       };

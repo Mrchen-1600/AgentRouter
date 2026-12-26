@@ -68,6 +68,7 @@ import * as IdAllocator from "@agentrouter/provider-core/server/IdAllocator";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as Graphs from "./TaskGraphService.ts";
+import * as VerificationService from "../verification/VerificationService.ts";
 import * as GraphKnowledge from "../knowledge/KnowledgeService.ts";
 import * as GraphProjection from "./ProjectionStore.ts";
 import { EventSinkV2 } from "./EventSink.ts";
@@ -367,6 +368,7 @@ it.effect(
     const fixedBlob = "b".repeat(40);
     const fixedSource = "const version = 'historical';\n";
     const layer = Graphs.layer.pipe(
+      Layer.provide(VerificationService.layer),
       Layer.provideMerge(GraphKnowledge.layer.pipe(Layer.provide(GraphProjection.layer))),
       Layer.provide(NodeCrypto.layer),
       Layer.provideMerge(harness.layer),

@@ -4,6 +4,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   AuthFilesystemReadScope,
   CommandId,
+  graphNodeKind,
   graphReportInstructions,
   WS_METHODS,
   RuntimeMode,
@@ -453,7 +454,9 @@ function Editor(p: Props & { record: GraphRecord | null }) {
     [busy, setBusy] = useState(false),
     [advanced, setAdvanced] = useState("");
   const [excluded, setExcluded] = useState<Record<string, string[]>>({}),
-    [diffNode, setDiffNode] = useState("");
+    [diffNode, setDiffNode] = useState(""),
+    [approvalNote, setApprovalNote] = useState(""),
+    [approvalChecked, setApprovalChecked] = useState<Record<string, string[]>>({});
   const diff = useEnvironmentQuery(
     diffNode
       ? graphs.diff({
@@ -894,10 +897,17 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                       ? r.viewedAttempt
                       : r.attempts.find((a) => a.id === node.id);
                   if (!n) return null;
+                  const kind = graphNodeKind(node);
+                  const checklist = node.approvalChecklist ?? [];
+                  const checkedItems = approvalChecked[node.id] ?? [];
+                  const allChecklistChecked = checklist.every((item) =>
+                    checkedItems.includes(item),
+                  );
                   return (
                     <View key={n.id} className="gap-2">
                       <Text className="text-foreground">
-                        {node.title} · {graphAttemptLabel(n)} · {n.roleLabel} · {n.model.model}
+                        {node.title} · {graphAttemptLabel(n)} · {n.roleLabel}
+                        {kind === "agent" ? ` · ${n.model.model}` : " · 零 Token 门禁"}
                       </Text>
                       {n.state === "pending" && (
                         <Text className="text-foreground">
@@ -906,6 +916,85 @@ function Editor(p: Props & { record: GraphRecord | null }) {
                       )}
                       {n.child && n.dispatched && (
                         <Action label="打开节点线程" click={() => p.onOpenThread(n.child!)} />
+                      )}
+                      {n.state === "waiting_approval" &&
+                        r.attempts.some((v) => v.id === n.id && v.attempt === n.attempt) && (
+                          <View className="gap-2 rounded-lg border border-border p-3">
+                            <Text className="font-agentrouter-medium text-foreground">
+                              需要你审批确认
+                            </Text>
+                            {node.approvalPrompt?.trim() ? (
+                              <Text className="text-sm text-foreground">
+                                {node.approvalPrompt.trim()}
+                              </Text>
+                            ) : null}
+                            {checklist.map((item) => {
+                              const checked = checkedItems.includes(item);
+                              return (
+                                <Action
+                                  key={item}
+                                  label={`${checked ? "✓ " : "○ "}${item}`}
+                                  click={() =>
+                                    setApprovalChecked((old) => ({
+                                      ...old,
+                                      [node.id]: checked
+                                        ? (old[node.id] ?? []).filter((entry) => entry !== item)
+                                        : [...(old[node.id] ?? []), item],
+                                    }))
+                                  }
+                                />
+                              );
+                            })}
+                            <TextInput
+                              accessibilityLabel="审批备注或驳回原因"
+                              placeholder="审批备注（驳回时必填原因）…"
+                              multiline
+                              className={inputStyle}
+                              value={approvalNote}
+                              onChangeText={setApprovalNote}
+                            />
+                            <View className="flex-row flex-wrap gap-2">
+                              <Action
+                                label="通过审批"
+                                disabled={!can || busy || !allChecklistChecked}
+                                click={() => {
+                                  void send({
+                                    type: "approve",
+                                    node: node.id,
+                                    ...(approvalNote.trim() ? { note: approvalNote.trim() } : {}),
+                                    ...(checkedItems.length ? { checkedItems } : {}),
+                                  }).then(() => setApprovalNote(""));
+                                }}
+                              />
+                              <Action
+                                label={node.revision ? "驳回并打回" : "驳回审批"}
+                                disabled={!can || busy || !approvalNote.trim()}
+                                click={() => {
+                                  void send({
+                                    type: "reject",
+                                    node: node.id,
+                                    reason: approvalNote.trim(),
+                                  }).then(() => setApprovalNote(""));
+                                }}
+                              />
+                            </View>
+                          </View>
+                        )}
+                      {n.verification && (
+                        <View className="gap-1 rounded-lg border border-border p-3">
+                          <Text className="font-agentrouter-medium text-foreground">
+                            检查结果：{n.verification.summary}
+                          </Text>
+                          {n.verification.issues.slice(0, 5).map((item) => (
+                            <Text
+                              key={`${item.code ?? ""}:${item.location ?? ""}:${item.message}`}
+                              className="text-xs text-muted-foreground"
+                            >
+                              • {item.location ? `[${item.location}] ` : ""}
+                              {item.message}
+                            </Text>
+                          ))}
+                        </View>
                       )}
                       <MobileNodeDetail environmentId={p.environmentId} record={r} n={n} history />
                       {n.result && (

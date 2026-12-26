@@ -2,9 +2,11 @@ import {
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
+  AuthFilesystemWriteScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   DEFAULT_SERVER_SETTINGS,
+  PlaybookId,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
@@ -487,6 +489,59 @@ it.effect(
       ).toMatchObject({
         _tag: "EnvironmentAuthorizationError",
         requiredPermission: AuthSourceControlWriteScope,
+      });
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "requires filesystem write when exporting a playbook to repo and read scope for listing playbooks or dispatches",
+  () =>
+    Effect.gen(function* () {
+      expect(requiredScopeForRpcMethod(WS_METHODS.playbooksList)).toBe(AuthOrchestrationReadScope);
+      expect(requiredScopeForRpcMethod(WS_METHODS.scheduledTasksListDispatches)).toBe(
+        AuthOrchestrationReadScope,
+      );
+      const tested = [WS_METHODS.playbooksExportRepo, WS_METHODS.playbooksUpsert] as const;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+            !(tested as ReadonlyArray<string>).includes(tag),
+        ),
+      );
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            group.toLayerHandler(WS_METHODS.playbooksExportRepo, () =>
+              Effect.die("Export must not run without filesystem write scope"),
+            ),
+            group.toLayerHandler(WS_METHODS.playbooksUpsert, () =>
+              Effect.die("Upsert with exportToRepo must not run without filesystem write scope"),
+            ),
+            RpcAuthorization.layer([AuthOrchestrationReadScope, AuthOrchestrationOperateScope]),
+          ),
+        ),
+      );
+      expect(
+        yield* client[WS_METHODS.playbooksExportRepo]({
+          id: PlaybookId.make("pb_1"),
+          projectId: ProjectId.make("proj_1"),
+        }).pipe(Effect.flip),
+      ).toMatchObject({
+        _tag: "EnvironmentAuthorizationError",
+        requiredPermission: AuthFilesystemWriteScope,
+      });
+      expect(
+        yield* client[WS_METHODS.playbooksUpsert]({
+          scope: "project",
+          projectId: ProjectId.make("proj_1"),
+          name: "Test",
+          inputs: [],
+          plan: { goal: "Goal", mode: "full-access", nodes: [] },
+          exportToRepo: true,
+        }).pipe(Effect.flip),
+      ).toMatchObject({
+        _tag: "EnvironmentAuthorizationError",
+        requiredPermission: AuthFilesystemWriteScope,
       });
     }).pipe(Effect.scoped),
 );

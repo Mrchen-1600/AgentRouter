@@ -12,7 +12,11 @@ import * as NodeHttp from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { EnvironmentHttpApi, type RepositoryIdentity } from "@agentrouter/contracts";
+import {
+  EnvironmentHttpApi,
+  ScheduledTaskError,
+  type RepositoryIdentity,
+} from "@agentrouter/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -118,8 +122,11 @@ import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as KnowledgeService from "./knowledge/KnowledgeService.ts";
+import * as PlaybookService from "./playbooks/PlaybookService.ts";
+import * as ScheduledPlaybookRunner from "./scheduledTasks/ScheduledPlaybookRunner.ts";
 import * as CustomAutomationService from "./automation/CustomAutomationService.ts";
 import * as TaskGraphs from "./orchestration-v2/TaskGraphService.ts";
+import * as VerificationService from "./verification/VerificationService.ts";
 import * as OutboundNotificationService from "./notifications/OutboundNotificationService.ts";
 import * as FileMetadataService from "./files/FileMetadataService.ts";
 import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
@@ -475,7 +482,10 @@ const layerFileMetadataService = FileMetadataService.layer.pipe(
   Layer.provide(ProjectionStoreV2.layer),
 );
 
+const layerScheduledPlaybookRunner = ScheduledPlaybookRunner.layerDeferred;
+
 const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
+  Layer.provideMerge(layerScheduledPlaybookRunner),
   Layer.provide(layerCheckpointStore),
   Layer.provide(layerGitWorkflow),
   Layer.provide(layerKnowledgeService),
@@ -682,6 +692,22 @@ const layerOutboundNotificationService = OutboundNotificationService.layer.pipe(
   Layer.provide(ProjectionStoreV2.layer),
 );
 
+const layerTaskGraphService = TaskGraphs.layer.pipe(
+  Layer.provide(layerKnowledgeService),
+  Layer.provide(layerCustomAutomationService),
+  Layer.provide(layerOutboundNotificationService),
+  Layer.provide(VerificationService.layer),
+  Layer.provide(RuntimeLayer.layerEventSink),
+  Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
+  Layer.provide(GitVcsDriver.layer),
+);
+
+const layerPlaybookService = PlaybookService.layer.pipe(
+  Layer.provide(layerTaskGraphService),
+  Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
+  Layer.provide(layerServerSettings),
+);
+
 const layerMakeRoutes = Layer.mergeAll(
   Layer.mergeAll(
     HttpApiBuilder.layer(EnvironmentHttpApi).pipe(
@@ -711,6 +737,49 @@ const layerMakeRoutes = Layer.mergeAll(
   // Follows delegated tasks running in linked environments, including after a restart.
   Layer.effectDiscard(TaskGraphs.TaskGraphService.pipe(Effect.flatMap((graphs) => graphs.start))),
   Layer.effectDiscard(
+    Effect.gen(function* () {
+      const runner = yield* ScheduledPlaybookRunner.ScheduledPlaybookRunner;
+      const playbooks = yield* PlaybookService.PlaybookService;
+      yield* runner.attach((input) =>
+        playbooks
+          .launch(
+            {
+              projectId: input.projectId,
+              threadId: input.threadId,
+              ...(input.title ? { title: input.title } : {}),
+              ...(input.workspaceStrategy ? { workspaceStrategy: input.workspaceStrategy } : {}),
+              playbookRef: input.playbookRef,
+              inputValues: input.inputValues,
+              model: input.model,
+              mode: input.mode,
+              autoStart: true,
+              ...(input.approvedRepoCommandsHash
+                ? { approvedRepoCommandsHash: input.approvedRepoCommandsHash }
+                : {}),
+            },
+            { untrustedFrameId: input.untrustedFrameId },
+          )
+          .pipe(
+            Effect.map((record) => ({
+              threadId: record.threadId,
+              playbookId:
+                input.playbookRef.source === "db"
+                  ? input.playbookRef.id
+                  : `repo:${input.playbookRef.slug}`,
+            })),
+            Effect.mapError(
+              (error) =>
+                new ScheduledTaskError({
+                  message: error.message,
+                  taskId: input.taskId,
+                  cause: error,
+                }),
+            ),
+          ),
+      );
+    }),
+  ),
+  Layer.effectDiscard(
     OutboundNotificationService.OutboundNotificationService.pipe(
       Effect.flatMap((notifications) => notifications.start),
     ),
@@ -724,16 +793,8 @@ const layerMakeRoutes = Layer.mergeAll(
   ),
   Layer.provide(layerKnowledgeService),
   Layer.provide(layerFileMetadataService),
-  Layer.provide(
-    TaskGraphs.layer.pipe(
-      Layer.provide(layerKnowledgeService),
-      Layer.provide(layerCustomAutomationService),
-      Layer.provide(layerOutboundNotificationService),
-      Layer.provide(RuntimeLayer.layerEventSink),
-      Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
-      Layer.provide(GitVcsDriver.layer),
-    ),
-  ),
+  Layer.provide(layerPlaybookService),
+  Layer.provide(layerTaskGraphService),
   Layer.provide(layerOutboundNotificationService),
   // delegate_task to a linked environment, from /mcp and the follower above.
   Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
