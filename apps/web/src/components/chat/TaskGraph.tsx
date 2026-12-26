@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
+import * as Schema from "effect/Schema";
 import {
   graphAttentionSummary,
   graphAttemptDurationMs,
@@ -55,12 +56,14 @@ import {
   ArrowRightIcon,
   BookmarkPlusIcon,
   ChevronDownIcon,
+  ChevronUpIcon,
   FolderOpenIcon,
   Settings2Icon,
   SparklesIcon,
   Trash2Icon,
   WorkflowIcon,
 } from "lucide-react";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { graphs } from "../../state/taskGraph";
 import { serverEnvironment } from "../../state/server";
 import { PublishedGraphResult } from "../knowledge/PublishedGraphResult";
@@ -445,6 +448,8 @@ function VerificationReportCard({ report }: { report: VerificationReport }) {
   );
 }
 
+const TASK_GRAPH_STATUS_BAR_COLLAPSED_KEY = "agentrouter:task-graph-status-bar-collapsed";
+
 export function TaskGraphStatusBar({
   record: g,
   onOpenGraph,
@@ -452,22 +457,60 @@ export function TaskGraphStatusBar({
   record: GraphRecord;
   onOpenGraph: (nodeId?: string) => void;
 }) {
+  const [collapsed, setCollapsed] = useLocalStorage(
+    TASK_GRAPH_STATUS_BAR_COLLAPSED_KEY,
+    false,
+    Schema.Boolean,
+  );
   const attention = graphAttentionSummary(g);
   const nextFocusId = attention.attentionNodes[0]?.id ?? attention.pendingApplyNode?.id;
   const progressPct =
     attention.totalCount > 0
       ? Math.min(100, Math.round((attention.doneCount / attention.totalCount) * 100))
       : 0;
+  if (collapsed) {
+    return (
+      <div role="region" aria-label="任务图状态栏" className="relative z-10 h-0 shrink-0">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                aria-label="展开任务图状态栏"
+                aria-expanded={false}
+                onClick={() => setCollapsed(false)}
+                className="absolute top-0 left-1/2 inline-flex h-5 -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-b-md border border-t-0 border-border/75 bg-background/95 px-2 text-2xs text-muted-foreground shadow-2xs backdrop-blur-xs transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              />
+            }
+          >
+            <span
+              className={cn("size-1.5 shrink-0 rounded-full", ATTENTION_DOT_CLASS[attention.tone])}
+              aria-hidden="true"
+            />
+            <span className="tabular-nums">
+              {attention.needsHumanCount > 0
+                ? `${attention.needsHumanCount} 待裁决`
+                : g.phase === "draft"
+                  ? `${attention.totalCount} 节点`
+                  : `${attention.doneCount}/${attention.totalCount}`}
+            </span>
+            <ChevronDownIcon className="size-3 shrink-0" aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipPopup side="bottom">展开任务图状态栏</TooltipPopup>
+        </Tooltip>
+      </div>
+    );
+  }
   return (
     <div
       role="region"
       aria-label="任务图状态栏"
-      className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/75 bg-background px-5 py-2 text-xs"
+      className="flex h-9 shrink-0 flex-nowrap items-center justify-between gap-2 border-b border-border/75 bg-background pl-(--workspace-gutter-start) pr-(--workspace-gutter-end) text-xs"
     >
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
         <span
           className={cn(
-            "inline-flex shrink-0 items-center gap-1.5 font-semibold",
+            "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-semibold",
             ATTENTION_TEXT_CLASS[attention.tone],
           )}
         >
@@ -480,7 +523,7 @@ export function TaskGraphStatusBar({
         {g.phase !== "draft" && attention.totalCount > 0 ? (
           <span
             aria-hidden="true"
-            className="hidden h-1 w-20 shrink-0 overflow-hidden rounded-full bg-secondary sm:inline-block"
+            className="hidden h-1 w-16 shrink-0 overflow-hidden rounded-full bg-secondary sm:inline-block"
           >
             <span
               className={cn(
@@ -491,14 +534,16 @@ export function TaskGraphStatusBar({
             />
           </span>
         ) : null}
-        <span className="truncate text-muted-foreground">{g.plan.goal.trim() || "任务图"}</span>
-        <span className="hidden shrink-0 font-mono text-2xs tabular-nums text-muted-foreground sm:inline">
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {g.plan.goal.trim() || "任务图"}
+        </span>
+        <span className="hidden shrink-0 whitespace-nowrap font-mono text-2xs tabular-nums text-muted-foreground sm:inline">
           {g.phase === "draft"
             ? `${attention.totalCount} 个节点`
             : `已完成 ${attention.doneCount}/${attention.totalCount}`}
         </span>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         {nextFocusId && (
           <Button size="xs" variant="secondary" onClick={() => onOpenGraph(nextFocusId)}>
             {attention.pendingApplyNode
@@ -511,6 +556,23 @@ export function TaskGraphStatusBar({
         <Button size="xs" variant="ghost-muted" onClick={() => onOpenGraph()}>
           任务图 →
         </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label="收起任务图状态栏"
+                aria-expanded={true}
+                onClick={() => setCollapsed(true)}
+              />
+            }
+          >
+            <ChevronUpIcon />
+          </TooltipTrigger>
+          <TooltipPopup side="bottom">收起任务图状态栏</TooltipPopup>
+        </Tooltip>
       </div>
     </div>
   );

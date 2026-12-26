@@ -591,4 +591,8 @@ it("synthesizes a draft from one sentence, keeps workbench open on save, and def
   await screen.rerender(<TaskGraphStatusBar record={awaitingRecord} onOpenGraph={onOpenGraph} />);
   await screen.getByRole("button", { name: "去处理 (1)" }).click();
   expect(onOpenGraph).toHaveBeenCalledWith("impl");
+  await screen.getByRole("button", { name: "收起任务图状态栏" }).click();
+  await expect.element(screen.getByRole("button", { name: "去处理 (1)" })).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "展开任务图状态栏" }).click();
+  await expect.element(screen.getByRole("button", { name: "去处理 (1)" })).toBeVisible();
 });

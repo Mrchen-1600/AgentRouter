@@ -1528,8 +1528,8 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     >
       <div
         className={cn(
-          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1.5 border-b border-border/75 bg-transparent pl-2.5",
-          props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3",
+          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 border-b border-border/75 bg-transparent pl-2",
+          props.mode === "inline" && !props.layoutControls ? "pr-27" : "pr-3",
           ownsDesktopTitleBar && "drag-region",
           ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
           props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
@@ -1541,13 +1541,13 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
             aria-label={t("tabs.workspaceAreas")}
             className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [-webkit-app-region:no-drag]"
           >
-            <div className="inline-flex shrink-0 items-center gap-1">
+            <div className="inline-flex shrink-0 items-center gap-0.5">
               <button
                 type="button"
                 aria-pressed={focusedSurface?.kind === "gittree"}
                 onClick={() => props.onActivate(tree)}
                 className={cn(
-                  "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs transition-[background-color,color] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs transition-[background-color,color] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:h-7",
                   focusedSurface?.kind === "gittree"
                     ? "bg-card font-semibold text-foreground shadow-2xs"
                     : "font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -1565,7 +1565,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 aria-pressed={inFiles}
                 onClick={props.onOpenFilesArea}
                 className={cn(
-                  "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs transition-[background-color,color] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+                  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs transition-[background-color,color] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 sm:h-7",
                   inFiles
                     ? "bg-card font-semibold text-foreground shadow-2xs"
                     : "font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -1580,7 +1580,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                   aria-pressed={inKnowledge}
                   onClick={props.onOpenKnowledgeArea}
                   className={cn(
-                    "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs transition-[background-color,color] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs transition-[background-color,color] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:h-7",
                     inKnowledge
                       ? "bg-card font-semibold text-foreground shadow-2xs"
                       : "font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -1603,7 +1603,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 <Button
                   aria-label={t("tabs.addPanelSurface")}
                   className="shrink-0"
-                  size="icon-xs"
+                  size="icon-sm"
                   variant="ghost-muted"
                 />
               }
