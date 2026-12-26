@@ -364,6 +364,68 @@ describe("ServerSettings project overrides across versions", () => {
       addedByNewerServer: { mode: "kept" },
     });
   });
+
+  it("decodes automationHooks defaults and supports partial patches and project overrides", () => {
+    const projectId = ProjectId.make("project-hooks");
+    const decoded = decodeServerSettings({});
+    expect(decoded.automationHooks).toEqual({
+      knowledgeAutoDistill: true,
+      knowledgeAutoDistillDebounceSeconds: 15,
+      knowledgeAutoDistillInstructions: "",
+      knowledgeAutoRefreshStale: true,
+      taskGraphAutoNudgeNeedsReport: true,
+      taskGraphMaxNudges: 1,
+      taskGraphCheckReadOnlyRoles: true,
+      taskGraphReadOnlyRoles: ["review", "research", "design"],
+      customActions: [],
+    });
+
+    const patched = decodeServerSettingsPatch(
+      encodeServerSettingsPatch({
+        automationHooks: {
+          knowledgeAutoDistill: false,
+          knowledgeAutoDistillDebounceSeconds: 45,
+          knowledgeAutoDistillInstructions: "优先记录接口契约",
+          taskGraphMaxNudges: 2,
+          taskGraphReadOnlyRoles: ["review"],
+          customActions: [
+            {
+              id: "act-1",
+              name: "Lint",
+              enabled: true,
+              trigger: "turn.completed_with_edits",
+              command: "pnpm lint",
+              filePatterns: "*.ts",
+              timeoutSeconds: 60,
+            },
+          ],
+        },
+        projectSettingsOverrides: {
+          [projectId]: {
+            automationHooks: {
+              knowledgeAutoDistill: false,
+              knowledgeAutoDistillDebounceSeconds: 30,
+              knowledgeAutoDistillInstructions: "",
+              knowledgeAutoRefreshStale: true,
+              taskGraphAutoNudgeNeedsReport: false,
+              taskGraphMaxNudges: 1,
+              taskGraphCheckReadOnlyRoles: true,
+              taskGraphReadOnlyRoles: ["review", "research"],
+              customActions: [],
+            },
+          },
+        },
+      }),
+    );
+    expect(patched.automationHooks?.knowledgeAutoDistillDebounceSeconds).toBe(45);
+    expect(patched.automationHooks?.taskGraphMaxNudges).toBe(2);
+    expect(patched.automationHooks?.customActions).toHaveLength(1);
+    expect(patched.projectSettingsOverrides?.[projectId]?.automationHooks).toMatchObject({
+      knowledgeAutoDistill: false,
+      knowledgeAutoDistillDebounceSeconds: 30,
+      taskGraphReadOnlyRoles: ["review", "research"],
+    });
+  });
 });
 
 describe("resolveProjectProviderInstanceEnabled", () => {

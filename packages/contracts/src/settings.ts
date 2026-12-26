@@ -867,6 +867,61 @@ export const ExecutionGuardrailsSettings = Schema.Struct({
 });
 export type ExecutionGuardrailsSettings = typeof ExecutionGuardrailsSettings.Type;
 
+export const CustomAutomationTrigger = Schema.Literals([
+  "turn.completed",
+  "turn.completed_with_edits",
+  "task_graph.completed",
+]);
+export type CustomAutomationTrigger = typeof CustomAutomationTrigger.Type;
+
+export const CustomAutomationAction = Schema.Struct({
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  trigger: CustomAutomationTrigger,
+  command: TrimmedNonEmptyString.check(Schema.isMaxLength(2_000)),
+  filePatterns: TrimmedString.check(Schema.isMaxLength(300)).pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
+  timeoutSeconds: PositiveInt.check(Schema.isBetween({ minimum: 5, maximum: 300 })).pipe(
+    Schema.withDecodingDefault(Effect.succeed(60)),
+  ),
+});
+export type CustomAutomationAction = typeof CustomAutomationAction.Type;
+
+export const DEFAULT_READ_ONLY_TASK_GRAPH_ROLES: ReadonlyArray<string> = [
+  "review",
+  "research",
+  "design",
+];
+
+export const AutomationHooksSettings = Schema.Struct({
+  knowledgeAutoDistill: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  knowledgeAutoDistillDebounceSeconds: PositiveInt.check(
+    Schema.isBetween({ minimum: 5, maximum: 300 }),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed(15))),
+  knowledgeAutoDistillInstructions: TrimmedString.check(Schema.isMaxLength(2_000)).pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
+  knowledgeAutoRefreshStale: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  taskGraphAutoNudgeNeedsReport: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
+  taskGraphMaxNudges: PositiveInt.check(Schema.isBetween({ minimum: 1, maximum: 3 })).pipe(
+    Schema.withDecodingDefault(Effect.succeed(1)),
+  ),
+  taskGraphCheckReadOnlyRoles: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
+  taskGraphReadOnlyRoles: Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(64)))
+    .check(Schema.isMaxLength(20))
+    .pipe(Schema.withDecodingDefault(Effect.succeed([...DEFAULT_READ_ONLY_TASK_GRAPH_ROLES]))),
+  customActions: Schema.Array(CustomAutomationAction)
+    .check(Schema.isMaxLength(20))
+    .pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+});
+export type AutomationHooksSettings = typeof AutomationHooksSettings.Type;
+
 export const OutboundNotificationEvent = Schema.Literals([
   "approval.requested",
   "input.requested",
@@ -1074,6 +1129,7 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
   "responseStreamingMode",
   "speechProjectCustomWords",
   "executionGuardrails",
+  "automationHooks",
 ] as const;
 export type ProjectScopedServerSettingKey = (typeof PROJECT_SCOPED_SERVER_SETTING_KEYS)[number];
 
@@ -1123,6 +1179,7 @@ export const ProjectSettingsOverrides = Schema.Struct({
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
   executionGuardrails: Schema.optionalKey(ExecutionGuardrailsSettings),
+  automationHooks: Schema.optionalKey(AutomationHooksSettings),
   providerInstances: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
   ),
@@ -1449,6 +1506,7 @@ export const ServerSettings = Schema.Struct({
   executionGuardrails: ExecutionGuardrailsSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  automationHooks: AutomationHooksSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   outboundNotifications: OutboundNotificationsSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -1800,6 +1858,31 @@ export const ServerSettingsPatch = Schema.Struct({
       ),
       maxActiveSubagentsPerRoot: Schema.optionalKey(
         Schema.NullOr(PositiveInt.check(Schema.isLessThanOrEqualTo(64))),
+      ),
+    }),
+  ),
+  automationHooks: Schema.optionalKey(
+    Schema.Struct({
+      knowledgeAutoDistill: Schema.optionalKey(Schema.Boolean),
+      knowledgeAutoDistillDebounceSeconds: Schema.optionalKey(
+        PositiveInt.check(Schema.isBetween({ minimum: 5, maximum: 300 })),
+      ),
+      knowledgeAutoDistillInstructions: Schema.optionalKey(
+        TrimmedString.check(Schema.isMaxLength(2_000)),
+      ),
+      knowledgeAutoRefreshStale: Schema.optionalKey(Schema.Boolean),
+      taskGraphAutoNudgeNeedsReport: Schema.optionalKey(Schema.Boolean),
+      taskGraphMaxNudges: Schema.optionalKey(
+        PositiveInt.check(Schema.isBetween({ minimum: 1, maximum: 3 })),
+      ),
+      taskGraphCheckReadOnlyRoles: Schema.optionalKey(Schema.Boolean),
+      taskGraphReadOnlyRoles: Schema.optionalKey(
+        Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(64))).check(
+          Schema.isMaxLength(20),
+        ),
+      ),
+      customActions: Schema.optionalKey(
+        Schema.Array(CustomAutomationAction).check(Schema.isMaxLength(20)),
       ),
     }),
   ),

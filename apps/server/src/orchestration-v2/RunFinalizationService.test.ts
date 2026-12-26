@@ -12,7 +12,10 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as CustomAutomationService from "../automation/CustomAutomationService.ts";
+import * as KnowledgeService from "../knowledge/KnowledgeService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
 import * as CheckpointCapture from "./CheckpointCaptureService.ts";
@@ -239,5 +242,131 @@ it.effect("replaces a still-running PR lookup when a newer turn finishes", () =>
     yield* Deferred.await(firstInterrupted);
     yield* Deferred.await(secondLookedUp);
     assert.strictEqual(lookups, 2);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("debounces and coalesces background knowledge evaluation per thread", () => {
+  const threadId = ThreadId.make("thread-kb-debounce");
+  const run1 = RunId.make("run-1");
+  const run2 = RunId.make("run-2");
+  const evaluatedBatches: Array<ReadonlyArray<RunId>> = [];
+  const evaluated = Deferred.makeUnsafe<void>();
+  const layer = RunFinalization.layerObserver.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.mock(WorkspaceEntries.WorkspaceEntries)({ refresh: () => Effect.void }),
+        Layer.mock(PullRequestService.PullRequestService)({
+          refreshAfterTurn: () => Effect.void,
+        }),
+        Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
+          refreshLocalStatus: () =>
+            Effect.succeed({
+              isRepo: true,
+              hasPrimaryRemote: false,
+              isDefaultRef: true,
+              refName: "main",
+              hasWorkingTreeChanges: false,
+              workingTree: { files: [], insertions: 0, deletions: 0 },
+            }),
+        }),
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getThreadShell: () =>
+            Effect.succeed({
+              id: threadId,
+              branch: "main",
+              activeRunId: null,
+            } as OrchestrationV2ThreadShell),
+        }),
+        Layer.mock(KnowledgeService.KnowledgeService)({
+          recordSubagentRunToBlackboard: () => Effect.void,
+          evaluateRunForKnowledge: ({ runId, runIds }) =>
+            Effect.gen(function* () {
+              evaluatedBatches.push(runIds ?? [runId]);
+              yield* Deferred.succeed(evaluated, undefined);
+              return { evaluated: true, createdOrUpdatedProposals: 0 };
+            }),
+        }),
+      ),
+    ),
+  );
+  return Effect.gen(function* () {
+    const observer = yield* RunFinalization.RunFinalizationObserver;
+    yield* observer.refresh({ cwd: "/repo", threadId, runId: run1 });
+    yield* TestClock.adjust("5 seconds");
+    yield* observer.refresh({ cwd: "/repo", threadId, runId: run2 });
+    yield* TestClock.adjust("10 seconds");
+    assert.deepEqual(evaluatedBatches, []);
+    yield* TestClock.adjust("5 seconds");
+    yield* Deferred.await(evaluated);
+    assert.deepEqual(evaluatedBatches, [[run1, run2]]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("uses configured debounce duration and triggers custom post-run automations", () => {
+  const threadId = ThreadId.make("thread-kb-custom-debounce");
+  const runId = RunId.make("run-custom-1");
+  const evaluatedRuns: RunId[] = [];
+  const customRuns: RunId[] = [];
+  const evaluated = Deferred.makeUnsafe<void>();
+  const customDone = Deferred.makeUnsafe<void>();
+  const layer = RunFinalization.layerObserver.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.mock(WorkspaceEntries.WorkspaceEntries)({ refresh: () => Effect.void }),
+        Layer.mock(PullRequestService.PullRequestService)({
+          refreshAfterTurn: () => Effect.void,
+        }),
+        Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
+          refreshLocalStatus: () =>
+            Effect.succeed({
+              isRepo: true,
+              hasPrimaryRemote: false,
+              isDefaultRef: true,
+              refName: "main",
+              hasWorkingTreeChanges: false,
+              workingTree: { files: [], insertions: 0, deletions: 0 },
+            }),
+        }),
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getThreadShell: () =>
+            Effect.succeed({
+              id: threadId,
+              branch: "main",
+              activeRunId: null,
+            } as OrchestrationV2ThreadShell),
+        }),
+        ServerSettings.layerTest({
+          automationHooks: { knowledgeAutoDistillDebounceSeconds: 30 },
+        }),
+        Layer.mock(KnowledgeService.KnowledgeService)({
+          recordSubagentRunToBlackboard: () => Effect.void,
+          evaluateRunForKnowledge: ({ runId: evaluatedRunId }) =>
+            Effect.gen(function* () {
+              evaluatedRuns.push(evaluatedRunId);
+              yield* Deferred.succeed(evaluated, undefined);
+              return { evaluated: true, createdOrUpdatedProposals: 0 };
+            }),
+        }),
+        Layer.mock(CustomAutomationService.CustomAutomationService)({
+          runForTurnCompleted: ({ runId: customRunId }) =>
+            Effect.gen(function* () {
+              customRuns.push(customRunId);
+              yield* Deferred.succeed(customDone, undefined);
+              return [];
+            }),
+        }),
+      ),
+    ),
+  );
+  return Effect.gen(function* () {
+    const observer = yield* RunFinalization.RunFinalizationObserver;
+    yield* observer.refresh({ cwd: "/repo", threadId, runId });
+    yield* Deferred.await(customDone);
+    assert.deepEqual(customRuns, [runId]);
+    yield* TestClock.adjust("15 seconds");
+    assert.deepEqual(evaluatedRuns, []);
+    yield* TestClock.adjust("15 seconds");
+    yield* Deferred.await(evaluated);
+    assert.deepEqual(evaluatedRuns, [runId]);
   }).pipe(Effect.provide(layer));
 });

@@ -1023,4 +1023,34 @@ describe("resolveSpeechPostProcessingModelSelection", () => {
         .speechPostProcessingModelSelection,
     ).toBeNull();
   });
+
+  it("replaces automationHooks array fields cleanly while preserving sibling hook settings", () => {
+    const withActions = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      automationHooks: {
+        knowledgeAutoDistillDebounceSeconds: 45,
+        taskGraphReadOnlyRoles: ["review"],
+        customActions: [
+          {
+            id: "a1",
+            name: "First",
+            enabled: true,
+            trigger: "turn.completed_with_edits",
+            command: "pnpm lint",
+            filePatterns: "*.ts",
+            timeoutSeconds: 30,
+          },
+        ],
+      },
+    });
+    expect(withActions.automationHooks.knowledgeAutoDistillDebounceSeconds).toBe(45);
+    expect(withActions.automationHooks.taskGraphReadOnlyRoles).toEqual(["review"]);
+    expect(withActions.automationHooks.customActions).toHaveLength(1);
+
+    const cleared = applyServerSettingsPatch(withActions, {
+      automationHooks: { customActions: [] },
+    });
+    expect(cleared.automationHooks.customActions).toEqual([]);
+    expect(cleared.automationHooks.knowledgeAutoDistillDebounceSeconds).toBe(45);
+    expect(cleared.automationHooks.taskGraphReadOnlyRoles).toEqual(["review"]);
+  });
 });

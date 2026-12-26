@@ -57,6 +57,7 @@ import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { scopedIdleCompaction } from "./scopedSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
+import { PostRunAutomationsSection } from "./PostRunAutomationsSection";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
 import { SnoozePresetsRow } from "./SnoozePresetsSettings";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
@@ -1092,6 +1093,8 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      <PostRunAutomationsSection />
 
       <SettingsSection id="confirmations" title={t("general.section.confirmations")}>
         <SettingsRow

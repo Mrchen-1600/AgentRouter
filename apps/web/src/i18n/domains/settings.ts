@@ -134,6 +134,26 @@ export const settingsMessages = {
   },
   "searchItem.thread-notifications": { en: "Thread notifications", "zh-CN": "会话通知" },
   "searchItem.in-app-notifications": { en: "In-app notifications", "zh-CN": "应用内通知" },
+  "searchItem.automation-hook-knowledge-auto-distill": {
+    en: "Auto-capture project knowledge",
+    "zh-CN": "自动沉淀项目知识",
+  },
+  "searchItem.automation-hook-knowledge-refresh-stale": {
+    en: "Update linked docs on code edits",
+    "zh-CN": "代码改动时自动更新旧知识",
+  },
+  "searchItem.automation-hook-task-graph-nudge": {
+    en: "Remind task-graph nodes to submit",
+    "zh-CN": "任务图忘交成果时自动提醒",
+  },
+  "searchItem.automation-hook-task-graph-readonly": {
+    en: "Block edits from read-only roles",
+    "zh-CN": "只读角色误改代码自动拦截",
+  },
+  "searchItem.automation-hook-custom-actions": {
+    en: "Custom post-run commands",
+    "zh-CN": "自定义触发动作",
+  },
   "searchItem.time-format": { en: "Time format", "zh-CN": "时间格式" },
   "searchItem.response-streaming": { en: "Response streaming", "zh-CN": "响应流式输出" },
   "searchItem.hide-whitespace-changes": {
@@ -1447,5 +1467,134 @@ export const settingsMessages = {
     en: "No limit",
     "zh-CN": "不限制",
   },
+  "automationHooks.sectionTitle": {
+    en: "Post-run automations",
+    "zh-CN": "任务与对话自动动作",
+  },
+  "automationHooks.knowledgeAutoDistill.description": {
+    en: "After substantive turns or task graphs finish, automatically draft reusable project knowledge.",
+    "zh-CN": "对话或任务图有实质产出后，自动提炼长期可复用的规则与结论到项目知识库。",
+  },
+  "automationHooks.knowledgeAutoDistill.ariaLabel": {
+    en: "Auto-capture project knowledge",
+    "zh-CN": "自动沉淀项目知识",
+  },
+  "automationHooks.knowledgeAutoDistill.debounceLabel": {
+    en: "Wait before evaluating (seconds)",
+    "zh-CN": "对话停止后等待时间（秒）",
+  },
+  "automationHooks.knowledgeAutoDistill.debounceHint": {
+    en: "Coalesces back-to-back turns so rapid follow-ups do not trigger repeated drafts.",
+    "zh-CN": "连续追问时会自动合并等待，避免每说一句都重复触发（5–300 秒）。",
+  },
+  "automationHooks.knowledgeAutoDistill.instructionsLabel": {
+    en: "What to prioritize capturing (optional)",
+    "zh-CN": "重点沉淀方向（可选）",
+  },
+  "automationHooks.knowledgeAutoDistill.instructionsPlaceholder": {
+    en: "e.g. Capture API contracts, database invariants, and compliance rules; skip minor UI tweaks.",
+    "zh-CN": "例如：重点记录接口约定、数据库规则、业务合规标准与踩坑根因；忽略局部样式微调。",
+  },
+  "automationHooks.knowledgeAutoRefreshStale.description": {
+    en: "When a turn edits files referenced by project knowledge, draft a targeted update proposal.",
+    "zh-CN": "改到已被项目知识引用的代码文件时，自动生成文档同步更新建议。",
+  },
+  "automationHooks.knowledgeAutoRefreshStale.ariaLabel": {
+    en: "Update linked docs on code edits",
+    "zh-CN": "代码改动时自动更新旧知识",
+  },
+  "automationHooks.taskGraphAutoNudgeNeedsReport.description": {
+    en: "When a task-graph node finishes without submitting its report, automatically prompt it in-thread.",
+    "zh-CN": "任务图节点说完但未正式提交成果时，自动在原节点内发消息催交。",
+  },
+  "automationHooks.taskGraphAutoNudgeNeedsReport.ariaLabel": {
+    en: "Remind task-graph nodes to submit",
+    "zh-CN": "任务图忘交成果时自动提醒",
+  },
+  "automationHooks.taskGraphAutoNudgeNeedsReport.maxNudgesLabel": {
+    en: "Max reminders:",
+    "zh-CN": "最多提醒次数：",
+  },
+  "automationHooks.taskGraphAutoNudgeNeedsReport.maxNudgesValue": {
+    en: "Up to {count}x",
+    "zh-CN": "最多 {count} 次",
+  },
+  "automationHooks.taskGraphCheckReadOnlyRoles.description": {
+    en: "Blocks handoff if a protected read-only task-graph role modifies workspace files.",
+    "zh-CN": "受保护的只读节点若修改了工作区文件，自动拦截交接并报错。",
+  },
+  "automationHooks.taskGraphCheckReadOnlyRoles.ariaLabel": {
+    en: "Block edits from read-only roles",
+    "zh-CN": "只读角色误改代码自动拦截",
+  },
+  "automationHooks.taskGraphCheckReadOnlyRoles.rolesLabel": {
+    en: "Protected roles:",
+    "zh-CN": "受保护角色：",
+  },
+  "automationHooks.readOnlyRole.review": { en: "Code review", "zh-CN": "代码审查" },
+  "automationHooks.readOnlyRole.research": { en: "Research", "zh-CN": "代码调研" },
+  "automationHooks.readOnlyRole.design": { en: "Design", "zh-CN": "方案设计" },
+  "automationHooks.custom.description": {
+    en: "Run your own local shell command or script automatically after turns, edits, or task graphs finish.",
+    "zh-CN": "在对话结束、改完代码或任务图完成时，自动在项目目录执行你自己的本地命令或脚本。",
+  },
+  "automationHooks.custom.addButton": { en: "Add action", "zh-CN": "新增动作" },
+  "automationHooks.custom.empty": {
+    en: "No custom actions yet. Add a command (for example, auto-lint or run a check script after edits).",
+    "zh-CN": "暂无自定义动作。可添加一个本地命令（例如改完代码自动跑 lint 或自定义检查脚本）。",
+  },
+  "automationHooks.custom.trigger.turnWithEdits": {
+    en: "After code edits",
+    "zh-CN": "有代码改动后",
+  },
+  "automationHooks.custom.trigger.turnCompleted": {
+    en: "After every turn",
+    "zh-CN": "每轮对话结束后",
+  },
+  "automationHooks.custom.trigger.taskGraphCompleted": {
+    en: "After task graph completes",
+    "zh-CN": "任务图完成后",
+  },
+  "automationHooks.custom.field.name": { en: "Name", "zh-CN": "动作名称" },
+  "automationHooks.custom.field.namePlaceholder": {
+    en: "e.g. Auto-format changed files",
+    "zh-CN": "例如：改动后自动检查格式",
+  },
+  "automationHooks.custom.field.trigger": { en: "When to run", "zh-CN": "触发时机" },
+  "automationHooks.custom.field.command": { en: "Command", "zh-CN": "执行命令" },
+  "automationHooks.custom.field.commandPlaceholder": {
+    en: "e.g. pnpm lint",
+    "zh-CN": "例如：pnpm lint 或 node scripts/post-check.mjs",
+  },
+  "automationHooks.custom.field.envHint": {
+    en: "Available env vars: AGENTROUTER_CHANGED_FILES, AGENTROUTER_CWD, AGENTROUTER_THREAD_ID, AGENTROUTER_HOOK_EVENT.",
+    "zh-CN":
+      "自动注入环境变量：AGENTROUTER_CHANGED_FILES、AGENTROUTER_CWD、AGENTROUTER_THREAD_ID、AGENTROUTER_HOOK_EVENT。",
+  },
+  "automationHooks.custom.field.filePatterns": {
+    en: "File filter (optional)",
+    "zh-CN": "仅匹配这些文件时触发（可选）",
+  },
+  "automationHooks.custom.field.filePatternsPlaceholder": {
+    en: "e.g. *.ts, *.tsx, src/api/**",
+    "zh-CN": "例如：*.ts, *.tsx, src/api/**（留空表示全部）",
+  },
+  "automationHooks.custom.field.timeout": { en: "Timeout (seconds)", "zh-CN": "超时时间（秒）" },
+  "automationHooks.custom.error.nameRequired": {
+    en: "Please enter a name for this action.",
+    "zh-CN": "请填写动作名称。",
+  },
+  "automationHooks.custom.error.commandRequired": {
+    en: "Please enter a command to run.",
+    "zh-CN": "请填写要执行的命令。",
+  },
+  "automationHooks.custom.error.tooLong": {
+    en: "Input exceeds the maximum length of {max} characters.",
+    "zh-CN": "输入内容超出 {max} 字符上限。",
+  },
+  "automationHooks.custom.save": { en: "Save", "zh-CN": "保存" },
+  "automationHooks.custom.cancel": { en: "Cancel", "zh-CN": "取消" },
+  "automationHooks.custom.edit": { en: "Edit action", "zh-CN": "编辑动作" },
+  "automationHooks.custom.delete": { en: "Delete action", "zh-CN": "删除动作" },
   "advanced.toggle": { en: "Advanced", "zh-CN": "高级选项" },
 } as const satisfies MessageCatalog;

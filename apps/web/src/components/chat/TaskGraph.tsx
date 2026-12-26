@@ -59,6 +59,7 @@ import { PublishedGraphResult } from "../knowledge/PublishedGraphResult";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useEnvironmentQuery } from "../../state/query";
 import { cn, randomUUID } from "../../lib/utils";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Input } from "../ui/input";
@@ -2086,7 +2087,24 @@ function RunNode(
           )}
           {attempt.handoff && (
             <details className="rounded-lg border border-border/75 bg-muted/20 p-3 text-sm" open>
-              <summary className="cursor-pointer font-medium">交接成果摘要</summary>
+              <summary className="flex cursor-pointer items-center gap-2 font-medium">
+                <span>交接成果摘要</span>
+                {attempt.submission?.verdict === "approved" && (
+                  <Badge size="sm" variant="success">
+                    审查通过
+                  </Badge>
+                )}
+                {attempt.submission?.verdict === "changes_requested" && (
+                  <Badge size="sm" variant="warning">
+                    需修改
+                  </Badge>
+                )}
+                {attempt.submission?.verdict === "blocked" && (
+                  <Badge size="sm" variant="error">
+                    审查受阻
+                  </Badge>
+                )}
+              </summary>
               <div className="mt-2">
                 <PublishedGraphResult
                   address={record}

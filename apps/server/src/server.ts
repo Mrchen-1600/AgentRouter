@@ -118,6 +118,7 @@ import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as KnowledgeService from "./knowledge/KnowledgeService.ts";
+import * as CustomAutomationService from "./automation/CustomAutomationService.ts";
 import * as TaskDeliveryService from "./orchestration-v2/TaskDeliveryService.ts";
 import * as TaskGraphs from "./orchestration-v2/TaskGraphService.ts";
 import * as OutboundNotificationService from "./notifications/OutboundNotificationService.ts";
@@ -467,6 +468,10 @@ const layerKnowledgeService = KnowledgeService.layer.pipe(
   Layer.provide(layerTextGeneration),
 );
 
+const layerCustomAutomationService = CustomAutomationService.layer.pipe(
+  Layer.provide(ProjectionStoreV2.layer),
+);
+
 const layerTaskDeliveryService = TaskDeliveryService.layer.pipe(
   Layer.provide(Layer.merge(ProjectionStoreV2.layer, RuntimeLayer.layerEventSink)),
 );
@@ -479,6 +484,7 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
   Layer.provide(layerCheckpointStore),
   Layer.provide(layerGitWorkflow),
   Layer.provide(layerKnowledgeService),
+  Layer.provide(layerCustomAutomationService),
   Layer.provide(layerFileMetadataService),
   Layer.provide(
     RunFinalizationService.layerObserver.pipe(
@@ -487,6 +493,7 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
       Layer.provide(RuntimeLayer.layerProjectService),
       Layer.provide(layerFileMetadataService),
       Layer.provide(layerKnowledgeService),
+      Layer.provide(layerCustomAutomationService),
     ),
   ),
 );
@@ -726,6 +733,7 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(
     TaskGraphs.layer.pipe(
       Layer.provide(layerKnowledgeService),
+      Layer.provide(layerCustomAutomationService),
       Layer.provide(layerTaskDeliveryService),
       Layer.provide(layerOutboundNotificationService),
       Layer.provide(RuntimeLayer.layerEventSink),
