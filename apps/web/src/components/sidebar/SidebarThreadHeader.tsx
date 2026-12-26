@@ -20,6 +20,7 @@ export interface SidebarThreadHeaderProps {
   projectScope: ReactNode;
   onOpenKnowledge?: () => void;
   knowledgeActive?: boolean;
+  pendingKnowledgeProposalCount?: number;
   onNewProject: () => void;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
@@ -41,6 +42,7 @@ export function SidebarThreadHeader({
   projectScope,
   onOpenKnowledge,
   knowledgeActive = false,
+  pendingKnowledgeProposalCount = 0,
   onNewProject,
   onNewThread,
   newThreadDisabled,
@@ -166,6 +168,11 @@ export function SidebarThreadHeader({
               )}
             />
             <span className="min-w-0 flex-1 truncate">{t("header.knowledge")}</span>
+            {pendingKnowledgeProposalCount > 0 ? (
+              <span className="shrink-0 rounded-full bg-warning-surface px-2 py-0.5 text-2xs font-semibold tabular-nums text-warning-foreground">
+                {t("header.pendingReviewCount", { count: pendingKnowledgeProposalCount })}
+              </span>
+            ) : null}
           </button>
         ) : null}
 

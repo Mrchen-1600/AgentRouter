@@ -3180,6 +3180,30 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       focusComposer={focusComposer}
     />
   ) : null;
+  const composerSlashCommandButton =
+    !isComposerCollapsedMobile &&
+    !projectSelectionRequired &&
+    !activePendingProgress &&
+    !isComposerApprovalState &&
+    !isEditingQueuedMessage &&
+    speechInput.state.phase === "idle" &&
+    canOperateThread ? (
+      <button
+        type="button"
+        onClick={() => {
+          const snapshot = readComposerSnapshot();
+          const current = snapshot.value;
+          const cursor = Math.max(0, Math.min(current.length, snapshot.cursor));
+          const needsSpace = cursor > 0 && !/\s$/.test(current.slice(0, cursor));
+          applyPromptReplacement(cursor, cursor, needsSpace ? " /" : "/", {
+            focusEditorAfterReplace: true,
+          });
+        }}
+        className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:bg-accent/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        {t("composer.skillsAndCommands")}
+      </button>
+    ) : null;
   const taskGraphAction =
     !projectSelectionRequired &&
     !activePendingProgress &&
@@ -3557,9 +3581,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
-                {composerAttachButton || (!isComposerCollapsedMobile && taskGraphAction) ? (
+                {composerAttachButton ||
+                composerSlashCommandButton ||
+                (!isComposerCollapsedMobile && taskGraphAction) ? (
                   <div className="me-2 flex shrink-0 items-center gap-0.5">
                     {composerAttachButton}
+                    {composerSlashCommandButton}
                     {!isComposerCollapsedMobile && taskGraphAction}
                   </div>
                 ) : null}

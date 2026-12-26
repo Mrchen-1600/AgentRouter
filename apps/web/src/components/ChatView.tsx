@@ -3551,8 +3551,8 @@ export default function ChatView(props: ChatViewProps) {
                       <WorkflowIcon className="size-3.5" aria-hidden="true" />
                       <span>任务图</span>
                       {graphAttention && graphAttention.needsHumanCount > 0 ? (
-                        <span className="rounded-full bg-warning/15 px-1.5 text-3xs font-semibold tabular-nums text-warning-foreground">
-                          {graphAttention.needsHumanCount} 待处理
+                        <span className="rounded-full bg-warning-surface px-2 py-0.5 text-2xs font-semibold tabular-nums text-warning-foreground">
+                          {graphAttention.needsHumanCount} 待裁决
                         </span>
                       ) : graphAttention && graph?.phase !== "draft" ? (
                         <span className="rounded-full bg-foreground/[0.06] px-1.5 text-3xs tabular-nums text-muted-foreground">
@@ -3893,6 +3893,25 @@ export default function ChatView(props: ChatViewProps) {
                                   ) : null}
                                   {!composerMounted ? null : (
                                     <ChatComposer
+                                      taskGraphAction={
+                                        !embedded &&
+                                        serverConfig?.environment.capabilities.taskGraphs ===
+                                          true ? (
+                                          <button
+                                            type="button"
+                                            data-task-graph-trigger=""
+                                            onClick={() => openTaskGraphWorkbench()}
+                                            className={cn(
+                                              "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                                              graph
+                                                ? "bg-primary/10 text-primary hover:bg-primary/15"
+                                                : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
+                                            )}
+                                          >
+                                            <span>任务图编排</span>
+                                          </button>
+                                        ) : null
+                                      }
                                       canOperateThread={canOperateThread}
                                       reportedModelSelection={reportedModelSelection}
                                       multipleModelSelections={multipleModelSelections}

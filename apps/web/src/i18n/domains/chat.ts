@@ -598,4 +598,6 @@ export const chatMessages = {
     en: "Describe a task, reference files with @, or switch to TaskGraph for multi-agent work.",
     "zh-CN": "描述你的目标、用 @ 引用项目文件，或在顶部切换任务图进行多 Agent 协同。",
   },
+  "composer.skillsAndCommands": { en: "Skills / Commands", "zh-CN": "技能 / 命令" },
+  "composer.taskGraphAction": { en: "TaskGraph", "zh-CN": "任务图编排" },
 } as const satisfies MessageCatalog;

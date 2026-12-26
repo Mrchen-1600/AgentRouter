@@ -1,18 +1,10 @@
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ChartNoAxesColumnIcon,
-  MoonIcon,
-  SettingsIcon,
-  SunIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
-import { useTheme } from "../../hooks/useTheme";
 import { useDomainI18n } from "../../i18n";
 import { sidebarMessages } from "../../i18n/domains/sidebar";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -229,47 +221,6 @@ function SidebarUtilityItem({
   );
 }
 
-function SidebarThemeSwitch() {
-  const { t } = useDomainI18n(sidebarMessages);
-  const { resolvedTheme, setAppearanceMode } = useTheme();
-  return (
-    <div
-      role="group"
-      aria-label={t("chrome.themeSwitchAria")}
-      className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-sidebar-control-surface p-0.5"
-    >
-      <button
-        type="button"
-        aria-pressed={resolvedTheme === "light"}
-        onClick={() => setAppearanceMode("light")}
-        className={cn(
-          "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-2xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          resolvedTheme === "light"
-            ? "bg-sidebar-row-active text-sidebar-foreground shadow-2xs"
-            : "text-sidebar-muted-foreground hover:text-sidebar-foreground",
-        )}
-      >
-        <SunIcon className="size-3 shrink-0" aria-hidden="true" />
-        <span>{t("chrome.themeLight")}</span>
-      </button>
-      <button
-        type="button"
-        aria-pressed={resolvedTheme === "dark"}
-        onClick={() => setAppearanceMode("dark")}
-        className={cn(
-          "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-2xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          resolvedTheme === "dark"
-            ? "bg-sidebar-row-active text-sidebar-foreground shadow-2xs"
-            : "text-sidebar-muted-foreground hover:text-sidebar-foreground",
-        )}
-      >
-        <MoonIcon className="size-3 shrink-0" aria-hidden="true" />
-        <span>{t("chrome.themeDark")}</span>
-      </button>
-    </div>
-  );
-}
-
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const { t } = useDomainI18n(sidebarMessages);
   const navigate = useNavigate();
@@ -336,7 +287,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             label={t("chrome.usage")}
             onClick={handleUsageClick}
           />
-          <SidebarThemeSwitch />
         </>
       )}
     </SidebarMenu>

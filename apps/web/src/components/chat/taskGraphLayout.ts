@@ -1,10 +1,11 @@
 import type { GraphNode } from "@agentrouter/contracts";
 
-const NODE_WIDTH = 236;
-const NODE_HEIGHT = 122;
-const COLUMN_GAP = 56;
+const NODE_WIDTH = 244;
+const NODE_HEIGHT = 146;
+const COLUMN_GAP = 60;
 const ROW_GAP = 24;
 const INSET = 24;
+const STAGE_HEADER_HEIGHT = 28;
 const BYPASS_LANE_STEP = 12;
 
 export function taskGraphLayout(nodes: readonly GraphNode[]) {
@@ -55,7 +56,11 @@ export function taskGraphLayout(nodes: readonly GraphNode[]) {
   const bypassSpace = bypassCount > 0 ? Math.max(32, bypassCount * BYPASS_LANE_STEP + 16) : 0;
   const rows = Math.max(1, ...columns.map((column) => column.length));
   const bodyHeight = rows * NODE_HEIGHT + (rows - 1) * ROW_GAP;
-  const top = INSET + bypassSpace;
+  const top = INSET + STAGE_HEADER_HEIGHT + bypassSpace;
+  const stages = columns.map((_, level) => ({
+    level,
+    x: INSET + level * (NODE_WIDTH + COLUMN_GAP),
+  }));
 
   const placed = columns.flatMap((column, level) =>
     column.map((node, row) => ({
@@ -100,6 +105,7 @@ export function taskGraphLayout(nodes: readonly GraphNode[]) {
     cardHeight: NODE_HEIGHT,
     cards: placed,
     edges,
+    stages,
     hasCycle: remaining.size > 0,
   };
 }

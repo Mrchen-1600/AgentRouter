@@ -166,6 +166,8 @@ import { environmentProjects } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
+import { knowledgeListProposalsQuery } from "../state/knowledge";
+import { useEnvironmentQuery } from "../state/query";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -3308,6 +3310,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const attentionThreads = isSearchingThreads
     ? []
     : filterSidebarV2VisibleThreads(threads, scopedProjectKeys, delegatedUnderParent);
+  const pendingKnowledgeProposals = useEnvironmentQuery(
+    primaryEnvironmentId !== null && connectedEnvironmentIds.includes(primaryEnvironmentId)
+      ? knowledgeListProposalsQuery({
+          environmentId: primaryEnvironmentId,
+          input: { targetScope: "all", projectId: null, status: "pending" },
+        })
+      : null,
+  );
+  const pendingKnowledgeProposalCount = pendingKnowledgeProposals.data?.proposals.length ?? 0;
   return (
     <>
       <ThreadContextDragGhost />
@@ -3323,6 +3334,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 void router.navigate({ to: "/knowledge" });
               }}
               knowledgeActive={router.state.location.pathname === "/knowledge"}
+              pendingKnowledgeProposalCount={pendingKnowledgeProposalCount}
               projectScope={
                 <Combobox
                   items={projectScopeItems}
