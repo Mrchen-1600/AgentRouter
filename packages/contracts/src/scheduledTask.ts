@@ -4,6 +4,8 @@ import {
   CommandId,
   ForwardCompatibleArray,
   IsoDateTime,
+  MessageId,
+  PositiveInt,
   ProjectId,
   ScheduledTaskId,
   SecretRef,
@@ -15,7 +17,9 @@ import {
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
+  OrchestrationV2ThreadTaskGraphSummary,
 } from "./orchestrationV2.ts";
+import { PlaybookRef } from "./playbook.ts";
 import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
 
 const TimeOfDay = TrimmedNonEmptyString.check(
@@ -238,10 +242,24 @@ export function scheduledTaskThreadMode(
   return task.threadMode ?? (task.threadId === null ? "new_thread" : "continue");
 }
 
+export const ScheduledTaskTarget = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("prompt") }),
+  Schema.Struct({
+    kind: Schema.Literal("playbook"),
+    playbookRef: PlaybookRef,
+    inputBindings: Schema.Record(Schema.String, Schema.String),
+    maxConcurrentGraphs: Schema.optionalKey(
+      PositiveInt.check(Schema.isBetween({ minimum: 1, maximum: 8 })),
+    ),
+  }),
+]);
+export type ScheduledTaskTarget = typeof ScheduledTaskTarget.Type;
+
 export const ScheduledTask = Schema.Struct({
   id: ScheduledTaskId,
   title: TrimmedNonEmptyString,
   prompt: TrimmedNonEmptyString,
+  target: Schema.optionalKey(ScheduledTaskTarget),
   enabled: Schema.Boolean,
   schedule: ScheduledTaskSchedule,
   projectId: ProjectId,
@@ -280,6 +298,7 @@ export const ScheduledTaskUpsertInput = Schema.Struct({
   commandId: Schema.optional(CommandId),
   title: TrimmedNonEmptyString,
   prompt: TrimmedNonEmptyString,
+  target: Schema.optionalKey(ScheduledTaskTarget),
   enabled: Schema.Boolean,
   schedule: ScheduledTaskUpsertSchedule,
   projectId: ProjectId,
@@ -390,6 +409,29 @@ export const ScheduledTaskGetWebhookDeliveryResult = Schema.Struct({
 });
 export type ScheduledTaskGetWebhookDeliveryResult =
   typeof ScheduledTaskGetWebhookDeliveryResult.Type;
+
+export const ScheduledTaskListDispatchesInput = Schema.Struct({
+  id: ScheduledTaskId,
+});
+export type ScheduledTaskListDispatchesInput = typeof ScheduledTaskListDispatchesInput.Type;
+
+export const ScheduledTaskDispatchSummary = Schema.Struct({
+  messageId: MessageId,
+  threadId: ThreadId,
+  dispatchedAt: IsoDateTime,
+  trigger: Schema.String,
+  webhookDeliveryId: Schema.NullOr(Schema.String),
+  dispatchKind: Schema.Literals(["prompt", "playbook"]),
+  playbookId: Schema.NullOr(Schema.String),
+  threadTitle: Schema.NullOr(Schema.String),
+  taskGraphSummary: Schema.NullOr(OrchestrationV2ThreadTaskGraphSummary),
+});
+export type ScheduledTaskDispatchSummary = typeof ScheduledTaskDispatchSummary.Type;
+
+export const ScheduledTaskListDispatchesResult = Schema.Struct({
+  dispatches: Schema.Array(ScheduledTaskDispatchSummary),
+});
+export type ScheduledTaskListDispatchesResult = typeof ScheduledTaskListDispatchesResult.Type;
 
 export const ScheduledTaskMutationResult = Schema.Struct({
   task: ScheduledTask,

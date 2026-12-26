@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
+  PlaybookId,
   ScheduledTaskUpsertInput,
   ScheduledTaskWebhookDeliveryId,
   SecretRequestError,
@@ -28,6 +29,7 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
+import * as ScheduledPlaybookRunner from "./ScheduledPlaybookRunner.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 import { renderWebhookPrompt } from "./webhookTemplate.ts";
 
@@ -172,6 +174,7 @@ const withService = <A, E>(
     readonly gateForTask?: (input: LaunchInput) => Deferred.Deferred<void> | undefined;
     readonly sql?: SqlClient.SqlClient;
     readonly workers?: Map<string, Effect.Effect<void>>;
+    readonly playbookLaunches?: Queue.Queue<ScheduledPlaybookRunner.ScheduledPlaybookLaunchInput>;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -246,6 +249,28 @@ const withService = <A, E>(
             : Effect.succeed(value);
         },
       }),
+      ...(options.playbookLaunches === undefined
+        ? []
+        : [
+            Layer.effect(
+              ScheduledPlaybookRunner.ScheduledPlaybookRunner,
+              Effect.succeed(
+                ScheduledPlaybookRunner.ScheduledPlaybookRunner.of({
+                  attach: () => Effect.void,
+                  launch: (input) =>
+                    Queue.offer(options.playbookLaunches!, input).pipe(
+                      Effect.as({
+                        threadId: input.threadId,
+                        playbookId:
+                          input.playbookRef.source === "db"
+                            ? input.playbookRef.id
+                            : `repo:${input.playbookRef.slug}`,
+                      }),
+                    ),
+                }),
+              ),
+            ),
+          ]),
     );
     return yield* Effect.gen(function* () {
       const service = yield* ScheduledTaskService.ScheduledTaskService;
@@ -2128,3 +2153,94 @@ it.effect("filters run before replay and coalescing without claiming ignored del
     { workers },
   );
 });
+
+it.effect(
+  "dispatches webhook playbook targets with mapped inputs, live taskGraphSummary, and concurrency cap",
+  () =>
+    Effect.gen(function* () {
+      const playbookLaunches =
+        yield* Queue.unbounded<ScheduledPlaybookRunner.ScheduledPlaybookLaunchInput>();
+      yield* withService(
+        ({ service, sql }) =>
+          Effect.gen(function* () {
+            const { task } = yield* service.upsert(
+              yield* webhookTaskInput({
+                id: "scheduled-task:playbook-hook",
+                threadMode: "continue",
+                target: {
+                  kind: "playbook",
+                  playbookRef: { source: "db", id: PlaybookId.make("pb_pr_loop") },
+                  inputBindings: {
+                    pr_url: "{{body.pull_request.url}}",
+                    event_name: "{{headers.x-event}}",
+                  },
+                  maxConcurrentGraphs: 1,
+                },
+              }),
+            );
+            // Playbook tasks always force new_thread and keep no bound thread.
+            assert.equal(task.threadMode, "new_thread");
+            assert.equal(task.threadId, null);
+            assert.equal(task.target?.kind, "playbook");
+
+            const accepted = yield* waitForSpan(
+              service.triggerWebhook(
+                requestFor(task, {
+                  headers: { "content-type": "application/json", "x-event": "pull_request" },
+                }),
+              ),
+              "ScheduledTaskService.runWebhookDelivery",
+            );
+            assert.equal(accepted._tag, "accepted");
+            const firstLaunch = yield* Queue.take(playbookLaunches);
+            assert.deepEqual(firstLaunch.inputValues, {
+              pr_url: "https://github.com/org/repo/pull/45",
+              event_name: "pull_request",
+            });
+            assert.isDefined(firstLaunch.untrustedFrameId);
+
+            // Insert an active task_graphs row for the dispatched thread.
+            const graphBody = JSON.stringify({
+              plan: { nodes: [{ id: "impl" }, { id: "gate" }] },
+              attempts: [
+                { id: "impl", state: "completed" },
+                { id: "gate", state: "waiting_approval" },
+              ],
+            });
+            yield* sql`
+              INSERT INTO task_graphs (thread_id, project_id, revision, phase, body)
+              VALUES (${firstLaunch.threadId}, ${task.projectId}, 1, 'active', ${graphBody})
+            `;
+
+            const listed = yield* service.listDispatches({ id: task.id });
+            assert.equal(listed.dispatches.length, 1);
+            assert.equal(listed.dispatches[0]?.dispatchKind, "playbook");
+            assert.equal(listed.dispatches[0]?.playbookId, "pb_pr_loop");
+            assert.deepEqual(listed.dispatches[0]?.taskGraphSummary, {
+              phase: "active",
+              totalCount: 2,
+              doneCount: 1,
+              runningCount: 0,
+              needsHumanCount: 1,
+            });
+
+            // Second trigger hits maxConcurrentGraphs = 1 and records failure without spawning another graph.
+            const secondAccepted = yield* waitForSpan(
+              service.triggerWebhook(
+                requestFor(task, {
+                  headers: { "content-type": "application/json", "x-event": "pull_request" },
+                }),
+              ),
+              "ScheduledTaskService.runWebhookDelivery",
+            );
+            assert.equal(secondAccepted._tag, "accepted");
+            const { tasks: afterTasks } = yield* service.list();
+            const updatedTask = afterTasks.find((entry) => entry.id === task.id);
+            assert.equal(updatedTask?.lastRunStatus, "failed");
+            assert.include(updatedTask?.lastRunError ?? "", "并发上限");
+            assert.equal(yield* Queue.size(playbookLaunches), 0);
+          }),
+        { playbookLaunches },
+      );
+    }),
+);

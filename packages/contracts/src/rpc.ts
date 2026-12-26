@@ -269,6 +269,18 @@ import {
   GraphResultFile,
 } from "./taskGraph.ts";
 import {
+  Playbook,
+  PlaybookDeleteInput,
+  PlaybookDeleteResult,
+  PlaybookError,
+  PlaybookExportRepoInput,
+  PlaybookExportRepoResult,
+  PlaybookLaunchInput,
+  PlaybookListInput,
+  PlaybookListResult,
+  PlaybookUpsertInput,
+} from "./playbook.ts";
+import {
   ProjectCreateNewInput,
   ProjectCreateNewResult,
   ProjectCreateFromThreadInput,
@@ -403,6 +415,8 @@ import {
   ScheduledTaskDeleteInput,
   ScheduledTaskDeleteResult,
   ScheduledTaskError,
+  ScheduledTaskListDispatchesInput,
+  ScheduledTaskListDispatchesResult,
   ScheduledTaskListInput,
   ScheduledTaskListResult,
   ScheduledTaskRunNowInput,
@@ -590,6 +604,7 @@ export const WS_METHODS = {
   secretsAnswerRequest: "secrets.answerRequest",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
+  scheduledTasksListDispatches: "scheduledTasks.listDispatches",
 
   knowledgeList: "knowledge.list",
   taskGraphWatch: "taskGraph.watch",
@@ -599,6 +614,11 @@ export const WS_METHODS = {
   taskGraphReadResultFile: "taskGraph.readResultFile",
   taskGraphGenerateDraft: "taskGraph.generateDraft",
   taskGraphClearDraft: "taskGraph.clearDraft",
+  playbooksList: "playbooks.list",
+  playbooksUpsert: "playbooks.upsert",
+  playbooksDelete: "playbooks.delete",
+  playbooksExportRepo: "playbooks.exportRepo",
+  playbooksLaunch: "playbooks.launch",
   knowledgeRead: "knowledge.read",
   knowledgeUpsert: "knowledge.upsert",
   knowledgeUploadFile: "knowledge.uploadFile",
@@ -2162,6 +2182,12 @@ const WsScheduledTasksGetWebhookDeliveryRpc = Rpc.make(
   },
 );
 
+const WsScheduledTasksListDispatchesRpc = Rpc.make(WS_METHODS.scheduledTasksListDispatches, {
+  payload: ScheduledTaskListDispatchesInput,
+  success: ScheduledTaskListDispatchesResult,
+  error: Schema.Union([ScheduledTaskError, EnvironmentAuthorizationError]),
+});
+
 const WsSubscribeAuthAccessRpc = Rpc.make(WS_METHODS.subscribeAuthAccess, {
   payload: Schema.Struct({}),
   success: AuthAccessStreamEvent,
@@ -2249,6 +2275,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSecretsAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
+  WsScheduledTasksListDispatchesRpc,
   WsServerReportClientActivityRpc,
   WsPullRequestsListRpc,
   WsPullRequestsListStatsRpc,
@@ -2433,6 +2460,31 @@ export const WsRpcGroup = RpcGroup.make(
     payload: GraphAddress,
     success: Schema.Void,
     error: Schema.Union([GraphError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.playbooksList, {
+    payload: PlaybookListInput,
+    success: PlaybookListResult,
+    error: Schema.Union([PlaybookError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.playbooksUpsert, {
+    payload: PlaybookUpsertInput,
+    success: Playbook,
+    error: Schema.Union([PlaybookError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.playbooksDelete, {
+    payload: PlaybookDeleteInput,
+    success: PlaybookDeleteResult,
+    error: Schema.Union([PlaybookError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.playbooksExportRepo, {
+    payload: PlaybookExportRepoInput,
+    success: PlaybookExportRepoResult,
+    error: Schema.Union([PlaybookError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.playbooksLaunch, {
+    payload: PlaybookLaunchInput,
+    success: GraphRecord,
+    error: Schema.Union([PlaybookError, EnvironmentAuthorizationError]),
   }),
   WsKnowledgeReadRpc,
   WsKnowledgeUpsertRpc,

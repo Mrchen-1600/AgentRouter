@@ -58,6 +58,28 @@ export function createTaskGraphAtoms<R, E>(runtime: Atom.AtomRuntime<R | Environ
       label: "task-graph:clear-draft",
       tag: WS_METHODS.taskGraphClearDraft,
     }),
+    playbooksList: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "task-graph:playbooks:list",
+      tag: WS_METHODS.playbooksList,
+      staleTimeMs: 10_000,
+      idleTtlMs: 30_000,
+    }),
+    playbooksUpsert: createEnvironmentRpcCommand(runtime, {
+      label: "task-graph:playbooks:upsert",
+      tag: WS_METHODS.playbooksUpsert,
+    }),
+    playbooksDelete: createEnvironmentRpcCommand(runtime, {
+      label: "task-graph:playbooks:delete",
+      tag: WS_METHODS.playbooksDelete,
+    }),
+    playbooksExportRepo: createEnvironmentRpcCommand(runtime, {
+      label: "task-graph:playbooks:export-repo",
+      tag: WS_METHODS.playbooksExportRepo,
+    }),
+    playbooksLaunch: createEnvironmentRpcCommand(runtime, {
+      label: "task-graph:playbooks:launch",
+      tag: WS_METHODS.playbooksLaunch,
+    }),
   };
 }
 

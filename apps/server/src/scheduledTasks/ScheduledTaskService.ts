@@ -6,12 +6,15 @@ import {
   ScheduledTask,
   ScheduledTaskError,
   ScheduledTaskId,
+  ScheduledTaskTarget,
   ThreadId,
   ScheduledTaskWebhookDeliveryId,
   type ScheduledTaskDeleteInput,
   type ScheduledTaskDeleteResult,
   type ScheduledTaskGetWebhookDeliveryInput,
   type ScheduledTaskGetWebhookDeliveryResult,
+  type ScheduledTaskListDispatchesInput,
+  type ScheduledTaskListDispatchesResult,
   type ScheduledTaskListWebhookDeliveriesInput,
   type ScheduledTaskListWebhookDeliveriesResult,
   type ScheduledTaskRotateWebhookTokenInput,
@@ -49,6 +52,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ExecutionGuardrails from "../orchestration-v2/ExecutionGuardrails.ts";
+import { deriveTaskGraphShellSummary } from "../orchestration-v2/ProjectionStore.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -56,10 +60,12 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { isMissedFixedTimeRun, isSameSchedule, nextScheduledRunAt } from "./Schedule.ts";
+import * as ScheduledPlaybookRunner from "./ScheduledPlaybookRunner.ts";
 import {
   redactHeaders,
   redactQuery,
   renderWebhookPrompt,
+  resolveWebhookInputBindings,
   type WebhookRequest,
 } from "./webhookTemplate.ts";
 import {
@@ -157,6 +163,9 @@ const decodeWorkspaceStrategyJson = Schema.decodeUnknownEffect(
 const decodeModelSelectionJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ScheduledTask.fields.modelSelection),
 );
+const decodeTargetJson = Schema.decodeUnknownEffect(Schema.fromJsonString(ScheduledTaskTarget));
+const isSameTarget = (left: ScheduledTask["target"], right: ScheduledTask["target"]): boolean =>
+  JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 const HeadersJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
 const MissingFieldsJson = Schema.fromJsonString(Schema.Array(Schema.String));
 const decodeHeadersJson = Schema.decodeUnknownOption(HeadersJson);
@@ -201,6 +210,7 @@ interface ScheduledTaskRow {
   readonly run_count: number;
   readonly webhook_token: string | null;
   readonly webhook_secret: string | null;
+  readonly target_json: string | null;
 }
 
 interface WebhookDeliveryRow {
@@ -258,6 +268,9 @@ export class ScheduledTaskService extends Context.Service<
     readonly getWebhookDelivery: (
       input: ScheduledTaskGetWebhookDeliveryInput,
     ) => Effect.Effect<ScheduledTaskGetWebhookDeliveryResult, ScheduledTaskError>;
+    readonly listDispatches: (
+      input: ScheduledTaskListDispatchesInput,
+    ) => Effect.Effect<ScheduledTaskListDispatchesResult, ScheduledTaskError>;
     /** Verifies, logs and dispatches; returns after logging while the run continues in the background. */
     readonly triggerWebhook: (
       request: WebhookTriggerRequest,
@@ -349,10 +362,12 @@ const decodeRow = Effect.fnUntraced(
     const webhook = schedule.type === "webhook" ? webhookEndpoint(row) : undefined;
     const workspaceStrategy = yield* decodeWorkspaceStrategyJson(row.workspace_strategy_json);
     const modelSelection = yield* decodeModelSelectionJson(row.model_selection_json);
+    const target = row.target_json === null ? undefined : yield* decodeTargetJson(row.target_json);
     return yield* decodeTask({
       id: row.task_id,
       title: row.title,
       prompt: row.prompt,
+      ...(target === undefined ? {} : { target }),
       enabled: row.enabled === 1,
       schedule,
       projectId: row.project_id,
@@ -431,6 +446,9 @@ export const layer = Layer.effect(
     const executionGuardrails = yield* Effect.serviceOption(
       ExecutionGuardrails.ExecutionGuardrails,
     );
+    const playbookRunner = yield* Effect.serviceOption(
+      ScheduledPlaybookRunner.ScheduledPlaybookRunner,
+    );
     const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
     const secretRequests = yield* SecretRequests.SecretRequests;
     const scheduler = yield* Scheduler.Scheduler;
@@ -486,7 +504,8 @@ export const layer = Layer.effect(
         last_run_error,
         run_count,
         webhook_token,
-        webhook_secret
+        webhook_secret,
+        target_json
       FROM scheduled_tasks
       -- Not updated_at: toggles, runs and edits rewrite it, and clients render
       -- this order as-is, so rows would move under the pointer.
@@ -523,7 +542,8 @@ export const layer = Layer.effect(
         last_run_error,
         run_count,
         webhook_token,
-        webhook_secret
+        webhook_secret,
+        target_json
       FROM scheduled_tasks
       WHERE task_id = ${id}
     `.pipe(NodeSqliteClient.readOnly);
@@ -601,7 +621,8 @@ export const layer = Layer.effect(
           last_run_error,
           run_count,
           webhook_token,
-          webhook_secret
+          webhook_secret,
+          target_json
         )
         SELECT
           ${task.id},
@@ -626,13 +647,15 @@ export const layer = Layer.effect(
           ${task.lastRunError},
           ${task.runCount},
           ${webhook.token},
-          ${webhook.secret}
+          ${webhook.secret},
+          ${task.target === undefined ? null : JSON.stringify(task.target)}
         WHERE ${requireExisting ? 0 : 1} = 1
            OR EXISTS (SELECT 1 FROM scheduled_tasks WHERE task_id = ${task.id})
         ON CONFLICT (task_id)
         DO UPDATE SET
           title = excluded.title,
           prompt = excluded.prompt,
+          target_json = excluded.target_json,
           enabled = excluded.enabled,
           schedule_json = excluded.schedule_json,
           project_id = excluded.project_id,
@@ -806,6 +829,8 @@ export const layer = Layer.effect(
       webhook?: {
         readonly deliveryId: string;
         readonly prompt: string;
+        readonly inputValues?: Readonly<Record<string, string>>;
+        readonly frameId?: string;
         readonly dispatched: Ref.Ref<boolean>;
       },
     ) {
@@ -932,49 +957,116 @@ export const layer = Layer.effect(
             }),
           );
 
-        // Capture defects and interrupts too so dispatch failures still reach markCompleted.
-        const result =
-          active.threadId === null
-            ? yield* Effect.exit(
-                threadLaunch
-                  .launch({
-                    commandId,
-                    projectId: active.projectId,
-                    title: active.title,
-                    modelSelection: active.modelSelection,
-                    runtimeMode: active.runtimeMode,
-                    interactionMode: active.interactionMode,
-                    workspaceStrategy: active.workspaceStrategy,
-                    initialMessage: {
-                      messageId,
-                      scheduledTaskId: active.id,
-                      text: prompt,
-                      attachments: [],
-                    },
-                    createdBy: active.createdBy,
-                    creationSource: active.creationSource,
-                  })
-                  .pipe(
-                    Effect.map((launched) => launched.threadId),
-                    Effect.tap((threadId) =>
-                      threadMode === "new_thread" ? Effect.void : bindThread(active, threadId),
-                    ),
-                  ),
-              )
-            : yield* Effect.exit(
-                // The stored selection only seeds fresh threads. A bound run
-                // follows the thread's current provider, so it passes none.
-                sendBound(ThreadId.make(active.threadId), active.projectId, 2).pipe(
-                  Effect.as(ThreadId.make(active.threadId)),
+        const launchPlaybookTarget = Effect.fn("ScheduledTaskService.launchPlaybookTarget")(
+          function* (target: Extract<ScheduledTaskTarget, { readonly kind: "playbook" }>) {
+            if (Option.isNone(playbookRunner)) {
+              return yield* taskError("Playbook execution service is not ready yet.", {
+                taskId: active.id,
+              });
+            }
+            const maxConcurrent = target.maxConcurrentGraphs ?? 1;
+            const [activeCountRow] = yield* sql<{ readonly count: number }>`
+              SELECT COUNT(*) AS count
+              FROM scheduled_task_dispatches d
+              JOIN task_graphs g ON g.thread_id = d.thread_id
+              WHERE d.task_id = ${active.id} AND g.phase = 'active'
+            `.pipe(
+              NodeSqliteClient.readOnly,
+              Effect.mapError((cause) =>
+                taskError("Could not check active task graphs for schedule task.", {
+                  taskId: active.id,
+                  cause,
+                }),
+              ),
+            );
+            const activeCount = activeCountRow?.count ?? 0;
+            if (activeCount >= maxConcurrent) {
+              return yield* taskError(
+                `当前已有 ${activeCount} 个任务图正在运行，已达到并发上限（${maxConcurrent}）。`,
+                { taskId: active.id },
+              );
+            }
+            const digestBytes = yield* digest
+              .digest(Digest.sha256, new TextEncoder().encode(fireKey))
+              .pipe(
+                Effect.mapError((cause) =>
+                  taskError("Could not derive thread id for playbook run.", {
+                    taskId: active.id,
+                    cause,
+                  }),
                 ),
               );
+            const threadId = ThreadId.make(
+              `scheduled-graph:${Buffer.from(digestBytes).toString("hex").slice(0, 24)}`,
+            );
+            const inputValues = webhook?.inputValues ?? target.inputBindings;
+            return yield* playbookRunner.value.launch({
+              taskId: active.id,
+              projectId: active.projectId,
+              threadId,
+              playbookRef: target.playbookRef,
+              inputValues,
+              model: active.modelSelection,
+              mode: active.runtimeMode,
+              ...(webhook?.frameId ? { untrustedFrameId: webhook.frameId } : {}),
+            });
+          },
+        );
+
+        // Capture defects and interrupts too so dispatch failures still reach markCompleted.
+        const dispatchKind: "prompt" | "playbook" =
+          active.target?.kind === "playbook" ? "playbook" : "prompt";
+        const result =
+          active.target?.kind === "playbook"
+            ? yield* Effect.exit(launchPlaybookTarget(active.target))
+            : active.threadId === null
+              ? yield* Effect.exit(
+                  threadLaunch
+                    .launch({
+                      commandId,
+                      projectId: active.projectId,
+                      title: active.title,
+                      modelSelection: active.modelSelection,
+                      runtimeMode: active.runtimeMode,
+                      interactionMode: active.interactionMode,
+                      workspaceStrategy: active.workspaceStrategy,
+                      initialMessage: {
+                        messageId,
+                        scheduledTaskId: active.id,
+                        text: prompt,
+                        attachments: [],
+                      },
+                      createdBy: active.createdBy,
+                      creationSource: active.creationSource,
+                    })
+                    .pipe(
+                      Effect.map((launched) => ({
+                        threadId: launched.threadId,
+                        playbookId: null as string | null,
+                      })),
+                      Effect.tap(({ threadId }) =>
+                        threadMode === "new_thread" ? Effect.void : bindThread(active, threadId),
+                      ),
+                    ),
+                )
+              : yield* Effect.exit(
+                  // The stored selection only seeds fresh threads. A bound run
+                  // follows the thread's current provider, so it passes none.
+                  sendBound(ThreadId.make(active.threadId), active.projectId, 2).pipe(
+                    Effect.as({
+                      threadId: ThreadId.make(active.threadId),
+                      playbookId: null as string | null,
+                    }),
+                  ),
+                );
 
         const runSucceeded = result._tag === "Success";
         if (webhook !== undefined && runSucceeded) yield* Ref.set(webhook.dispatched, true);
         const completedAt = yield* localNow;
         const lastRunStatus = runSucceeded ? ("succeeded" as const) : ("failed" as const);
         const lastRunError = runSucceeded ? null : errorMessage(result.cause);
-        const threadId = runSucceeded ? result.value : null;
+        const threadId = runSucceeded ? result.value.threadId : null;
+        const dispatchedPlaybookId = runSucceeded ? result.value.playbookId : null;
         // One transaction, so an edit cannot land between reading the schedule and
         // writing the next run computed from it.
         const record = Effect.gen(function* () {
@@ -1022,8 +1114,10 @@ export const layer = Layer.effect(
           if (written && threadId !== null) {
             yield* sql`
               INSERT INTO scheduled_task_dispatches (
-                message_id, task_id, thread_id, dispatched_at, trigger, webhook_delivery_id
-              ) VALUES (${messageId}, ${task.id}, ${threadId}, ${startedAtIso}, ${trigger}, ${webhook?.deliveryId ?? null})
+                message_id, task_id, thread_id, dispatched_at, trigger, webhook_delivery_id, dispatch_kind, playbook_id
+              ) VALUES (
+                ${messageId}, ${task.id}, ${threadId}, ${startedAtIso}, ${trigger}, ${webhook?.deliveryId ?? null}, ${dispatchKind}, ${dispatchedPlaybookId}
+              )
               ON CONFLICT(message_id) DO NOTHING
             `;
             yield* sql`
@@ -1273,7 +1367,11 @@ export const layer = Layer.effect(
       // keep their run history, and so real load failures propagate instead
       // of silently resetting an existing row.
       const existingTask = yield* findTask(id);
-      const threadMode = resolveThreadMode(input, existingTask);
+      const target = input.target === undefined ? existingTask?.target : input.target;
+      const threadMode =
+        target?.kind === "playbook"
+          ? ("new_thread" as const)
+          : resolveThreadMode(input, existingTask);
       const keptThreadId = input.threadId ?? existingTask?.threadId ?? null;
       // A bound thread belongs to its project, so moving the task leaves it for a new one.
       const movedOffThread =
@@ -1370,6 +1468,7 @@ export const layer = Layer.effect(
         id,
         title: input.title,
         prompt: input.prompt,
+        ...(target === undefined ? {} : { target }),
         enabled: input.enabled,
         schedule,
         projectId: input.projectId,
@@ -1635,6 +1734,60 @@ export const layer = Layer.effect(
       };
     });
 
+    const listDispatches: ScheduledTaskService["Service"]["listDispatches"] = Effect.fn(
+      "ScheduledTaskService.listDispatches",
+    )(function* (input) {
+      const rows = yield* sql<{
+        readonly message_id: string;
+        readonly thread_id: string;
+        readonly dispatched_at: string;
+        readonly trigger: string;
+        readonly webhook_delivery_id: string | null;
+        readonly dispatch_kind: string | null;
+        readonly playbook_id: string | null;
+        readonly thread_title: string | null;
+        readonly graph_phase: string | null;
+        readonly graph_body: string | null;
+      }>`
+        SELECT
+          d.message_id,
+          d.thread_id,
+          d.dispatched_at,
+          d.trigger,
+          d.webhook_delivery_id,
+          d.dispatch_kind,
+          d.playbook_id,
+          t.title AS thread_title,
+          g.phase AS graph_phase,
+          g.body AS graph_body
+        FROM scheduled_task_dispatches d
+        LEFT JOIN orchestration_v2_projection_threads t ON t.thread_id = d.thread_id
+        LEFT JOIN task_graphs g ON g.thread_id = d.thread_id
+        WHERE d.task_id = ${input.id}
+        ORDER BY d.dispatched_at DESC, d.message_id DESC
+        LIMIT 20
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) =>
+          taskError("Could not list scheduled task dispatches.", { taskId: input.id, cause }),
+        ),
+      );
+      return {
+        dispatches: rows.map((row) => ({
+          messageId: MessageId.make(row.message_id),
+          threadId: ThreadId.make(row.thread_id),
+          dispatchedAt: row.dispatched_at,
+          trigger: row.trigger,
+          webhookDeliveryId: row.webhook_delivery_id,
+          dispatchKind:
+            row.dispatch_kind === "playbook" ? ("playbook" as const) : ("prompt" as const),
+          playbookId: row.playbook_id,
+          threadTitle: row.thread_title,
+          taskGraphSummary: deriveTaskGraphShellSummary(row.graph_phase, row.graph_body),
+        })),
+      };
+    });
+
     const deliveryRequestBody = (request: WebhookTriggerRequest) => {
       const truncated = request.body.byteLength > WEBHOOK_DELIVERY_LOG_BODY_LIMIT;
       return {
@@ -1839,10 +1992,35 @@ export const layer = Layer.effect(
       (effect) => sql.withTransaction(effect).pipe(Effect.mapError(dedupeError)),
     );
 
+    const prepareWebhookDispatch = (
+      targetTask: ScheduledTask,
+      request: WebhookRequest,
+      frameId: string,
+    ): {
+      readonly prompt: string;
+      readonly missing: ReadonlyArray<string>;
+      readonly inputValues?: Readonly<Record<string, string>>;
+      readonly frameId?: string;
+    } => {
+      if (targetTask.target?.kind === "playbook") {
+        const resolved = resolveWebhookInputBindings(targetTask.target.inputBindings, request);
+        return {
+          prompt: JSON.stringify(resolved.values, null, 2),
+          missing: resolved.missing,
+          inputValues: resolved.values,
+          frameId,
+        };
+      }
+      const rendered = renderWebhookPrompt(targetTask.prompt, request, frameId);
+      return { prompt: rendered.prompt, missing: rendered.missing };
+    };
+
     const runWebhookDelivery = Effect.fn("ScheduledTaskService.runWebhookDelivery")(function* (
       task: ScheduledTask,
       deliveryId: string,
       prompt: string,
+      inputValues?: Readonly<Record<string, string>>,
+      frameId?: string,
     ) {
       const runOutcome = (outcome: "started" | "skipped" | "failed") =>
         Effect.all([
@@ -1850,7 +2028,13 @@ export const layer = Layer.effect(
           Metrics.increment(Metrics.webhookRunsTotal, { outcome }),
         ]);
       const dispatched = yield* Ref.make(false);
-      return yield* runTask(task, "webhook", { deliveryId, prompt, dispatched }).pipe(
+      return yield* runTask(task, "webhook", {
+        deliveryId,
+        prompt,
+        ...(inputValues === undefined ? {} : { inputValues }),
+        ...(frameId === undefined ? {} : { frameId }),
+        dispatched,
+      }).pipe(
         Effect.flatMap(({ dispatchFailed }) =>
           dispatchFailed
             ? runOutcome("failed").pipe(
@@ -2218,7 +2402,7 @@ export const layer = Layer.effect(
             Effect.map((bytes) => Buffer.from(bytes).toString("hex")),
             Effect.mapError((cause) => taskError("Could not generate frame id.", { cause })),
           );
-          const rendered = renderWebhookPrompt(task.prompt, request, frameId);
+          const rendered = prepareWebhookDispatch(task, request, frameId);
           // Providers trim the prompt before checking, so whitespace around
           // it is free.
           if (rendered.prompt.trim().length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) {
@@ -2301,11 +2485,13 @@ export const layer = Layer.effect(
           }
           yield* observe("accepted");
           const permit = yield* webhookPermit(task.id);
-          yield* runWebhookDelivery(task, deliveryId, rendered.prompt).pipe(
-            permit.withPermits(1),
-            Effect.ensuring(release),
-            Effect.forkIn(serviceScope),
-          );
+          yield* runWebhookDelivery(
+            task,
+            deliveryId,
+            rendered.prompt,
+            rendered.inputValues,
+            rendered.frameId,
+          ).pipe(permit.withPermits(1), Effect.ensuring(release), Effect.forkIn(serviceScope));
           // Dispatch owns the accepted delivery now; retries must keep its claim.
           claimAcquired = false;
           return { _tag: "accepted" as const, deliveryId, outcome: "accepted" as const };
@@ -2368,17 +2554,23 @@ export const layer = Layer.effect(
                 // A running row was already sent, so recovery keeps the prompt it was sent with.
                 const current = entry.state === "dispatching" ? yield* findTask(taskId) : null;
                 const snapshot = yield* decodePendingTask(entry.task_json);
-                // The snapshot keeps the identity runTask checks; the prompt is the one saved now.
+                // The snapshot keeps the identity runTask checks; the prompt/target are the ones saved now.
                 const task =
-                  current?.createdAt === snapshot.createdAt && current.prompt !== snapshot.prompt
-                    ? { ...snapshot, prompt: current.prompt }
+                  current?.createdAt === snapshot.createdAt &&
+                  (current.prompt !== snapshot.prompt ||
+                    !isSameTarget(current.target, snapshot.target))
+                    ? {
+                        ...snapshot,
+                        prompt: current.prompt,
+                        ...(current.target === undefined ? {} : { target: current.target }),
+                      }
                     : snapshot;
                 const request = yield* decodePendingRequest(entry.request_json);
                 const frameId = Buffer.from(yield* random.randomBytes(6)).toString("hex");
                 return {
                   task,
                   taskJson: task === snapshot ? null : yield* encodePendingTask(task),
-                  rendered: renderWebhookPrompt(task.prompt, request, frameId),
+                  rendered: prepareWebhookDispatch(task, request, frameId),
                 };
               }).pipe(Effect.exit);
               if (Exit.isFailure(prepared)) {
@@ -2400,7 +2592,16 @@ export const layer = Layer.effect(
                 if (taskJson !== null)
                   yield* sql`UPDATE scheduled_task_webhook_pending SET task_json = ${taskJson} WHERE delivery_id = ${entry.delivery_id}`;
                 yield* sql`UPDATE scheduled_task_webhook_deliveries SET outcome = 'accepted', error = NULL, rendered_prompt = ${rendered.prompt.slice(0, WEBHOOK_DELIVERY_LOG_PROMPT_LIMIT)}, missing_fields_json = ${encodeMissingFieldsJson(rendered.missing)} WHERE delivery_id = ${entry.delivery_id}`;
-                if (!(yield* runWebhookDelivery(task, entry.delivery_id, rendered.prompt))) return;
+                if (
+                  !(yield* runWebhookDelivery(
+                    task,
+                    entry.delivery_id,
+                    rendered.prompt,
+                    rendered.inputValues,
+                    rendered.frameId,
+                  ))
+                )
+                  return;
               }
               yield* remove;
             }
@@ -2451,6 +2652,7 @@ export const layer = Layer.effect(
       rotateWebhookToken,
       listWebhookDeliveries,
       getWebhookDelivery,
+      listDispatches,
       triggerWebhook,
     });
   }),

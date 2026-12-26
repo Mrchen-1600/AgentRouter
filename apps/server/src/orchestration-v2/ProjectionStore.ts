@@ -1039,7 +1039,7 @@ const TASK_GRAPH_HUMAN_ATTENTION_STATES = new Set([
 ]);
 const TASK_GRAPH_RUNNING_STATES = new Set(["starting", "running", "cancelling"]);
 
-function deriveTaskGraphShellSummary(
+export function deriveTaskGraphShellSummary(
   phase: string | null,
   bodyJson: string | null,
 ): OrchestrationV2ThreadTaskGraphSummary | null {

@@ -1,5 +1,6 @@
 import {
   EnvironmentId,
+  PlaybookId,
   ProjectId,
   DEFAULT_SERVER_SETTINGS,
   type ServerConfig,
@@ -21,6 +22,8 @@ import {
   scheduledTaskDefaultModel,
   defaultScheduledTaskProjectId,
   matchesScheduledTaskScope,
+  parsePlaybookKey,
+  playbookRefToKey,
   scheduleFromDraft,
   taskToDraft,
   unbindDraftFromThread,
@@ -396,4 +399,26 @@ it("rejects dedupe templates without a request placeholder", () => {
   const draft = taskToDraft({ ...legacyTask, schedule: { type: "webhook", signature: null } });
   expect(scheduleFromDraft({ ...draft, replayKey: "literal" })).toBeNull();
   expect(scheduleFromDraft({ ...draft, coalesceKey: "{{body.bad" })).toBeNull();
+});
+
+it("round-trips playbook target settings and playbook keys", () => {
+  const dbRef = { source: "db" as const, id: PlaybookId.make("pb_release") };
+  const repoRef = { source: "repo" as const, slug: "nightly-audit" };
+  expect(parsePlaybookKey(playbookRefToKey(dbRef))).toEqual(dbRef);
+  expect(parsePlaybookKey(playbookRefToKey(repoRef))).toEqual(repoRef);
+  expect(parsePlaybookKey("")).toBeNull();
+
+  const draft = taskToDraft({
+    ...legacyTask,
+    target: {
+      kind: "playbook",
+      playbookRef: repoRef,
+      inputBindings: { branch: "main", url: "{{body.html_url}}" },
+      maxConcurrentGraphs: 3,
+    },
+  });
+  expect(draft.targetKind).toBe("playbook");
+  expect(draft.playbookKey).toBe("repo:nightly-audit");
+  expect(draft.playbookInputBindings).toEqual({ branch: "main", url: "{{body.html_url}}" });
+  expect(draft.maxConcurrentGraphs).toBe("3");
 });

@@ -118,6 +118,7 @@ import * as IdAllocator from "@agentrouter/provider-core/server/IdAllocator";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as KnowledgeService from "./knowledge/KnowledgeService.ts";
 import { TaskGraphService } from "./orchestration-v2/TaskGraphService.ts";
+import { PlaybookService } from "./playbooks/PlaybookService.ts";
 import * as FileMetadataService from "./files/FileMetadataService.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import {
@@ -1367,6 +1368,7 @@ export const layerWsRpc = (
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const knowledgeService = yield* KnowledgeService.KnowledgeService;
       const taskGraphs = yield* TaskGraphService;
+      const playbooks = yield* PlaybookService;
       const fileMetadataService = yield* FileMetadataService.FileMetadataService;
       const secretRequests = yield* SecretRequests.SecretRequests;
       const pullRequests = yield* PullRequestService.PullRequestService;
@@ -2270,6 +2272,11 @@ export const layerWsRpc = (
         [WS_METHODS.taskGraphApply]: (input) => taskGraphs.apply(input),
         [WS_METHODS.taskGraphGenerateDraft]: (input) => taskGraphs.generateDraft(input),
         [WS_METHODS.taskGraphClearDraft]: (input) => taskGraphs.clearDraft(input),
+        [WS_METHODS.playbooksList]: (input) => playbooks.list(input),
+        [WS_METHODS.playbooksUpsert]: (input) => playbooks.upsert(input),
+        [WS_METHODS.playbooksDelete]: (input) => playbooks.delete(input),
+        [WS_METHODS.playbooksExportRepo]: (input) => playbooks.exportToRepo(input),
+        [WS_METHODS.playbooksLaunch]: (input) => playbooks.launch(input),
         [WS_METHODS.knowledgeRead]: (input) => knowledgeService.read(input),
         [WS_METHODS.knowledgeUpsert]: (input) => knowledgeService.upsert(input),
         [WS_METHODS.knowledgeUploadFile]: (input) => knowledgeService.uploadFile(input),
@@ -2295,6 +2302,10 @@ export const layerWsRpc = (
         [WS_METHODS.scheduledTasksGetWebhookDelivery]: (input) =>
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.getWebhookDelivery(input)),
+          ),
+        [WS_METHODS.scheduledTasksListDispatches]: (input) =>
+          Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
+            Effect.andThen(scheduledTasks.listDispatches(input)),
           ),
         [WS_METHODS.serverProbe]: (_input) => Effect.succeed({}),
         [WS_METHODS.serverGetConfig]: (_input) =>
@@ -3417,6 +3428,7 @@ export const layer = Layer.unwrap(
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const knowledgeService = yield* KnowledgeService.KnowledgeService;
     const taskGraphs = yield* TaskGraphService;
+    const playbooks = yield* PlaybookService;
     const outboundNotifications = yield* Effect.serviceOption(
       OutboundNotificationService.OutboundNotificationService,
     );
@@ -3491,6 +3503,7 @@ export const layer = Layer.unwrap(
               ),
               Layer.provide(Layer.succeed(KnowledgeService.KnowledgeService, knowledgeService)),
               Layer.provide(Layer.succeed(TaskGraphService, taskGraphs)),
+              Layer.provide(Layer.succeed(PlaybookService, playbooks)),
               Layer.provide(
                 Layer.succeed(FileMetadataService.FileMetadataService, fileMetadataService),
               ),

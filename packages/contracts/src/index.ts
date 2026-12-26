@@ -53,6 +53,7 @@ export * from "./fileMetadata.ts";
 export * from "./agentRoles.ts";
 export * from "./verifier.ts";
 export * from "./taskGraph.ts";
+export * from "./playbook.ts";
 export * from "./productClaimsReview.ts";
 export * from "./filesystem.ts";
 export * from "./agentSessions.ts";

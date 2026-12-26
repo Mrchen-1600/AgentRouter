@@ -53,7 +53,9 @@ import {
 } from "@agentrouter/contracts";
 import {
   ArrowRightIcon,
+  BookmarkPlusIcon,
   ChevronDownIcon,
+  FolderOpenIcon,
   Settings2Icon,
   SparklesIcon,
   Trash2Icon,
@@ -75,6 +77,7 @@ import { RoleTemplateFields } from "../settings/RoleTemplateFields";
 import { Checkbox } from "../ui/checkbox";
 import { TaskGraphCanvas, graphStateTone } from "./TaskGraphCanvas";
 import { TaskGraphDiffView } from "./TaskGraphDiffView";
+import { LoadPlaybookDialog, SavePlaybookDialog } from "./TaskGraphPlaybookDialogs";
 import { formatDurationCompact } from "../agentrouter-gittree/projection";
 import { graphDependents } from "./taskGraphLayout";
 import { getRuntimeModeConfig } from "./runtimeModeConfig";
@@ -717,6 +720,8 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
   const [quickPrompt, setQuickPrompt] = useState("");
   const [plannerModelKey, setPlannerModelKey] = useState("");
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [savePlaybookOpen, setSavePlaybookOpen] = useState(false);
+  const [loadPlaybookOpen, setLoadPlaybookOpen] = useState(false);
   const [savedHint, setSavedHint] = useState("");
   const [selected, setSelected] = useState(p.initialNodeId ?? record?.viewedAttempt?.id ?? "");
   const canvasSection = useRef<HTMLElement>(null);
@@ -1003,6 +1008,15 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
             size="sm"
             variant="outline"
             disabled={!operate || busy || editing}
+            onClick={() => setSavePlaybookOpen(true)}
+          >
+            <BookmarkPlusIcon aria-hidden="true" />
+            保存为模板
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!operate || busy || editing}
             onClick={() => void send({ type: "save", plan })}
           >
             {action === "save" ? "保存中…" : "保存草稿"}
@@ -1029,6 +1043,14 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
               返回对话
             </Button>
           )}
+          <Button
+            variant="outline"
+            disabled={!operate || busy}
+            onClick={() => setSavePlaybookOpen(true)}
+          >
+            <BookmarkPlusIcon aria-hidden="true" />
+            保存为模板
+          </Button>
           <Button
             variant="outline"
             disabled={!operate || busy}
@@ -1114,6 +1136,16 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                   ))}
                 </SelectField>
               </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={!operate || busy || editing}
+                onClick={() => setLoadPlaybookOpen(true)}
+              >
+                <FolderOpenIcon aria-hidden="true" />
+                从模板载入
+              </Button>
               <Button
                 type="button"
                 size="sm"
@@ -1541,6 +1573,37 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
           </DialogFooter>
         </DialogPopup>
       </Dialog>
+      {savePlaybookOpen ? (
+        <SavePlaybookDialog
+          environmentId={p.environmentId}
+          projectId={p.projectId}
+          plan={shown}
+          onClose={() => setSavePlaybookOpen(false)}
+          onSaved={(message) => setSavedHint(message)}
+        />
+      ) : null}
+      {loadPlaybookOpen ? (
+        <LoadPlaybookDialog
+          environmentId={p.environmentId}
+          projectId={p.projectId}
+          threadId={p.threadId}
+          model={resolveDefaultPlannerModel()}
+          mode={plan.mode}
+          onClose={() => setLoadPlaybookOpen(false)}
+          onLoaded={(loaded) => {
+            setDraftState({
+              baseRevision: loaded.revision,
+              dirty: false,
+              plan: loaded.plan,
+            });
+            setSelected(loaded.plan.nodes[0]?.id ?? "");
+            setSavedHint(loaded.phase === "draft" ? "已从模板载入草稿" : "已从模板启动任务图");
+            if (loaded.phase !== "draft" && p.presentation === "dialog") {
+              p.onOpenThread(loaded.threadId);
+            }
+          }}
+        />
+      ) : null}
     </>
   );
 }
