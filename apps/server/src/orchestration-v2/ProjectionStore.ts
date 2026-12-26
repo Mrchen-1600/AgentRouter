@@ -1029,6 +1029,7 @@ type ShellThreadRow = {
 
 const TASK_GRAPH_HUMAN_ATTENTION_STATES = new Set([
   "waiting",
+  "waiting_approval",
   "needs_report",
   "awaiting_artifact",
   "conflict",

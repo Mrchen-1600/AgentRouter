@@ -430,6 +430,7 @@ export const sidebarMessages = {
   "attention.all": { en: "All", "zh-CN": "全部" },
   "attention.answer": { en: "Needs an answer", "zh-CN": "待回复" },
   "attention.failedRun": { en: "Run failed", "zh-CN": "运行失败" },
+  "attention.taskGraph": { en: "Task graph", "zh-CN": "任务图待处理" },
 
   "toast.pathCopied": { en: "Path copied", "zh-CN": "已复制路径" },
   "toast.failedCopyPath": { en: "Failed to copy path", "zh-CN": "复制路径失败" },

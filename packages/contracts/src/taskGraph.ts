@@ -12,10 +12,29 @@ import {
 import { KnowledgeEntryId, KnowledgeHistoryId } from "./knowledge.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
+import { VerificationReport, VerifierSpec } from "./verifier.ts";
 
 const Id = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,64}$/));
 const Line = Schema.String.check(Schema.isMaxLength(160));
 const Text = Schema.String.check(Schema.isMaxLength(8000));
+
+export const GraphNodeKind = Schema.Literals(["agent", "command_gate", "approval_gate"]);
+export type GraphNodeKind = typeof GraphNodeKind.Type;
+
+export const GraphRevisionTrigger = Schema.Literals([
+  "verification_failed",
+  "changes_requested",
+  "rejected",
+]);
+export type GraphRevisionTrigger = typeof GraphRevisionTrigger.Type;
+
+export const GraphNodeRevisionPolicy = Schema.Struct({
+  targetNodeId: Id,
+  maxRounds: PositiveInt.check(Schema.isLessThanOrEqualTo(5)),
+  workspaceBase: Schema.optionalKey(Schema.Literals(["previous_attempt", "graph_base"])),
+  triggerOn: Schema.optionalKey(Schema.Array(GraphRevisionTrigger).check(Schema.isMaxLength(4))),
+});
+export type GraphNodeRevisionPolicy = typeof GraphNodeRevisionPolicy.Type;
 
 export const GraphNodeFailureKind = Schema.Literals([
   "provider_error",
@@ -26,6 +45,8 @@ export const GraphNodeFailureKind = Schema.Literals([
   "handoff_failed",
   "guardrail",
   "agent_failed",
+  "verification_failed",
+  "approval_rejected",
 ]);
 export type GraphNodeFailureKind = typeof GraphNodeFailureKind.Type;
 
@@ -83,6 +104,7 @@ export type GraphNodePolicy = typeof GraphNodePolicy.Type;
 
 export const GraphNode = Schema.Struct({
   id: Id,
+  kind: Schema.optionalKey(GraphNodeKind),
   title: Line,
   task: Text,
   role: AgentRoleId,
@@ -93,8 +115,18 @@ export const GraphNode = Schema.Struct({
   workspace: Schema.Literals(["shared", "worktree", "integrated"]),
   autoCapture: Schema.optionalKey(Schema.Boolean),
   policy: Schema.optionalKey(GraphNodePolicy),
+  verifier: Schema.optionalKey(VerifierSpec),
+  verifyMaxRounds: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(5))),
+  approvalPrompt: Schema.optionalKey(Text),
+  approvalChecklist: Schema.optionalKey(Schema.Array(Line).check(Schema.isMaxLength(20))),
+  revision: Schema.optionalKey(GraphNodeRevisionPolicy),
 });
 export type GraphNode = typeof GraphNode.Type;
+
+export function graphNodeKind(node: Pick<GraphNode, "kind">): GraphNodeKind {
+  return node.kind ?? "agent";
+}
+
 export const GraphPlan = Schema.Struct({
   goal: Text,
   projectContext: Schema.optionalKey(Text),
@@ -103,6 +135,8 @@ export const GraphPlan = Schema.Struct({
   mode: RuntimeMode,
   maxTurnsPerNode: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(100))),
   maxWallClockMinutes: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(720))),
+  maxTotalAttempts: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(128))),
+  maxTotalRevisionRounds: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(20))),
 });
 export type GraphPlan = typeof GraphPlan.Type;
 export const GraphAddress = Schema.Struct({ projectId: ProjectId, threadId: ThreadId });
@@ -123,12 +157,14 @@ export const GraphReportInput = Schema.Struct({
 export type GraphReportInput = typeof GraphReportInput.Type;
 export const GraphAttempt = Schema.Struct({
   id: Id,
+  nodeKind: Schema.optionalKey(GraphNodeKind),
   attempt: NonNegativeInt,
   state: Schema.Literals([
     "pending",
     "starting",
     "running",
     "waiting",
+    "waiting_approval",
     "needs_report",
     "handoff_failed",
     "cancelling",
@@ -165,6 +201,7 @@ export const GraphAttempt = Schema.Struct({
   result: Schema.optionalKey(Text),
   sha: Schema.optionalKey(Schema.String),
   inputSha: Schema.optionalKey(Schema.String),
+  resumeFromSha: Schema.optionalKey(Schema.String),
   files: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(200))),
   startedAt: Schema.optionalKey(Schema.String),
   completedAt: Schema.optionalKey(Schema.String),
@@ -172,8 +209,35 @@ export const GraphAttempt = Schema.Struct({
   nextRetryAt: Schema.optionalKey(Schema.String),
   fallbackUsed: Schema.optionalKey(Schema.Boolean),
   nudgeCount: Schema.optionalKey(NonNegativeInt),
+  verification: Schema.optionalKey(VerificationReport),
+  verifyRound: Schema.optionalKey(NonNegativeInt),
+  approval: Schema.optionalKey(
+    Schema.Struct({
+      decision: Schema.Literals(["approved", "rejected"]),
+      note: Schema.optionalKey(Text),
+      checkedItems: Schema.optionalKey(Schema.Array(Line).check(Schema.isMaxLength(20))),
+      at: Schema.String,
+    }),
+  ),
+  revisionFeedback: Schema.optionalKey(
+    Schema.Struct({
+      fromNodeId: Id,
+      fromNodeTitle: Line,
+      round: PositiveInt,
+      reason: Text,
+    }),
+  ),
 });
 export type GraphAttempt = typeof GraphAttempt.Type;
+export const GraphRevisionHistoryEntry = Schema.Struct({
+  round: PositiveInt,
+  fromNodeId: Id,
+  targetNodeId: Id,
+  trigger: GraphRevisionTrigger,
+  reason: Text,
+  at: Schema.String,
+});
+export type GraphRevisionHistoryEntry = typeof GraphRevisionHistoryEntry.Type;
 export const GraphRecord = Schema.Struct({
   ...GraphAddress.fields,
   revision: NonNegativeInt,
@@ -201,6 +265,11 @@ export const GraphRecord = Schema.Struct({
   lastChange: Schema.optionalKey(Schema.String),
   parentCheckout: Schema.optionalKey(Schema.String),
   parentBranch: Schema.optionalKey(Schema.String),
+  revisionCount: Schema.optionalKey(NonNegativeInt),
+  revisionCountsByEdge: Schema.optionalKey(Schema.Record(Schema.String, NonNegativeInt)),
+  revisionHistory: Schema.optionalKey(
+    Schema.Array(GraphRevisionHistoryEntry).check(Schema.isMaxLength(32)),
+  ),
 });
 export type GraphRecord = typeof GraphRecord.Type;
 export const GraphChange = Schema.Struct({
@@ -228,6 +297,17 @@ export const GraphChange = Schema.Struct({
       include: Schema.optionalKey(
         Schema.Array(Schema.String.check(Schema.isMaxLength(4096))).check(Schema.isMaxLength(200)),
       ),
+    }),
+    Schema.Struct({
+      type: Schema.Literal("approve"),
+      node: Id,
+      note: Schema.optionalKey(Text),
+      checkedItems: Schema.optionalKey(Schema.Array(Line).check(Schema.isMaxLength(20))),
+    }),
+    Schema.Struct({
+      type: Schema.Literal("reject"),
+      node: Id,
+      reason: TrimmedNonEmptyString.check(Schema.isMaxLength(8000)),
     }),
   ]),
 });
@@ -291,7 +371,12 @@ export type GraphPlanIssueCode =
   | "missing_node_fields"
   | "duplicate_parent"
   | "integrated_requires_code_parent"
-  | "missing_parent";
+  | "missing_parent"
+  | "missing_verifier"
+  | "invalid_gate_workspace"
+  | "revision_not_allowed_on_node"
+  | "invalid_revision_target"
+  | "revision_target_not_ancestor";
 
 export interface GraphPlanIssueDetail {
   readonly code: GraphPlanIssueCode;
@@ -300,19 +385,53 @@ export interface GraphPlanIssueDetail {
   readonly missingParentId?: string;
 }
 
+export function graphNodeAncestors(
+  nodes: readonly Pick<GraphNode, "id" | "after">[],
+  nodeId: string,
+): ReadonlySet<string> {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const ancestors = new Set<string>();
+  const stack = [...(byId.get(nodeId)?.after ?? [])];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (ancestors.has(current)) continue;
+    ancestors.add(current);
+    const parent = byId.get(current);
+    if (parent) {
+      for (const next of parent.after) stack.push(next);
+    }
+  }
+  return ancestors;
+}
+
+export function nodeSupportsRevision(node: Pick<GraphNode, "kind" | "role">): boolean {
+  const kind = graphNodeKind(node);
+  return (
+    kind === "command_gate" ||
+    kind === "approval_gate" ||
+    node.role === "review" ||
+    node.role === "test"
+  );
+}
+
 export function graphPlanIssueDetail(plan: GraphPlan): GraphPlanIssueDetail | undefined {
   if (!plan.goal.trim() || !plan.nodes.length) return { code: "missing_goal_or_nodes" };
   const byId = new Map(plan.nodes.map((n) => [n.id, n]));
   if (byId.size !== plan.nodes.length) return { code: "duplicate_node_id" };
-  const labelOf = (node: GraphNode) => node.title.trim() || `Agent ${plan.nodes.indexOf(node) + 1}`;
+  const labelOf = (node: GraphNode) => node.title.trim() || `节点 ${plan.nodes.indexOf(node) + 1}`;
   const visited = new Set<string>(),
     visiting = new Set<string>();
   function visit(node: GraphNode): GraphPlanIssueDetail | undefined {
     const label = labelOf(node);
+    const kind = graphNodeKind(node);
     if (visiting.has(node.id)) return { code: "cycle", nodeId: node.id, label };
     if (visited.has(node.id)) return;
-    if (!node.task.trim() || !node.title.trim())
+    if (!node.title.trim() || (kind === "agent" && !node.task.trim()))
       return { code: "missing_node_fields", nodeId: node.id, label };
+    if (kind === "command_gate" && !node.verifier)
+      return { code: "missing_verifier", nodeId: node.id, label };
+    if (kind !== "agent" && node.workspace === "worktree")
+      return { code: "invalid_gate_workspace", nodeId: node.id, label };
     if (new Set(node.after).size !== node.after.length)
       return { code: "duplicate_parent", nodeId: node.id, label };
     if (
@@ -337,6 +456,20 @@ export function graphPlanIssueDetail(plan: GraphPlan): GraphPlanIssueDetail | un
     const issue = visit(node);
     if (issue) return issue;
   }
+  for (const node of plan.nodes) {
+    if (!node.revision) continue;
+    const label = labelOf(node);
+    if (!nodeSupportsRevision(node)) {
+      return { code: "revision_not_allowed_on_node", nodeId: node.id, label };
+    }
+    const target = byId.get(node.revision.targetNodeId);
+    if (!target || graphNodeKind(target) !== "agent") {
+      return { code: "invalid_revision_target", nodeId: node.id, label };
+    }
+    if (!graphNodeAncestors(plan.nodes, node.id).has(target.id)) {
+      return { code: "revision_target_not_ancestor", nodeId: node.id, label };
+    }
+  }
 }
 
 export function graphPlanIssue(plan: GraphPlan): string | undefined {
@@ -357,5 +490,15 @@ export function graphPlanIssue(plan: GraphPlan): string | undefined {
       return `${issue.label}：集成节点需要有代码成果的前置节点。`;
     case "missing_parent":
       return `${issue.label}：找不到前置节点 ${issue.missingParentId}。`;
+    case "missing_verifier":
+      return `${issue.label}：命令检查节点必须配置检查命令或 JSON 规则。`;
+    case "invalid_gate_workspace":
+      return `${issue.label}：门禁节点只能使用共享工作区或集成前置代码。`;
+    case "revision_not_allowed_on_node":
+      return `${issue.label}：只有命令检查、人工审批、审查或测试节点可以配置自动打回。`;
+    case "invalid_revision_target":
+      return `${issue.label}：打回目标必须是一个存在的 Agent 节点。`;
+    case "revision_target_not_ancestor":
+      return `${issue.label}：打回目标必须是当前节点的前置上游节点。`;
   }
 }

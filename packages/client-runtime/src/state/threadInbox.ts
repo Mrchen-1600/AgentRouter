@@ -5,7 +5,13 @@ import { effectiveSnoozed } from "./threadSettled.ts";
 
 type AttentionThread = Pick<
   EnvironmentThreadShell,
-  "id" | "title" | "latestRun" | "hasPendingUserInput" | "pendingSubagentRequest" | "archivedAt"
+  | "id"
+  | "title"
+  | "latestRun"
+  | "hasPendingUserInput"
+  | "pendingSubagentRequest"
+  | "archivedAt"
+  | "taskGraphSummary"
 >;
 
 export function threadAttention(threads: readonly AttentionThread[]) {
@@ -14,8 +20,9 @@ export function threadAttention(threads: readonly AttentionThread[]) {
     const attention: Array<{
       threadId: AttentionThread["id"];
       title: string;
-      kind: "answer" | "failed";
+      kind: "answer" | "failed" | "task_graph";
       key: string;
+      count?: number;
     }> = [];
     if (thread.hasPendingUserInput || thread.pendingSubagentRequest != null) {
       attention.push({
@@ -31,6 +38,16 @@ export function threadAttention(threads: readonly AttentionThread[]) {
         title: thread.title,
         kind: "failed",
         key: `run:${thread.latestRun.runId}`,
+      });
+    }
+    const graphSummary = thread.taskGraphSummary;
+    if (graphSummary && (graphSummary.needsHumanCount > 0 || graphSummary.phase === "blocked")) {
+      attention.push({
+        threadId: thread.id,
+        title: thread.title,
+        kind: "task_graph",
+        key: `task-graph:${thread.id}:${graphSummary.phase}:${graphSummary.needsHumanCount}`,
+        ...(graphSummary.needsHumanCount > 0 ? { count: graphSummary.needsHumanCount } : {}),
       });
     }
     return attention;

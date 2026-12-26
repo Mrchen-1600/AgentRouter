@@ -120,6 +120,7 @@ import * as ReviewService from "./review/ReviewService.ts";
 import * as KnowledgeService from "./knowledge/KnowledgeService.ts";
 import * as CustomAutomationService from "./automation/CustomAutomationService.ts";
 import * as TaskGraphs from "./orchestration-v2/TaskGraphService.ts";
+import * as VerificationService from "./verification/VerificationService.ts";
 import * as OutboundNotificationService from "./notifications/OutboundNotificationService.ts";
 import * as FileMetadataService from "./files/FileMetadataService.ts";
 import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
@@ -729,6 +730,7 @@ const layerMakeRoutes = Layer.mergeAll(
       Layer.provide(layerKnowledgeService),
       Layer.provide(layerCustomAutomationService),
       Layer.provide(layerOutboundNotificationService),
+      Layer.provide(VerificationService.layer),
       Layer.provide(RuntimeLayer.layerEventSink),
       Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
       Layer.provide(GitVcsDriver.layer),

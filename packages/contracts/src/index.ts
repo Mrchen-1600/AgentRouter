@@ -51,6 +51,7 @@ export * from "./project.ts";
 export * from "./knowledge.ts";
 export * from "./fileMetadata.ts";
 export * from "./agentRoles.ts";
+export * from "./verifier.ts";
 export * from "./taskGraph.ts";
 export * from "./productClaimsReview.ts";
 export * from "./filesystem.ts";

@@ -3798,7 +3798,6 @@ export const ThreadFeed = memo(function ThreadFeed({
     props.dispatchingMessageId === null &&
     !props.historyControls?.hasMoreHistory &&
     !props.historyControls?.error &&
-    deliveryVersionId === null &&
     props.contentPresentation.kind === "ready";
   if (props.contentPresentation.kind === "unavailable" && props.queuedMessages.length === 0) {
     return (

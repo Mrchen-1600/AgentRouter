@@ -98,13 +98,41 @@ export function taskGraphLayout(nodes: readonly GraphNode[]) {
     }),
   );
 
+  const bottomBase = top + bodyHeight;
+  let revisionLane = 0;
+  const revisionEdges = placed.flatMap((source) => {
+    const rev = source.node.revision;
+    if (!rev) return [];
+    const target = cards.get(rev.targetNodeId);
+    if (!target) return [];
+    const x1 = source.x + NODE_WIDTH / 2;
+    const y1 = source.y + NODE_HEIGHT;
+    const x2 = target.x + NODE_WIDTH / 2;
+    const y2 = target.y + NODE_HEIGHT;
+    const laneY = bottomBase + 26 + revisionLane * 24;
+    revisionLane += 1;
+    return [
+      {
+        from: source.node.id,
+        to: target.node.id,
+        maxRounds: rev.maxRounds,
+        d: `M${x1} ${y1} V${laneY} H${x2} V${y2 + 4}`,
+        arrow: `M${x2 - 4.5} ${y2 + 9} L${x2} ${y2 + 1} L${x2 + 4.5} ${y2 + 9} Z`,
+        labelX: (x1 + x2) / 2,
+        labelY: laneY - 5,
+      },
+    ];
+  });
+  const revisionSpace = revisionEdges.length > 0 ? 32 + revisionEdges.length * 24 : 0;
+
   return {
     width: INSET * 2 + NODE_WIDTH + Math.max(0, columns.length - 1) * (NODE_WIDTH + COLUMN_GAP),
-    height: top + bodyHeight + INSET,
+    height: bottomBase + revisionSpace + INSET,
     cardWidth: NODE_WIDTH,
     cardHeight: NODE_HEIGHT,
     cards: placed,
     edges,
+    revisionEdges,
     stages,
     hasCycle: remaining.size > 0,
   };

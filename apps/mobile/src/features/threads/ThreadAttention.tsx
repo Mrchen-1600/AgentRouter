@@ -70,11 +70,16 @@ function MobileEnvironmentAttention({
   openThread: (threadId: ThreadId) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [filter, setFilter] = useState<"All" | "Answer" | "Failed">("All");
+  const [filter, setFilter] = useState<"All" | "Answer" | "TaskGraph" | "Failed">("All");
   if (!attention.length && !open) return null;
   const visibleAttention = attention.filter(
     (item) =>
-      filter === "All" || (item.kind === "answer" ? filter === "Answer" : filter === "Failed"),
+      filter === "All" ||
+      (item.kind === "answer"
+        ? filter === "Answer"
+        : item.kind === "task_graph"
+          ? filter === "TaskGraph"
+          : filter === "Failed"),
   );
   return (
     <View className="px-3 py-1">
@@ -91,10 +96,10 @@ function MobileEnvironmentAttention({
           >
             <View className="gap-3 py-4">
               <View className="flex-row flex-wrap gap-2">
-                {(["All", "Answer", "Failed"] as const).map((kind) => (
+                {(["All", "Answer", "TaskGraph", "Failed"] as const).map((kind) => (
                   <AttentionButton
                     key={kind}
-                    label={kind}
+                    label={kind === "TaskGraph" ? "Task graph" : kind}
                     disabled={filter === kind}
                     onPress={() => setFilter(kind)}
                   />
@@ -103,7 +108,13 @@ function MobileEnvironmentAttention({
               {visibleAttention.map((item) => (
                 <AttentionButton
                   key={item.key}
-                  label={`${item.title} · ${item.kind === "answer" ? "Needs an answer" : "Run failed"}`}
+                  label={`${item.title} · ${
+                    item.kind === "answer"
+                      ? "Needs an answer"
+                      : item.kind === "task_graph"
+                        ? `Task graph${item.count && item.count > 1 ? ` (${item.count})` : ""}`
+                        : "Run failed"
+                  }`}
                   onPress={() => {
                     setOpen(false);
                     openThread(item.threadId);

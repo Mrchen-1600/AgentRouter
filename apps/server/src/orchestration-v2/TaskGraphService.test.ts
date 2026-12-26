@@ -35,6 +35,7 @@ import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import * as Launch from "./ThreadLaunchService.ts";
 import * as Threads from "./ThreadManagementService.ts";
 import { TaskGraphService, layer as taskGraphLayer } from "./TaskGraphService.ts";
+import * as VerificationService from "../verification/VerificationService.ts";
 
 const encodeGraph = Schema.encodeSync(Schema.fromJsonString(GraphRecord));
 
@@ -90,6 +91,83 @@ it("returns structured plan issue codes for cycle and duplicate nodes", () => {
     ],
   };
   assert.equal(graphPlanIssueDetail(dup)?.code, "duplicate_node_id");
+
+  const missingVerifier: GraphPlan = {
+    goal: "Gate without verifier",
+    model: baseModel,
+    mode: "full-access",
+    nodes: [
+      {
+        id: "gate",
+        kind: "command_gate",
+        title: "Test Gate",
+        task: "",
+        role: "test",
+        after: [],
+        workspace: "shared",
+      },
+    ],
+  };
+  assert.equal(graphPlanIssueDetail(missingVerifier)?.code, "missing_verifier");
+
+  const invalidGateWorkspace: GraphPlan = {
+    goal: "Gate with worktree",
+    model: baseModel,
+    mode: "full-access",
+    nodes: [
+      {
+        id: "gate",
+        kind: "approval_gate",
+        title: "Approve",
+        task: "",
+        role: "review",
+        after: [],
+        workspace: "worktree",
+      },
+    ],
+  };
+  assert.equal(graphPlanIssueDetail(invalidGateWorkspace)?.code, "invalid_gate_workspace");
+
+  const nonAncestorRevision: GraphPlan = {
+    goal: "Bad revision target",
+    model: baseModel,
+    mode: "full-access",
+    nodes: [
+      { id: "a", title: "A", task: "Do A", role: "implementation", after: [], workspace: "shared" },
+      { id: "b", title: "B", task: "Do B", role: "implementation", after: [], workspace: "shared" },
+      {
+        id: "gate",
+        kind: "command_gate",
+        title: "Check A",
+        task: "",
+        role: "test",
+        after: ["a"],
+        workspace: "shared",
+        verifier: { kind: "command", command: "vp test" },
+        revision: { targetNodeId: "b", maxRounds: 2 },
+      },
+    ],
+  };
+  assert.equal(graphPlanIssueDetail(nonAncestorRevision)?.code, "revision_target_not_ancestor");
+
+  const implRevisionDisallowed: GraphPlan = {
+    goal: "Impl cannot declare revision",
+    model: baseModel,
+    mode: "full-access",
+    nodes: [
+      { id: "a", title: "A", task: "Do A", role: "implementation", after: [], workspace: "shared" },
+      {
+        id: "b",
+        title: "B",
+        task: "Do B",
+        role: "implementation",
+        after: ["a"],
+        workspace: "shared",
+        revision: { targetNodeId: "a", maxRounds: 2 },
+      },
+    ],
+  };
+  assert.equal(graphPlanIssueDetail(implRevisionDisallowed)?.code, "revision_not_allowed_on_node");
 });
 
 it.effect(
@@ -203,6 +281,9 @@ it.effect(
       const mockOrchestrator = Layer.succeed(OrchestratorV2, {} as never);
       const mockGit = Layer.succeed(GitVcsDriver.GitVcsDriver, {} as never);
       const mockConfig = Layer.succeed(ServerConfig, { stateDir: "/tmp" } as never);
+      const mockVerification = Layer.succeed(VerificationService.VerificationService, {
+        verify: () => Effect.succeed({ status: "passed", summary: "ok", issues: [] }),
+      });
 
       const testLayer = taskGraphLayer.pipe(
         Layer.provide(
@@ -220,6 +301,7 @@ it.effect(
             mockOrchestrator,
             mockGit,
             mockConfig,
+            mockVerification,
           ),
         ),
         Layer.provideMerge(Sqlite.layerMemory),
@@ -480,6 +562,9 @@ it.effect("auto-nudges unreported nodes once and blocks read-only role edits", (
     } as unknown as OrchestratorV2["Service"]);
     const mockGit = Layer.succeed(GitVcsDriver.GitVcsDriver, {} as never);
     const mockConfig = ServerConfig.layerTest("/tmp/ws", "/tmp/base");
+    const mockVerification = Layer.succeed(VerificationService.VerificationService, {
+      verify: () => Effect.succeed({ status: "passed", summary: "ok", issues: [] }),
+    });
 
     const testLayer = taskGraphLayer.pipe(
       Layer.provide(
@@ -497,6 +582,7 @@ it.effect("auto-nudges unreported nodes once and blocks read-only role edits", (
           mockOrchestrator,
           mockGit,
           mockConfig,
+          mockVerification,
         ),
       ),
       Layer.provideMerge(Sqlite.layerMemory),
@@ -618,4 +704,555 @@ it.effect("auto-nudges unreported nodes once and blocks read-only role edits", (
       assert.include(dirtyAfter?.attempts[0]?.result ?? "", "src/extra.ts");
     }).pipe(Effect.provide(testLayer));
   }),
+);
+
+it.effect(
+  "runs zero-token command/approval gates, in-node verify-fix loops, and bounded cross-node revisions",
+  () =>
+    Effect.gen(function* () {
+      const launchedPrompts: Array<{ readonly threadId: ThreadId; readonly text: string }> = [];
+      const sentMessages: Array<{ readonly threadId: ThreadId; readonly text: string }> = [];
+      const knowledgeContents = new Map<string, string>();
+      const primaryModel = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+
+      let verifyCallCount = 0;
+      const verifyResults: Array<{
+        readonly status: "passed" | "failed" | "error";
+        readonly summary: string;
+        readonly issues: ReadonlyArray<{
+          readonly severity: "error" | "warning";
+          readonly message: string;
+          readonly hint?: string;
+        }>;
+      }> = [];
+
+      const mockThreads = Layer.succeed(Threads.ThreadManagementService, {
+        getThreadShell: (id: ThreadId) =>
+          Effect.succeed({
+            id,
+            projectId,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            worktreePath: null,
+            deletedAt: null,
+            archivedAt: null,
+            lineage: { rootThreadId: threadId },
+          }),
+        hasReceipt: () => Effect.succeed(false),
+        getThreadRecords: () =>
+          Effect.succeed({
+            runs: [{ id: RunId.make("run-agent-1"), ordinal: 1, status: "completed" }],
+            messages: [{ id: "m1", text: "done", streaming: false }],
+            turnItems: [],
+          }),
+        sendToThread: (args: { readonly threadId: ThreadId; readonly text: string }) =>
+          Effect.sync(() => {
+            sentMessages.push({ threadId: args.threadId, text: args.text });
+            return { run: { id: RunId.make(`run-fix-${sentMessages.length}`) } };
+          }),
+        isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+      } as unknown as Threads.ThreadManagementService["Service"]);
+
+      const mockLaunch = Layer.succeed(Launch.ThreadLaunchService, {
+        launch: (args: {
+          readonly threadId: ThreadId;
+          readonly initialMessage?: { readonly text: string };
+        }) =>
+          Effect.sync(() => {
+            if (args.initialMessage) {
+              launchedPrompts.push({ threadId: args.threadId, text: args.initialMessage.text });
+            }
+            return { thread: { id: args.threadId }, run: { id: RunId.make("run-launched") } };
+          }),
+      } as unknown as Launch.ThreadLaunchService["Service"]);
+
+      const mockProjects = Layer.succeed(Projects.ProjectService, {
+        getById: () =>
+          Effect.succeed({
+            _tag: "Some",
+            value: { id: projectId, workspaceRoot: "/tmp/ws", title: "TG" },
+          }),
+      } as unknown as Projects.ProjectService["Service"]);
+      const mockSettings = Layer.succeed(Settings.ServerSettingsService, {
+        getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+      } as unknown as Settings.ServerSettingsService["Service"]);
+      const mockProviders = Layer.succeed(Providers.ProviderRegistry, {
+        getProviders: Effect.succeed([
+          {
+            instanceId: ProviderInstanceId.make("codex"),
+            driver: "codex",
+            enabled: true,
+            installed: true,
+            status: "ready",
+            availability: "available",
+            auth: { status: "authenticated" },
+            models: [{ slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, capabilities: null }],
+            slashCommands: [],
+            skills: [],
+            version: null,
+            checkedAt: "2026-01-01T00:00:00Z",
+          },
+        ]),
+      } as unknown as Providers.ProviderRegistry["Service"]);
+      const mockEvents = Layer.succeed(Events.EventSinkV2, {
+        latestSequence: () => Effect.succeed(0),
+        stream: () => Effect.succeed({}),
+      } as unknown as Events.EventSinkV2["Service"]);
+      const mockAdapters = Layer.succeed(ProviderAdapterRegistryV2, {
+        get: () =>
+          Effect.succeed({
+            getCapabilities: () => Effect.succeed({ tools: { supportsMcpTools: true } }),
+          }),
+      } as unknown as ProviderAdapterRegistryV2["Service"]);
+      const mockKnowledge = Layer.succeed(KnowledgeService, {
+        upsert: (input: { readonly entryId: string; readonly content: string }) =>
+          Effect.sync(() => {
+            const historyId = `kh_${knowledgeContents.size + 1}`;
+            knowledgeContents.set(`${input.entryId}:${historyId}`, input.content);
+            return { history: [{ id: historyId }] };
+          }),
+        read: (input: { readonly entryId: string; readonly historyId: string }) =>
+          Effect.sync(() => ({
+            content: knowledgeContents.get(`${input.entryId}:${input.historyId}`) ?? "",
+          })),
+        evaluateTaskGraphForKnowledge: () =>
+          Effect.succeed({ evaluated: false, createdOrUpdatedProposals: 0 }),
+      } as unknown as KnowledgeService["Service"]);
+      const mockSessions = Layer.succeed(
+        ProviderSessionManagerV2,
+        {} as unknown as ProviderSessionManagerV2["Service"],
+      );
+      const mockFolders = Layer.succeed(ManagedProjectFolders, {
+        isScratchProject: () => Effect.succeed(false),
+      } as unknown as ManagedProjectFolders["Service"]);
+      const mockOrchestrator = Layer.succeed(OrchestratorV2, {
+        restartContinuationPending: () => Effect.succeed(false),
+      } as unknown as OrchestratorV2["Service"]);
+      const mockGit = Layer.succeed(GitVcsDriver.GitVcsDriver, {} as never);
+      const mockConfig = ServerConfig.layerTest("/tmp/ws", "/tmp/base");
+      const mockVerification = Layer.succeed(VerificationService.VerificationService, {
+        verify: () =>
+          Effect.sync(() => {
+            const next = verifyResults[verifyCallCount++] ?? {
+              status: "passed" as const,
+              summary: "ok",
+              issues: [],
+            };
+            return next;
+          }),
+      });
+
+      const testLayer = taskGraphLayer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            mockThreads,
+            mockLaunch,
+            mockProjects,
+            mockSettings,
+            mockProviders,
+            mockEvents,
+            mockAdapters,
+            mockKnowledge,
+            mockSessions,
+            mockFolders,
+            mockOrchestrator,
+            mockGit,
+            mockConfig,
+            mockVerification,
+          ),
+        ),
+        Layer.provideMerge(Sqlite.layerMemory),
+        Layer.provide(NodeServices.layer),
+        Layer.provide(Layer.merge(FileSystem.layerNoop({}), Path.layer)),
+      );
+
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const graphs = yield* TaskGraphService;
+
+        // 1. Zero-token command_gate -> approval_gate with checklist enforcement
+        const gateThread = ThreadId.make("thread-gates");
+        const gatePlan: GraphPlan = {
+          goal: "Zero-token gate pipeline",
+          model: primaryModel,
+          mode: "full-access",
+          nodes: [
+            {
+              id: "cmd",
+              kind: "command_gate",
+              title: "Run tests",
+              task: "",
+              role: "test",
+              after: [],
+              workspace: "shared",
+              verifier: { kind: "command", command: "vp test" },
+            },
+            {
+              id: "approve",
+              kind: "approval_gate",
+              title: "Release approval",
+              task: "",
+              role: "review",
+              after: ["cmd"],
+              workspace: "shared",
+              approvalPrompt: "Confirm release checklist",
+              approvalChecklist: ["Tests green", "Changelog updated"],
+            },
+          ],
+        };
+        verifyResults.push({ status: "passed", summary: "All 12 tests passed", issues: [] });
+        yield* graphs.change({
+          projectId,
+          threadId: gateThread,
+          revision: 0,
+          action: { type: "start", plan: gatePlan },
+        });
+        yield* graphs.awaitPendingGates;
+
+        const waitingApproval = yield* graphs.load({ projectId, threadId: gateThread });
+        assert.equal(launchedPrompts.length, 0);
+        assert.equal(waitingApproval?.attempts.find((a) => a.id === "cmd")?.state, "completed");
+        assert.equal(
+          waitingApproval?.attempts.find((a) => a.id === "approve")?.state,
+          "waiting_approval",
+        );
+        assert.equal(waitingApproval?.phase, "blocked");
+
+        // Checklist missing -> approve rejected
+        const missingChecklist = yield* graphs
+          .change({
+            projectId,
+            threadId: gateThread,
+            revision: waitingApproval!.revision,
+            action: { type: "approve", node: "approve", checkedItems: ["Tests green"] },
+          })
+          .pipe(Effect.flip);
+        assert.include(missingChecklist.message, "检查项");
+
+        // All checklist items checked -> graph completes
+        const approved = yield* graphs.change({
+          projectId,
+          threadId: gateThread,
+          revision: waitingApproval!.revision,
+          action: {
+            type: "approve",
+            node: "approve",
+            note: "LGTM",
+            checkedItems: ["Tests green", "Changelog updated"],
+          },
+        });
+        assert.equal(approved.phase, "completed");
+        assert.equal(approved.attempts.find((a) => a.id === "approve")?.state, "completed");
+
+        // 2. Cross-node bounded revision loop (command_gate fail -> impl attempt #2, untouched parallel branch, capped by maxRounds)
+        const revThread = ThreadId.make("thread-revision");
+        const revRecord: GraphRecord = {
+          projectId,
+          threadId: revThread,
+          revision: 1,
+          phase: "active",
+          completionRule: "explicit",
+          generation: 1,
+          plan: {
+            goal: "Bounded cross-node revision",
+            model: primaryModel,
+            mode: "full-access",
+            nodes: [
+              {
+                id: "impl",
+                title: "Implement",
+                task: "Build feature",
+                role: "implementation",
+                after: [],
+                workspace: "shared",
+              },
+              {
+                id: "docs",
+                title: "Docs",
+                task: "Write docs",
+                role: "general",
+                after: [],
+                workspace: "shared",
+              },
+              {
+                id: "test_gate",
+                kind: "command_gate",
+                title: "Unit test gate",
+                task: "",
+                role: "test",
+                after: ["impl"],
+                workspace: "shared",
+                verifier: { kind: "command", command: "vp test" },
+                revision: { targetNodeId: "impl", maxRounds: 1 },
+              },
+            ],
+          },
+          attempts: [
+            {
+              id: "impl",
+              attempt: 1,
+              state: "completed",
+              rolePrompt: "Build feature",
+              roleLabel: "开发",
+              model: primaryModel,
+              mode: "full-access",
+              child: ThreadId.make("child-impl-1"),
+              handoff: { entryId: "ke_1" as never, historyId: "kh_1" as never },
+              submission: { key: "k1", summary: "Done v1", runId: RunId.make("r-impl-1") },
+            },
+            {
+              id: "docs",
+              attempt: 1,
+              state: "completed",
+              rolePrompt: "Write docs",
+              roleLabel: "通用",
+              model: primaryModel,
+              mode: "full-access",
+              child: ThreadId.make("child-docs-1"),
+              handoff: { entryId: "ke_2" as never, historyId: "kh_2" as never },
+              submission: { key: "k2", summary: "Docs done", runId: RunId.make("r-docs-1") },
+            },
+            {
+              id: "test_gate",
+              nodeKind: "command_gate",
+              attempt: 1,
+              state: "pending",
+              rolePrompt: "",
+              roleLabel: "命令检查",
+              model: primaryModel,
+              mode: "full-access",
+            },
+          ],
+        };
+        yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${revThread}, ${projectId}, 1, 'active', ${encodeGraph(revRecord)})`;
+        verifyResults.push({
+          status: "failed",
+          summary: "1 test failed",
+          issues: [{ severity: "error", message: "expected 200 got 500" }],
+        });
+
+        yield* graphs.recover({ projectId, threadId: revThread });
+        yield* graphs.awaitPendingGates;
+
+        const afterRev = yield* graphs.load({ projectId, threadId: revThread });
+        assert.equal(afterRev?.revisionCount, 1);
+        assert.equal(afterRev?.attempts.find((a) => a.id === "impl")?.attempt, 2);
+        assert.equal(afterRev?.attempts.find((a) => a.id === "test_gate")?.attempt, 2);
+        assert.equal(afterRev?.attempts.find((a) => a.id === "test_gate")?.state, "pending");
+        assert.equal(afterRev?.attempts.find((a) => a.id === "docs")?.attempt, 1);
+        assert.equal(afterRev?.attempts.find((a) => a.id === "docs")?.state, "completed");
+        assert.include(launchedPrompts.at(-1)?.text ?? "", "expected 200 got 500");
+
+        // 3. Tier 1 In-node verify-fix loop on agent node
+        const selfVerifyThread = ThreadId.make("thread-self-verify");
+        const selfChild = ThreadId.make("child-self-1");
+        const selfRecord: GraphRecord = {
+          projectId,
+          threadId: selfVerifyThread,
+          revision: 1,
+          phase: "active",
+          completionRule: "explicit",
+          generation: 1,
+          plan: {
+            goal: "In-node verify fix loop",
+            model: primaryModel,
+            mode: "full-access",
+            nodes: [
+              {
+                id: "dev",
+                title: "Dev with self check",
+                task: "Write code",
+                role: "implementation",
+                after: [],
+                workspace: "shared",
+                verifier: { kind: "command", command: "vp test" },
+                verifyMaxRounds: 2,
+              },
+            ],
+          },
+          attempts: [
+            {
+              id: "dev",
+              attempt: 1,
+              state: "running",
+              rolePrompt: "Write code",
+              roleLabel: "开发",
+              model: primaryModel,
+              mode: "full-access",
+              child: selfChild,
+              dispatched: true,
+              runId: RunId.make("run-agent-1"),
+              submission: {
+                key: "k-self-1",
+                summary: "Implemented v1",
+                runId: RunId.make("run-agent-1"),
+              },
+            },
+          ],
+        };
+        yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${selfVerifyThread}, ${projectId}, 1, 'active', ${encodeGraph(selfRecord)})`;
+        verifyResults.push({
+          status: "failed",
+          summary: "Type error in index.ts",
+          issues: [{ severity: "error", message: "Property foo does not exist", hint: "Add foo" }],
+        });
+
+        yield* graphs.recover({ projectId, threadId: selfVerifyThread });
+        const afterSelfFail = yield* graphs.load({ projectId, threadId: selfVerifyThread });
+        const devAfterFail = afterSelfFail?.attempts[0];
+        assert.equal(devAfterFail?.state, "running");
+        assert.equal(devAfterFail?.verifyRound, 1);
+        assert.isUndefined(devAfterFail?.submission);
+        assert.equal(sentMessages.at(-1)?.threadId, selfChild);
+        assert.include(sentMessages.at(-1)?.text ?? "", "Property foo does not exist");
+
+        // 4. Approval gate reject triggers cross-node revision, then stops once maxRounds is reached
+        const rejectThread = ThreadId.make("thread-approval-reject");
+        const rejectRecord: GraphRecord = {
+          projectId,
+          threadId: rejectThread,
+          revision: 1,
+          phase: "blocked",
+          completionRule: "explicit",
+          generation: 1,
+          plan: {
+            goal: "Approval reject revision",
+            model: primaryModel,
+            mode: "full-access",
+            nodes: [
+              {
+                id: "impl",
+                title: "Implement",
+                task: "Build feature",
+                role: "implementation",
+                after: [],
+                workspace: "shared",
+              },
+              {
+                id: "approve",
+                kind: "approval_gate",
+                title: "Sign off",
+                task: "",
+                role: "review",
+                after: ["impl"],
+                workspace: "shared",
+                revision: { targetNodeId: "impl", maxRounds: 1 },
+              },
+            ],
+          },
+          attempts: [
+            {
+              id: "impl",
+              attempt: 1,
+              state: "completed",
+              rolePrompt: "Build feature",
+              roleLabel: "开发",
+              model: primaryModel,
+              mode: "full-access",
+              child: ThreadId.make("child-rej-impl-1"),
+              handoff: { entryId: "ke_r1" as never, historyId: "kh_r1" as never },
+              submission: { key: "kr1", summary: "Done v1", runId: RunId.make("r-rej-1") },
+            },
+            {
+              id: "approve",
+              nodeKind: "approval_gate",
+              attempt: 1,
+              state: "waiting_approval",
+              rolePrompt: "",
+              roleLabel: "人工审批",
+              model: primaryModel,
+              mode: "full-access",
+            },
+          ],
+        };
+        yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${rejectThread}, ${projectId}, 1, 'blocked', ${encodeGraph(rejectRecord)})`;
+        const afterReject = yield* graphs.change({
+          projectId,
+          threadId: rejectThread,
+          revision: 1,
+          action: { type: "reject", node: "approve", reason: "Need rate-limit guard" },
+        });
+        assert.equal(afterReject.revisionCount, 1);
+        assert.equal(afterReject.attempts.find((a) => a.id === "impl")?.attempt, 2);
+        assert.equal(afterReject.attempts.find((a) => a.id === "approve")?.state, "pending");
+        assert.include(launchedPrompts.at(-1)?.text ?? "", "Need rate-limit guard");
+
+        // 5. Review node changes_requested verdict triggers cross-node revision
+        const reviewThread = ThreadId.make("thread-review-rev");
+        const reviewChild = ThreadId.make("child-rev-node-1");
+        const reviewRecord: GraphRecord = {
+          projectId,
+          threadId: reviewThread,
+          revision: 1,
+          phase: "active",
+          completionRule: "explicit",
+          generation: 1,
+          plan: {
+            goal: "Review verdict revision",
+            model: primaryModel,
+            mode: "full-access",
+            nodes: [
+              {
+                id: "impl",
+                title: "Implement",
+                task: "Build feature",
+                role: "implementation",
+                after: [],
+                workspace: "shared",
+              },
+              {
+                id: "rev",
+                title: "Code review",
+                task: "Review changes",
+                role: "review",
+                after: ["impl"],
+                workspace: "shared",
+                revision: { targetNodeId: "impl", maxRounds: 2 },
+              },
+            ],
+          },
+          attempts: [
+            {
+              id: "impl",
+              attempt: 1,
+              state: "completed",
+              rolePrompt: "Build feature",
+              roleLabel: "开发",
+              model: primaryModel,
+              mode: "full-access",
+              child: ThreadId.make("child-rev-impl-1"),
+              handoff: { entryId: "ke_rv1" as never, historyId: "kh_rv1" as never },
+              submission: { key: "krv1", summary: "Done v1", runId: RunId.make("r-rv-1") },
+            },
+            {
+              id: "rev",
+              attempt: 1,
+              state: "running",
+              rolePrompt: "Review changes",
+              roleLabel: "代码审查",
+              model: primaryModel,
+              mode: "full-access",
+              child: reviewChild,
+              dispatched: true,
+              runId: RunId.make("run-agent-1"),
+              submission: {
+                key: "k-rev-1",
+                summary: "Missing null check in parser",
+                runId: RunId.make("run-agent-1"),
+                verdict: "changes_requested",
+              },
+            },
+          ],
+        };
+        yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${reviewThread}, ${projectId}, 1, 'active', ${encodeGraph(reviewRecord)})`;
+        yield* sql`INSERT INTO task_graph_children(child_id, thread_id, node_id, attempt) VALUES(${reviewChild}, ${reviewThread}, 'rev', 1)`;
+        yield* sql`INSERT INTO task_graph_reports(child_id, report_key, run_id, body) VALUES(${reviewChild}, 'k-rev-1', 'run-agent-1', ${JSON.stringify({ action: "submit", key: "k-rev-1", summary: "Missing null check in parser", body: "Please guard null input at src/parser.ts:42" })})`;
+
+        yield* graphs.recover({ projectId, threadId: reviewThread });
+        const afterReviewRev = yield* graphs.load({ projectId, threadId: reviewThread });
+        assert.equal(afterReviewRev?.revisionCount, 1);
+        assert.equal(afterReviewRev?.attempts.find((a) => a.id === "impl")?.attempt, 2);
+        assert.include(launchedPrompts.at(-1)?.text ?? "", "src/parser.ts:42");
+      }).pipe(Effect.provide(testLayer));
+    }),
 );

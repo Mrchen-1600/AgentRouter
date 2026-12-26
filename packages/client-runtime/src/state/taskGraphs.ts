@@ -1,7 +1,9 @@
 import {
   WS_METHODS,
   agentRoleTemplates,
+  graphNodeKind,
   type GraphNode,
+  type GraphNodeKind,
   type GraphRecord,
   type GraphAttempt,
   type GraphPlan,
@@ -66,19 +68,47 @@ export function graphRoleOptions(roles: readonly ProjectAgentRole[]) {
   for (const role of roles) merged.set(role.id, role);
   return [...merged.values()];
 }
-export const newGraphNode = (id: string): GraphNode => ({
-  id,
-  title: "",
-  task: "",
-  role: "implementation",
-  after: [],
-  workspace: "worktree",
-  autoCapture: true,
-});
+export const newGraphNode = (id: string, kind: GraphNodeKind = "agent"): GraphNode => {
+  if (kind === "command_gate") {
+    return {
+      id,
+      kind: "command_gate",
+      title: "命令检查",
+      task: "",
+      role: "test",
+      after: [],
+      workspace: "shared",
+      verifier: { kind: "command", command: "vp test", timeoutSeconds: 120 },
+    };
+  }
+  if (kind === "approval_gate") {
+    return {
+      id,
+      kind: "approval_gate",
+      title: "人工审批",
+      task: "",
+      role: "review",
+      after: [],
+      workspace: "shared",
+      approvalPrompt: "请确认前置成果与代码改动无误后放行。",
+    };
+  }
+  return {
+    id,
+    kind: "agent",
+    title: "",
+    task: "",
+    role: "implementation",
+    after: [],
+    workspace: "worktree",
+    autoCapture: true,
+  };
+};
 export function graphLaunchIssue(plan: GraphPlan, roles: readonly ProjectAgentRole[]) {
   const topology = graphPlanIssue(plan);
   if (topology) return topology;
   for (const node of plan.nodes) {
+    if (graphNodeKind(node) !== "agent") continue;
     const role = roles.find((r) => r.id === node.role);
     if (!role) return `${node.title}：项目角色已被移除，请重新选择。`;
     if (role.readOnly) return `${node.title}：当前环境无法保证角色所需的强制只读。`;
@@ -134,6 +164,7 @@ export function graphPromptReview(
 ): { issue?: never; digest: string } | { issue: string; digest?: never } {
   const prompts: [string, string][] = [];
   for (const [index, node] of plan.nodes.entries()) {
+    if (graphNodeKind(node) !== "agent") continue;
     const label = node.title.trim() || `Agent ${index + 1}`;
     const role = roles.find((item) => item.id === node.role);
     if (!role) return { issue: `${label}：项目角色已被移除。` };
@@ -171,6 +202,7 @@ export const graphStateLabel = {
   starting: "启动中",
   running: "执行中",
   waiting: "等待输入或审批",
+  waiting_approval: "等待人工审批",
   needs_report: "待处理：未提交成果",
   handoff_failed: "成果未交接",
   cancelling: "取消中",
@@ -191,6 +223,8 @@ export const graphFailureKindLabel = {
   handoff_failed: "知识库交接失败",
   guardrail: "触发运行上限",
   agent_failed: "Agent 执行失败",
+  verification_failed: "验收检查未通过",
+  approval_rejected: "人工审批已驳回",
 } as const;
 export function graphAttemptDurationMs(
   attempt: Pick<GraphAttempt, "startedAt" | "completedAt">,
@@ -211,6 +245,7 @@ export const graphNodeActions = (node: GraphAttempt) => ({
     "starting",
     "running",
     "waiting",
+    "waiting_approval",
     "needs_report",
     "handoff_failed",
     "cancelling",
@@ -220,6 +255,8 @@ export const graphNodeActions = (node: GraphAttempt) => ({
   resume: Boolean(node.child) && ["failed", "interrupted", "cancelled"].includes(node.state),
   retry: ["failed", "interrupted", "cancelled", "conflict", "handoff_failed"].includes(node.state),
   capture: node.state === "awaiting_artifact",
+  approve: node.state === "waiting_approval",
+  reject: node.state === "waiting_approval",
 });
 export function graphDependencies(graph: GraphRecord, node: GraphNode) {
   return node.after
@@ -239,6 +276,7 @@ export function graphFinalResults(graph: GraphRecord) {
 
 const HUMAN_ATTENTION_STATES: ReadonlySet<GraphAttempt["state"]> = new Set([
   "waiting",
+  "waiting_approval",
   "needs_report",
   "awaiting_artifact",
   "conflict",
@@ -260,7 +298,13 @@ export function graphNodeSummaryText(attempt: GraphAttempt): string {
     attempt.result?.trim()
   )
     return attempt.result;
-  return attempt.submission?.summary?.trim() || attempt.result?.trim() || "";
+  return (
+    attempt.submission?.summary?.trim() ||
+    attempt.verification?.summary?.trim() ||
+    attempt.approval?.note?.trim() ||
+    attempt.result?.trim() ||
+    ""
+  );
 }
 
 interface GraphAttentionSummary {
