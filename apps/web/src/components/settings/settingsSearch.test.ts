@@ -71,6 +71,18 @@ describe("searchSettings", () => {
         scope: "environment-defaults",
       });
     }
+    expect(searchSettings("needs_report")[0]).toMatchObject({
+      id: "automation-hook-task-graph-nudge",
+      to: "/settings/general",
+    });
+    expect(searchSettings("sourceFiles")[0]).toMatchObject({
+      id: "automation-hook-knowledge-refresh-stale",
+      to: "/settings/general",
+    });
+    expect(searchSettings("custom script")[0]).toMatchObject({
+      id: "automation-hook-custom-actions",
+      to: "/settings/general",
+    });
   });
 
   it("hides the Secrets page from nav and search while the secrets feature is disabled", () => {

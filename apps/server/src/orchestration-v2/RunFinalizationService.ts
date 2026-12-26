@@ -1,11 +1,20 @@
-import { CheckpointScopeId, ProjectId, RunId, ThreadId } from "@agentrouter/contracts";
+import {
+  CheckpointScopeId,
+  DEFAULT_SERVER_SETTINGS,
+  ProjectId,
+  RunId,
+  ThreadId,
+} from "@agentrouter/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
+import * as FiberSet from "effect/FiberSet";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import * as CustomAutomationService from "../automation/CustomAutomationService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
 import * as CheckpointCapture from "./CheckpointCaptureService.ts";
@@ -93,6 +102,9 @@ const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(RunFinalizationService, make);
 
+const DEFAULT_KNOWLEDGE_AUTO_EVAL_DEBOUNCE_SECONDS =
+  DEFAULT_SERVER_SETTINGS.automationHooks.knowledgeAutoDistillDebounceSeconds;
+
 export const layerObserver = Layer.effect(
   RunFinalizationObserver,
   Effect.gen(function* () {
@@ -102,7 +114,30 @@ export const layerObserver = Layer.effect(
     const pullRequests = yield* PullRequestService.PullRequestService;
     const fileMetadata = yield* Effect.serviceOption(FileMetadataService.FileMetadataService);
     const knowledge = yield* Effect.serviceOption(KnowledgeService.KnowledgeService);
+    const customAutomations = yield* Effect.serviceOption(
+      CustomAutomationService.CustomAutomationService,
+    );
+    const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
     const pullRequestLookups = yield* FiberMap.make<string>();
+    const knowledgeEvaluations = yield* FiberMap.make<ThreadId>();
+    const pendingKnowledgeRuns = new Map<ThreadId, Set<RunId>>();
+    const customActionRuns = yield* FiberSet.make();
+    const resolveDebounceSeconds = (projectId: ProjectId | null) =>
+      Option.isNone(serverSettings)
+        ? Effect.succeed(DEFAULT_KNOWLEDGE_AUTO_EVAL_DEBOUNCE_SECONDS)
+        : serverSettings.value.getSettings.pipe(
+            Effect.map((current) => {
+              const override = projectId
+                ? current.projectSettingsOverrides?.[projectId]
+                : undefined;
+              return (
+                override?.automationHooks?.knowledgeAutoDistillDebounceSeconds ??
+                current.automationHooks?.knowledgeAutoDistillDebounceSeconds ??
+                DEFAULT_KNOWLEDGE_AUTO_EVAL_DEBOUNCE_SECONDS
+              );
+            }),
+            Effect.orElseSucceed(() => DEFAULT_KNOWLEDGE_AUTO_EVAL_DEBOUNCE_SECONDS),
+          );
     return {
       refreshAfterTurn: pullRequests.refreshAfterTurn,
       refresh: Effect.fn("RunFinalizationService.refresh")(
@@ -130,6 +165,71 @@ export const layerObserver = Layer.effect(
             ],
             { concurrency: "unbounded" },
           );
+          if (Option.isSome(knowledge)) {
+            let pendingBatch = pendingKnowledgeRuns.get(threadId);
+            if (!pendingBatch) {
+              pendingBatch = new Set<RunId>();
+              pendingKnowledgeRuns.set(threadId, pendingBatch);
+            }
+            pendingBatch.add(runId);
+
+            const initialShell = yield* projections
+              .getThreadShell(threadId)
+              .pipe(Effect.orElseSucceed(() => null));
+            const debounceSeconds = yield* resolveDebounceSeconds(initialShell?.projectId ?? null);
+            // Debounce per thread while accumulating runIds so quick follow-ups never drop earlier edits.
+            yield* Effect.sleep(`${debounceSeconds} seconds`).pipe(
+              Effect.andThen(
+                projections.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null)),
+              ),
+              Effect.flatMap((shell) => {
+                if (!shell) {
+                  pendingKnowledgeRuns.delete(threadId);
+                  return Effect.void;
+                }
+                if (shell.activeRunId !== null && shell.activeRunId !== runId) {
+                  return Effect.void;
+                }
+                const batch = [...(pendingKnowledgeRuns.get(threadId) ?? [runId])];
+                return knowledge.value
+                  .evaluateRunForKnowledge({ cwd, threadId, runId, runIds: batch })
+                  .pipe(
+                    Effect.tap(() =>
+                      Effect.sync(() => {
+                        const current = pendingKnowledgeRuns.get(threadId);
+                        if (!current) return;
+                        for (const doneId of batch) current.delete(doneId);
+                        if (current.size === 0) pendingKnowledgeRuns.delete(threadId);
+                      }),
+                    ),
+                    Effect.asVoid,
+                  );
+              }),
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Failed to evaluate run for project knowledge", {
+                  threadId,
+                  runId,
+                  cause,
+                }),
+              ),
+              FiberMap.run(knowledgeEvaluations, threadId),
+            );
+          }
+          if (Option.isSome(customAutomations)) {
+            yield* FiberSet.run(
+              customActionRuns,
+              customAutomations.value.runForTurnCompleted({ cwd, threadId, runId }).pipe(
+                Effect.asVoid,
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("Failed to execute custom post-run automations", {
+                    threadId,
+                    runId,
+                    cause,
+                  }),
+                ),
+              ),
+            );
+          }
           if (local.refName === null || local.isDefaultRef) return;
           const thread = yield* projections.getThreadShell(threadId);
           if (!thread || thread.branch !== local.refName) return;

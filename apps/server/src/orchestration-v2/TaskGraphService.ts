@@ -1,6 +1,7 @@
 import {
   CommandId,
   DEFAULT_GRAPH_RETRY_ON,
+  DEFAULT_SERVER_SETTINGS,
   GraphError,
   type GraphErrorCode,
   type GraphNodeFailureKind,
@@ -8,6 +9,7 @@ import {
   GraphReportInput,
   KnowledgeEntryId,
   KnowledgeHistoryId,
+  deriveReviewVerdict,
   graphPlanIssueDetail,
   graphReportInstructions,
   type RunId,
@@ -65,7 +67,9 @@ import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import * as Threads from "./ThreadManagementService.ts";
 import { taskDeliveryDigest as hash } from "./taskDeliveryStorage.ts";
 import { makeGraphGit } from "./taskGraphGit.ts";
+import { extractCompletedTurnItemFilePaths } from "./turnItemFiles.ts";
 import { KnowledgeService } from "../knowledge/KnowledgeService.ts";
+import * as CustomAutomationService from "../automation/CustomAutomationService.ts";
 import * as OutboundNotificationService from "../notifications/OutboundNotificationService.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
@@ -230,6 +234,9 @@ const isReady = (g: GraphRecord, n: GraphNode) =>
     );
   });
 const POST_SUBMIT_SETTLE_DELAY = "20 seconds";
+const REVIEW_BLOCKED_DELIVERY_STAGE = "代码审查未通过，已拦截自动交付";
+const GRAPH_NEEDS_REPORT_NUDGE_INSTRUCTIONS =
+  "本轮已结束但尚未调用 task_graph_report。如果任务已完成，请直接调用 task_graph_report（action=submit，填写 summary、body、evidence）提交成果；如需操作人补充信息，请调用 task_graph_report（action=ask，填写 body）。不要重复已经完成的工作。";
 const GRAPH_RESUME_INSTRUCTIONS =
   "上一轮任务中断，现在从当前检查点继续执行。请基于已有对话进度以及当前工作区/worktree 中已保留的改动继续完成剩余工作，不要从头重复已完成部分。全部完成后调用 task_graph_report（action=submit）提交最终成果；如需操作人补充信息请调用 task_graph_report（action=ask）。";
 
@@ -253,6 +260,9 @@ const make = Effect.gen(function* () {
   const textGeneration = yield* Effect.serviceOption(TextGeneration);
   const scheduler = yield* Effect.serviceOption(Scheduler.Scheduler);
   const taskDelivery = yield* Effect.serviceOption(TaskDeliveryService);
+  const customAutomations = yield* Effect.serviceOption(
+    CustomAutomationService.CustomAutomationService,
+  );
   const outboundNotifications = yield* Effect.serviceOption(
     OutboundNotificationService.OutboundNotificationService,
   );
@@ -585,6 +595,67 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError((e) => fail(e.message)));
     return { ...n, handoff, result: submission.summary };
   });
+  const enforceReadOnlyAttempt = Effect.fn("TaskGraph.enforceReadOnlyAttempt")(function* (
+    g: GraphRecord,
+    node: GraphNode,
+    n: GraphAttempt,
+    nowIso: string,
+  ): Effect.fn.Return<GraphAttempt> {
+    if (n.state !== "completed" || !n.child) return n;
+    const currentSettings = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
+    const automationHooks = {
+      ...DEFAULT_SERVER_SETTINGS.automationHooks,
+      ...currentSettings?.automationHooks,
+      ...currentSettings?.projectSettingsOverrides[g.projectId]?.automationHooks,
+    };
+    if (
+      !automationHooks.taskGraphCheckReadOnlyRoles ||
+      !automationHooks.taskGraphReadOnlyRoles.includes(node.role)
+    ) {
+      return n;
+    }
+
+    const unauthorizedFiles = new Set<string>();
+    if (node.workspace === "shared") {
+      // Scan across all runs of this attempt so earlier pre-nudge or pre-question edits cannot bypass.
+      const { turnItems: attemptItems } = yield* threads
+        .getThreadRecords(n.child, ["turnItems"], {
+          turnItemTypes: ["file_change", "checkpoint"],
+        })
+        .pipe(Effect.orElseSucceed(() => ({ turnItems: [] as ReadonlyArray<never> })));
+      for (const item of attemptItems) {
+        for (const filePath of extractCompletedTurnItemFilePaths(item)) {
+          unauthorizedFiles.add(filePath.trim());
+        }
+      }
+    } else if (n.inputSha) {
+      const shell = yield* threads.getThreadShell(n.child).pipe(Effect.orElseSucceed(() => null));
+      if (shell?.worktreePath && shell.projectId === g.projectId) {
+        const dirtyFiles = yield* git
+          .files(shell.worktreePath)
+          .pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<string>));
+        for (const file of dirtyFiles) unauthorizedFiles.add(file);
+        const currentHead = yield* git
+          .head(shell.worktreePath)
+          .pipe(Effect.orElseSucceed(() => n.inputSha!));
+        if (currentHead !== n.inputSha) {
+          unauthorizedFiles.add(`HEAD(${currentHead.slice(0, 7)})`);
+        }
+      }
+    }
+    if (unauthorizedFiles.size === 0) return n;
+
+    const fileList = [...unauthorizedFiles].slice(0, 10).join("、");
+    return {
+      ...n,
+      state: "failed",
+      failureKind: "guardrail",
+      completedAt: nowIso,
+      stage: "只读角色修改了工作区，已拦截交接",
+      result: `只读角色「${n.roleLabel}」不允许修改代码，但检测到工作区改动：${fileList}。`,
+    };
+  });
+
   const advance = Effect.fn("TaskGraph.advance")(function* (
     initial: GraphRecord,
   ): Effect.fn.Return<GraphRecord, GraphError> {
@@ -596,6 +667,11 @@ const make = Effect.gen(function* () {
     const projectGuardrails =
       currentSettings?.projectSettingsOverrides[g.projectId]?.executionGuardrails ??
       currentSettings?.executionGuardrails;
+    const automationHooks = {
+      ...DEFAULT_SERVER_SETTINGS.automationHooks,
+      ...currentSettings?.automationHooks,
+      ...currentSettings?.projectSettingsOverrides[g.projectId]?.automationHooks,
+    };
     for (const node of g.plan.nodes) {
       let n = g.attempts.find((a) => a.id === node.id)!;
       if (n.state === "pending" && isReady(g, node)) {
@@ -768,7 +844,8 @@ const make = Effect.gen(function* () {
                 result: n.submission?.summary ?? n.result ?? "",
                 stage: "已收件，强制收尾完成",
               };
-              if (node.workspace !== "shared") {
+              settled = yield* enforceReadOnlyAttempt(g, node, settled, nowIso);
+              if (settled.state === "completed" && node.workspace !== "shared") {
                 settled = yield* capture(g, settled);
               }
               if (settled.state === "completed") {
@@ -986,6 +1063,40 @@ const make = Effect.gen(function* () {
                 ? "运行超时，已自动中断"
                 : "本轮已结束",
       };
+      if (
+        n.state === "needs_report" &&
+        automationHooks.taskGraphAutoNudgeNeedsReport &&
+        (n.nudgeCount ?? 0) < automationHooks.taskGraphMaxNudges &&
+        n.child &&
+        !guardrailExceeded
+      ) {
+        const nudged = yield* threads
+          .sendToThread({
+            projectId: g.projectId,
+            threadId: n.child,
+            commandId: CommandId.make(`graph:nudge:${keyed(g, n)}:${run.id}`),
+            messageId: MessageId.make(`graph-nudge:${keyed(g, n)}:${run.id}`),
+            mode: "queue",
+            createdBy: "system",
+            creationSource: "server",
+            attachments: [],
+            text: GRAPH_NEEDS_REPORT_NUDGE_INSTRUCTIONS,
+          })
+          .pipe(Effect.option);
+        if (Option.isSome(nudged)) {
+          const { failureKind: _fk, completedAt: _ca, ...runningRest } = n;
+          n = {
+            ...runningRest,
+            state: "running",
+            runId: nudged.value.run.id,
+            nudgeCount: (n.nudgeCount ?? 0) + 1,
+            stage: "未提交成果，已自动在原线程追问补交",
+          };
+        }
+      }
+      if (n.state === "completed") {
+        n = yield* enforceReadOnlyAttempt(g, node, n, nowIso);
+      }
       if (n.state === "completed" && node.workspace !== "shared") {
         n = yield* capture(g, n);
       }
@@ -1060,38 +1171,112 @@ const make = Effect.gen(function* () {
           })
           .pipe(Effect.ignore);
       }
+      if (phase === "completed" && Option.isSome(customAutomations)) {
+        const graphCwd = yield* rootContext(g).pipe(
+          Effect.map((ctx) => ctx.root),
+          Effect.orElseSucceed(() => g.parentCheckout ?? null),
+        );
+        if (graphCwd) {
+          yield* customAutomations.value
+            .runForTaskGraphCompleted({
+              projectId: g.projectId,
+              threadId: g.threadId,
+              cwd: graphCwd,
+              goal: g.plan.goal,
+            })
+            .pipe(
+              Effect.asVoid,
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Failed to execute custom task-graph completion automations", {
+                  projectId: g.projectId,
+                  threadId: g.threadId,
+                  cause,
+                }),
+              ),
+              Effect.forkIn(scope),
+            );
+        }
+      }
+      if (phase === "completed" && typeof knowledge.evaluateTaskGraphForKnowledge === "function") {
+        yield* knowledge
+          .evaluateTaskGraphForKnowledge({
+            projectId: g.projectId,
+            threadId: g.threadId,
+            goal: g.plan.goal,
+          })
+          .pipe(
+            Effect.asVoid,
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Failed to evaluate completed task graph for project knowledge", {
+                projectId: g.projectId,
+                threadId: g.threadId,
+                cause,
+              }),
+            ),
+            Effect.forkIn(scope),
+          );
+      }
     }
     if (phase === "completed" && g.plan.autoSubmitDelivery && Option.isSome(taskDelivery)) {
-      const prerequisites = new Set(g.plan.nodes.flatMap((node) => node.after));
-      for (const node of g.plan.nodes) {
-        if (prerequisites.has(node.id)) continue;
-        const attempt = g.attempts.find(
-          (candidate) =>
-            candidate.id === node.id &&
-            candidate.state === "completed" &&
-            candidate.submission &&
-            !candidate.deliveryId,
+      const blockingReview = g.attempts.find((candidate) => {
+        const candidateNode = g.plan.nodes.find((item) => item.id === candidate.id);
+        return (
+          candidateNode?.role === "review" &&
+          candidate.state === "completed" &&
+          (candidate.submission?.verdict === "changes_requested" ||
+            candidate.submission?.verdict === "blocked")
         );
-        if (!attempt) continue;
-        const submittedDelivery = yield* taskDelivery.value
-          .submit(
-            {
-              threadId: g.threadId,
-              commandId: CommandId.make(`graph:delivery:${keyed(g, attempt)}`),
-              title: `${node.title}`,
-              source: { kind: "task_graph", nodeId: node.id, attempt: attempt.attempt },
-            },
-            { kind: "user" },
-          )
-          .pipe(Effect.option);
-        if (Option.isSome(submittedDelivery)) {
+      });
+      const prerequisites = new Set(g.plan.nodes.flatMap((node) => node.after));
+      if (blockingReview) {
+        for (const node of g.plan.nodes) {
+          if (prerequisites.has(node.id)) continue;
+          const attempt = g.attempts.find(
+            (candidate) =>
+              candidate.id === node.id &&
+              candidate.state === "completed" &&
+              candidate.submission &&
+              !candidate.deliveryId,
+          );
+          if (!attempt || attempt.stage === REVIEW_BLOCKED_DELIVERY_STAGE) continue;
           g = yield* put(
             setNode(g, {
               ...attempt,
-              deliveryId: submittedDelivery.value.deliveryId,
-              stage: "已自动提交为版本交付",
+              stage: REVIEW_BLOCKED_DELIVERY_STAGE,
             }),
           );
+        }
+      } else {
+        for (const node of g.plan.nodes) {
+          if (prerequisites.has(node.id)) continue;
+          const attempt = g.attempts.find(
+            (candidate) =>
+              candidate.id === node.id &&
+              candidate.state === "completed" &&
+              candidate.submission &&
+              !candidate.deliveryId,
+          );
+          if (!attempt) continue;
+          const submittedDelivery = yield* taskDelivery.value
+            .submit(
+              {
+                threadId: g.threadId,
+                commandId: CommandId.make(`graph:delivery:${keyed(g, attempt)}`),
+                title: `${node.title}`,
+                source: { kind: "task_graph", nodeId: node.id, attempt: attempt.attempt },
+              },
+              { kind: "user" },
+            )
+            .pipe(Effect.option);
+          if (Option.isSome(submittedDelivery)) {
+            g = yield* put(
+              setNode(g, {
+                ...attempt,
+                deliveryId: submittedDelivery.value.deliveryId,
+                stage: "已自动提交为版本交付",
+              }),
+            );
+          }
         }
       }
     }
@@ -1216,6 +1401,11 @@ const make = Effect.gen(function* () {
           return yield* fail("提交成果需要摘要。");
         if (input.action === "ask" && input.body.length > 8000)
           return yield* fail("问题不能超过 8000 个字符。");
+        const planNode = g.plan.nodes.find((candidate) => candidate.id === n.id);
+        const verdict =
+          input.action === "submit" && planNode?.role === "review"
+            ? deriveReviewVerdict({ summary: input.summary, body: input.body })
+            : undefined;
         const updated: GraphAttempt =
           input.action === "ask"
             ? {
@@ -1230,7 +1420,12 @@ const make = Effect.gen(function* () {
                 state: "running",
                 stage: "已收件，等待本轮结束",
                 runId,
-                submission: { key: input.key, summary: input.summary!, runId },
+                submission: {
+                  key: input.key,
+                  summary: input.summary!,
+                  runId,
+                  ...(verdict === undefined ? {} : { verdict }),
+                },
               };
         yield* sql
           .withTransaction(
@@ -1467,13 +1662,15 @@ const make = Effect.gen(function* () {
               );
           }
           if (n.submission) {
+            const nowIso = DateTime.formatIso(yield* DateTime.now);
             let settled: GraphAttempt = {
               ...n,
               state: "completed",
               result: n.submission.summary,
               stage: "已沿用收件成果完成",
             };
-            if (planNode && planNode.workspace !== "shared") {
+            settled = yield* enforceReadOnlyAttempt(old, planNode, settled, nowIso);
+            if (settled.state === "completed" && planNode.workspace !== "shared") {
               settled = yield* capture(old, settled);
             }
             if (settled.state === "completed") {
@@ -1930,6 +2127,7 @@ const make = Effect.gen(function* () {
     apply,
     watch,
     start,
+    recover,
     sweepWatchdog,
     diff,
     readResultFile,

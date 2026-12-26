@@ -32,6 +32,36 @@ export type GraphNodeFailureKind = typeof GraphNodeFailureKind.Type;
 export const GraphNodeOnExhausted = Schema.Literals(["fail_graph", "skip_dependents", "continue"]);
 export type GraphNodeOnExhausted = typeof GraphNodeOnExhausted.Type;
 
+export const GraphReviewVerdict = Schema.Literals(["approved", "changes_requested", "blocked"]);
+export type GraphReviewVerdict = typeof GraphReviewVerdict.Type;
+
+function hasVerdictDeclaration(text: string, token: "NO_ISSUES" | "REVIEW_BLOCKED"): boolean {
+  const pattern = new RegExp(
+    `^(?:(?:结论|审查结论|结果|状态|verdict|status|result)\\s*[:：]\\s*)?${token}(?:\\s*(?:$|[:：，,。.!！\\u2014\\-(（].*))`,
+    "i",
+  );
+  for (const rawLine of text.split(/\r?\n/)) {
+    const cleaned = rawLine
+      .replace(/^[\s>#*\-•]+/, "")
+      .replace(/[*`]/g, "")
+      .replace(/(?<!\w)_+|_+(?!\w)/g, "")
+      .trim();
+    if (!cleaned) continue;
+    if (pattern.test(cleaned)) return true;
+  }
+  return false;
+}
+
+export function deriveReviewVerdict(input: {
+  readonly summary?: string | undefined;
+  readonly body: string;
+}): GraphReviewVerdict {
+  const combined = `${input.summary ?? ""}\n${input.body}`;
+  if (hasVerdictDeclaration(combined, "REVIEW_BLOCKED")) return "blocked";
+  if (hasVerdictDeclaration(combined, "NO_ISSUES")) return "approved";
+  return "changes_requested";
+}
+
 export const DEFAULT_GRAPH_RETRY_ON: ReadonlyArray<GraphNodeFailureKind> = [
   "provider_error",
   "usage_limit",
@@ -122,7 +152,14 @@ export const GraphAttempt = Schema.Struct({
   stage: Schema.optionalKey(Line),
   stopRequest: Schema.optionalKey(NonNegativeInt),
   question: Schema.optionalKey(Schema.Struct({ key: Line, text: Text, runId: RunId })),
-  submission: Schema.optionalKey(Schema.Struct({ key: Line, summary: Text, runId: RunId })),
+  submission: Schema.optionalKey(
+    Schema.Struct({
+      key: Line,
+      summary: Text,
+      runId: RunId,
+      verdict: Schema.optionalKey(GraphReviewVerdict),
+    }),
+  ),
   handoff: Schema.optionalKey(
     Schema.Struct({ entryId: KnowledgeEntryId, historyId: KnowledgeHistoryId }),
   ),
@@ -135,6 +172,7 @@ export const GraphAttempt = Schema.Struct({
   failureKind: Schema.optionalKey(GraphNodeFailureKind),
   nextRetryAt: Schema.optionalKey(Schema.String),
   fallbackUsed: Schema.optionalKey(Schema.Boolean),
+  nudgeCount: Schema.optionalKey(NonNegativeInt),
   deliveryId: Schema.optionalKey(Schema.String),
 });
 export type GraphAttempt = typeof GraphAttempt.Type;
