@@ -1,4 +1,4 @@
-<div align="center">
+<img width="1267" height="569" alt="消耗可视化" src="https://github.com/user-attachments/assets/a4d5a449-352d-49da-b332-2bcca2fceed1" /><img width="1272" height="568" alt="任务共享黑板" src="https://github.com/user-attachments/assets/51958c85-735e-4763-96c8-2dd2529e9f07" /><img width="1280" height="571" alt="遇到待裁决明确提示" src="https://github.com/user-attachments/assets/0f0960c8-828c-40d1-9acc-ef672a1fa4c2" /><img width="1276" height="572" alt="完整trace" src="https://github.com/user-attachments/assets/11b4f35c-bbde-4029-81a4-305c5aba80cf" /><img width="1021" height="572" alt="任务图" src="https://github.com/user-attachments/assets/62929103-3138-4ff9-be6c-9d6461f98871" /><img width="2544" height="1143" alt="首页" src="https://github.com/user-attachments/assets/ae55b3b3-d455-4318-9b37-1a81a1fce8e8" /><div align="center">
 
 <img src="assets/prod/logo.svg" width="92" height="92" alt="AgentRouter Logo" />
 
@@ -384,6 +384,20 @@ AgentRouter/
 ├── examples/            # 可离线试跑的示例工作流（商品文案核查等）
 └── docs/                # 用户使用文档、架构说明与开发运维手册
 ```
+
+---
+
+## 核心功能预览
+
+<img width="2544" height="1143" alt="应用首页" src="https://github.com/user-attachments/assets/cef925fc-255a-4c50-89a3-2cfc87492643" />
+<img width="1021" height="572" alt="任务图页面" src="https://github.com/user-attachments/assets/3afc1162-263e-4f85-b693-61b85c49745f" />
+<img width="1015" height="575" alt="一句话需求自动生成任务图草稿" src="https://github.com/user-attachments/assets/f83ba418-bdbd-4951-9a77-719c60392890" />
+<img width="1040" height="572" alt="任务图启动" src="https://github.com/user-attachments/assets/eb97c9d1-ace4-4c12-af9f-7424801c12c1" />
+<img width="1276" height="572" alt="完整 Trace" src="https://github.com/user-attachments/assets/f5f48d46-2d56-44cd-bbe7-9090b25f92a7" />
+<img width="1280" height="571" alt="遇到待裁决项明确提示" src="https://github.com/user-attachments/assets/b199d113-c24a-480c-aae8-4cebd1ba5b0d" />
+<img width="1267" height="569" alt="任务消耗可视化" src="https://github.com/user-attachments/assets/03afa091-cc64-443a-bb16-1873d7f82748" />
+<img width="1272" height="568" alt="任务共享黑板" src="https://github.com/user-attachments/assets/965f4749-8fd1-4057-a0df-901af287eb01" />
+
 
 ---
 
