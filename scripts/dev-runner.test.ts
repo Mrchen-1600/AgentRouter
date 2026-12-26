@@ -849,5 +849,132 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         }),
       );
     });
+
+    describe("dev settings baseline seeding", () => {
+      const runWithFixture = (input: {
+        readonly cwd: string;
+        readonly home: string;
+        readonly agentrouterHome: string;
+        readonly seedSettings?: boolean | undefined;
+        readonly syncSettings?: boolean | undefined;
+        readonly settingsSource?: string | undefined;
+      }) => {
+        const spawnerLayer = Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make(() => Effect.succeed(mockProcess(0))),
+        );
+        return runDevRunnerWithInput({
+          ...devServerInput,
+          agentrouterHome: input.agentrouterHome,
+          seed: false,
+          seedSettings: input.seedSettings,
+          syncSettings: input.syncSettings,
+          settingsSource: input.settingsSource,
+        }).pipe(
+          Effect.provide(Layer.mergeAll(emptyConfigLayer, netServiceLayer, spawnerLayer)),
+          Effect.provideService(HostProcess.Platform, "linux"),
+          Effect.provideService(HostProcess.WorkingDirectory, input.cwd),
+          Effect.provideService(HostProcess.HomeDirectory, input.home),
+          Effect.provideService(HostProcess.Environment, {}),
+        );
+      };
+
+      it.effect(
+        "seeds settings.json and provider secrets from main checkout into a worktree without copying statev2.sqlite",
+        () =>
+          Effect.gen(function* () {
+            const tempDir = yield* Effect.acquireRelease(
+              Effect.sync(() =>
+                NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "ar-devrunner-settings-")),
+              ),
+              (dir) => Effect.sync(() => NodeFS.rmSync(dir, { recursive: true, force: true })),
+            );
+            const home = NodePath.join(tempDir, "home");
+            const mainRepo = NodePath.join(tempDir, "main");
+            const worktree = NodePath.join(tempDir, "wt");
+            const gitDir = NodePath.join(mainRepo, ".git", "worktrees", "wt");
+            NodeFS.mkdirSync(gitDir, { recursive: true });
+            NodeFS.mkdirSync(worktree, { recursive: true });
+            NodeFS.writeFileSync(NodePath.join(gitDir, "commondir"), "../..\n");
+            NodeFS.writeFileSync(NodePath.join(worktree, ".git"), `gitdir: ${gitDir}\n`);
+
+            const mainState = NodePath.join(mainRepo, ".agentrouter-runtime", "userdata");
+            NodeFS.mkdirSync(NodePath.join(mainState, "secrets"), { recursive: true });
+            NodeFS.writeFileSync(
+              NodePath.join(mainState, "settings.json"),
+              JSON.stringify({ defaultRuntimeMode: "full-access" }),
+            );
+            NodeFS.writeFileSync(
+              NodePath.join(mainState, "secrets", "provider-config-codex-apiKey.bin"),
+              "dev-secret",
+            );
+            NodeFS.writeFileSync(
+              NodePath.join(mainState, "secrets", "session-signing-key.bin"),
+              "server-auth-secret",
+            );
+            NodeFS.writeFileSync(NodePath.join(mainState, "statev2.sqlite"), "do-not-copy");
+
+            const targetHome = NodePath.join(worktree, ".agentrouter-runtime");
+            const targetState = NodePath.join(targetHome, "userdata");
+
+            // --no-seed-settings skips seeding entirely.
+            yield* runWithFixture({
+              cwd: worktree,
+              home,
+              agentrouterHome: targetHome,
+              seedSettings: false,
+            });
+            assert.isFalse(NodeFS.existsSync(NodePath.join(targetState, "settings.json")));
+
+            // Default startup seeds settings + settings-owned secrets, leaving DB and auth keys out.
+            yield* runWithFixture({
+              cwd: worktree,
+              home,
+              agentrouterHome: targetHome,
+            });
+            assert.deepStrictEqual(
+              JSON.parse(NodeFS.readFileSync(NodePath.join(targetState, "settings.json"), "utf8")),
+              { defaultRuntimeMode: "full-access" },
+            );
+            assert.equal(
+              NodeFS.readFileSync(
+                NodePath.join(targetState, "secrets", "provider-config-codex-apiKey.bin"),
+                "utf8",
+              ),
+              "dev-secret",
+            );
+            assert.isFalse(
+              NodeFS.existsSync(NodePath.join(targetState, "secrets", "session-signing-key.bin")),
+            );
+            assert.isFalse(NodeFS.existsSync(NodePath.join(targetState, "statev2.sqlite")));
+
+            // Existing settings are preserved unless --sync-settings is passed.
+            NodeFS.writeFileSync(
+              NodePath.join(targetState, "settings.json"),
+              JSON.stringify({ defaultRuntimeMode: "approval-required" }),
+            );
+            yield* runWithFixture({
+              cwd: worktree,
+              home,
+              agentrouterHome: targetHome,
+            });
+            assert.deepStrictEqual(
+              JSON.parse(NodeFS.readFileSync(NodePath.join(targetState, "settings.json"), "utf8")),
+              { defaultRuntimeMode: "approval-required" },
+            );
+
+            yield* runWithFixture({
+              cwd: worktree,
+              home,
+              agentrouterHome: targetHome,
+              syncSettings: true,
+            });
+            assert.deepStrictEqual(
+              JSON.parse(NodeFS.readFileSync(NodePath.join(targetState, "settings.json"), "utf8")),
+              { defaultRuntimeMode: "full-access" },
+            );
+          }).pipe(Effect.scoped),
+      );
+    });
   });
 });

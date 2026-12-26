@@ -8,6 +8,7 @@ if (!["dev", "dev:desktop", "dev:server", "dev:web"].includes(mode)) {
   throw new Error(`Unsupported AgentRouter development mode: ${mode}`);
 }
 const runtimeHome = NodePath.join(root, ".agentrouter-runtime");
+const extraArgs = process.argv.slice(3).filter((arg) => arg !== "--check");
 const env = Object.fromEntries(
   Object.entries(process.env).filter(
     ([name]) =>
@@ -23,6 +24,11 @@ const env = Object.fromEntries(
       ].includes(name),
   ),
 );
+for (const name of ["AGENTROUTER_DEV_SETTINGS_SOURCE", "AGENTROUTER_DEV_SEED_SETTINGS"]) {
+  if (process.env[name] !== undefined) {
+    env[name] = process.env[name];
+  }
+}
 Object.assign(env, {
   AGENTROUTER_HOME: runtimeHome,
   AGENTROUTER_DEV_INSTANCE: root,
@@ -30,7 +36,7 @@ Object.assign(env, {
   AGENTROUTER_DISABLE_AUTO_UPDATE: "true",
   AGENTROUTER_DESKTOP_APP_USER_MODEL_ID: "ai.agentrouter.harness.dev",
 });
-const args = ["scripts/dev-runner.ts", mode, "--home-dir", runtimeHome, "--no-seed"];
+const args = ["scripts/dev-runner.ts", mode, "--home-dir", runtimeHome, "--no-seed", ...extraArgs];
 if (process.argv.includes("--check")) {
   console.log(
     JSON.stringify({ cwd: root, args, runtimeHome, seed: false, autoUpdate: false }, null, 2),
