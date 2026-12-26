@@ -44,6 +44,7 @@ import {
   graphResultReferences,
   isGraphResultFilePath,
 } from "@agentrouter/shared/graphResultReferences";
+import { exhaustedUsageWindow } from "@agentrouter/shared/usageLimits";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -66,6 +67,7 @@ import {
 } from "../mcp/delegatedTaskModes.ts";
 import * as Projects from "../project/ProjectService.ts";
 import { ManagedProjectFolders } from "../project/ManagedProjectFolders.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as Providers from "../provider/ProviderRegistry.ts";
 import * as Settings from "../serverSettings.ts";
 import { forkParked } from "../serverActivation.ts";
@@ -291,6 +293,8 @@ const isReady = (g: GraphRecord, n: GraphNode) =>
 const hash = (value: string) => NodeCrypto.createHash("sha256").update(value).digest("hex");
 
 const POST_SUBMIT_SETTLE_DELAY = "20 seconds";
+const DRAFT_QUOTA_STALE_MS = 60_000;
+const DRAFT_QUOTA_REFRESH_TIMEOUT = "5 seconds";
 const GRAPH_NEEDS_REPORT_NUDGE_INSTRUCTIONS =
   "本轮已结束但尚未调用 task_graph_report。如果任务已完成，请直接调用 task_graph_report（action=submit，填写 summary、body、evidence）提交成果；如需操作人补充信息，请调用 task_graph_report（action=ask，填写 body）。不要重复已经完成的工作。";
 const GRAPH_RESUME_INSTRUCTIONS =
@@ -341,6 +345,9 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const textGeneration = yield* Effect.serviceOption(TextGeneration);
+  const providerInstances = yield* Effect.serviceOption(
+    ProviderInstanceRegistry.ProviderInstanceRegistry,
+  );
   const scheduler = yield* Effect.serviceOption(Scheduler.Scheduler);
   const customAutomations = yield* Effect.serviceOption(
     CustomAutomationService.CustomAutomationService,
@@ -3155,14 +3162,64 @@ const make = Effect.gen(function* () {
     const entry = (yield* settings.getSettings.pipe(Effect.mapError(storageError)))
       .projectSettingsOverrides[input.projectId];
     const roles = availableGraphRoles(entry?.agentRoles);
-    const allProviders = yield* providers.getProviders;
+    const initialProviders = yield* providers.getProviders;
+    const enabledByInstance = new Map<string, boolean>();
+    for (const provider of initialProviders) {
+      enabledByInstance.set(
+        provider.instanceId,
+        yield* threads.isProviderInstanceEnabledForProject({
+          projectId: input.projectId,
+          instanceId: provider.instanceId,
+        }),
+      );
+    }
+    const probeNowMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const isQuotaStale = (provider: ServerProvider) => {
+      if (provider.usageLimits?.unavailable?.reason === "unsupported") return false;
+      if (!provider.usageLimits || provider.usageLimits.unavailable) return true;
+      const checkedMs = Date.parse(provider.usageLimits.checkedAt);
+      return !Number.isFinite(checkedMs) || probeNowMs - checkedMs >= DRAFT_QUOTA_STALE_MS;
+    };
+    const refreshedUsageByInstance = new Map<string, ServerProvider["usageLimits"]>();
+    if (Option.isSome(providerInstances)) {
+      const staleCandidates = initialProviders.filter(
+        (provider) =>
+          enabledByInstance.get(provider.instanceId) === true &&
+          delegationConstraints({ ...provider, enabled: true }, true).length === 0 &&
+          isQuotaStale(provider),
+      );
+      yield* Effect.forEach(
+        staleCandidates,
+        (provider) =>
+          Effect.gen(function* () {
+            const instance = yield* providerInstances.value.getInstance(provider.instanceId);
+            if (!instance?.snapshot.refreshUsage) return;
+            yield* instance.snapshot.refreshUsage.pipe(
+              Effect.timeoutOption(DRAFT_QUOTA_REFRESH_TIMEOUT),
+              Effect.ignoreCause,
+            );
+            const refreshed = yield* instance.snapshot.getSnapshot.pipe(
+              Effect.orElseSucceed(() => undefined),
+            );
+            if (refreshed?.usageLimits) {
+              refreshedUsageByInstance.set(provider.instanceId, refreshed.usageLimits);
+            }
+          }),
+        { concurrency: "unbounded", discard: true },
+      );
+    }
+    const latestProviders =
+      refreshedUsageByInstance.size > 0
+        ? (yield* providers.getProviders).map((provider) => {
+            const refreshedLimits = refreshedUsageByInstance.get(provider.instanceId);
+            return refreshedLimits ? { ...provider, usageLimits: refreshedLimits } : provider;
+          })
+        : initialProviders;
+    const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
     const availableModels: AvailablePlannerModel[] = [];
-    for (const provider of allProviders) {
-      const enabled = yield* threads.isProviderInstanceEnabledForProject({
-        projectId: input.projectId,
-        instanceId: provider.instanceId,
-      });
-      if (!enabled) continue;
+    let totalEligibleModelsBeforeQuota = 0;
+    for (const provider of latestProviders) {
+      if (enabledByInstance.get(provider.instanceId) !== true) continue;
       const adapterOption = yield* Effect.option(adapters.get(provider.instanceId));
       if (Option.isNone(adapterOption)) continue;
       if (delegationConstraints({ ...provider, enabled: true }, true).length > 0) continue;
@@ -3171,6 +3228,8 @@ const make = Effect.gen(function* () {
         .pipe(Effect.orElseSucceed(() => null));
       if (!capabilities?.tools.supportsMcpTools) continue;
       for (const model of provider.models) {
+        totalEligibleModelsBeforeQuota += 1;
+        if (exhaustedUsageWindow(provider, nowMs, model.slug) !== undefined) continue;
         availableModels.push({
           instanceId: provider.instanceId,
           providerName: provider.displayName ?? provider.instanceId,
@@ -3179,13 +3238,10 @@ const make = Effect.gen(function* () {
         });
       }
     }
-    const requestedProvider = allProviders.find((p) => p.instanceId === input.model.instanceId);
+    const requestedProvider = latestProviders.find((p) => p.instanceId === input.model.instanceId);
     const requestedEnabled =
       requestedProvider !== undefined &&
-      (yield* threads.isProviderInstanceEnabledForProject({
-        projectId: input.projectId,
-        instanceId: requestedProvider.instanceId,
-      }));
+      enabledByInstance.get(requestedProvider.instanceId) === true;
     if (
       !requestedProvider ||
       !requestedEnabled ||
@@ -3193,6 +3249,16 @@ const make = Effect.gen(function* () {
       delegationConstraints({ ...requestedProvider, enabled: true }, true).length > 0
     ) {
       return yield* fail(`所选规划模型 ${input.model.model} 在当前项目中不可用。`);
+    }
+    if (exhaustedUsageWindow(requestedProvider, nowMs, input.model.model) !== undefined) {
+      return yield* fail(
+        `所选规划模型 ${input.model.model} 额度已用尽，请切换其他可用模型或等待额度重置。`,
+      );
+    }
+    if (totalEligibleModelsBeforeQuota > 0 && availableModels.length === 0) {
+      return yield* fail(
+        "当前项目所有可用于任务图节点的模型额度均已用尽，请等待额度重置或启用其他可用模型后再试。",
+      );
     }
     const defaultModel: ModelSelection = availableModels.some(
       (m) => m.instanceId === input.model.instanceId && m.slug === input.model.model,

@@ -189,6 +189,7 @@ export function buildTaskGraphDraftPrompt(input: {
       ? '- This is a scratch non-Git project: every node MUST use workspace="shared".'
       : '- Workspace choices: use "shared" for read-only research/design; use "worktree" for independent implementation/test nodes that edit code; use "integrated" for a final review/verification node ONLY when at least one prerequisite node uses "worktree" or "integrated".',
     "- Choose the most suitable available model for each node's role from the available models list. If multiple providers/models are available, pick stronger reasoning models for design/review and capable coding models for implementation.",
+    "- Every model in Available models has already been verified as enabled and within quota. Only choose from this list (or leave empty to inherit Default model); never invent or pick unlisted models.",
     "",
     `Project: ${input.projectTitle}`,
     ...(input.savedProjectContext?.trim()
@@ -321,23 +322,39 @@ export function normalizeGeneratedTaskGraphPlan(
     }
   }
 
+  const isAvailableModel = (selection: ModelSelection | undefined) =>
+    selection !== undefined && modelLookup.has(`${selection.instanceId}\0${selection.model}`);
+
   const nodes: GraphNode[] = intermediate.map((item, index) => {
     const rawRole = item.raw.role.trim();
     const role = roleById.get(rawRole as AgentRoleId) ?? roleById.get(fallbackRoleId);
     const roleId = role?.id ?? fallbackRoleId;
     const workspace = workspaceById.get(item.id) ?? "worktree";
+    const roleAllows = (selection: ModelSelection) =>
+      !role?.allowedModels ||
+      role.allowedModels.some(
+        (allowed) =>
+          allowed.instanceId === selection.instanceId && allowed.model === selection.model,
+      );
     const candidateModel =
       item.raw.modelInstanceId.trim() && item.raw.modelSlug.trim()
         ? modelLookup.get(`${item.raw.modelInstanceId.trim()}\0${item.raw.modelSlug.trim()}`)
         : undefined;
-    const allowedByRole =
-      candidateModel !== undefined &&
-      (!role?.allowedModels ||
-        role.allowedModels.some(
-          (allowed) =>
-            allowed.instanceId === candidateModel.instanceId &&
-            allowed.model === candidateModel.slug,
-        ));
+    const candidateSelection =
+      candidateModel !== undefined
+        ? { instanceId: candidateModel.instanceId, model: candidateModel.slug }
+        : undefined;
+    const allowedByRole = candidateSelection !== undefined && roleAllows(candidateSelection);
+    // Pin an available model when the role's default model is unavailable or quota-exhausted.
+    const fallbackNodeModel: ModelSelection | undefined =
+      role?.defaultModel && !isAvailableModel(role.defaultModel)
+        ? isAvailableModel(options.defaultModel) && roleAllows(options.defaultModel)
+          ? options.defaultModel
+          : options.models
+              .map((model) => ({ instanceId: model.instanceId, model: model.slug }))
+              .find(roleAllows)
+        : undefined;
+    const resolvedModel = allowedByRole ? candidateSelection : fallbackNodeModel;
     const title = item.raw.title.trim().slice(0, 160) || `节点 ${index + 1}`;
     const task = item.raw.task.trim().slice(0, 8000) || options.userPrompt.trim();
 
@@ -349,9 +366,7 @@ export function normalizeGeneratedTaskGraphPlan(
       after: depsByNode.get(item.id) ?? [],
       workspace,
       ...(workspace === "worktree" ? { autoCapture: true } : {}),
-      ...(allowedByRole
-        ? { model: { instanceId: candidateModel.instanceId, model: candidateModel.slug } }
-        : {}),
+      ...(resolvedModel ? { model: resolvedModel } : {}),
     };
   });
 

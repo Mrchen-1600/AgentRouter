@@ -457,6 +457,11 @@ export function TaskGraphCanvas({
                         : dependencies.length
                           ? `等 ${dependencies.map(title).join("、")}`
                           : "可直接开始";
+                      const badgeLabel = attempt
+                        ? graphAttemptLabel(attempt)
+                        : dependencies.length
+                          ? `等 ${dependencies.length} 项前置`
+                          : "可直接开始";
                       const needsHuman = attempt ? graphAttemptNeedsHuman(attempt) : false;
                       const isConnectSource = activeConnectFrom === node.id;
                       const canConnectTarget =
@@ -483,7 +488,7 @@ export function TaskGraphCanvas({
                             onClick={() => handleCardSelect(node.id)}
                             disabled={disabled}
                             className={cn(
-                              "flex size-full min-w-0 flex-col justify-between rounded-xl border border-border/75 border-l-4 p-3.5 text-start shadow-composer outline-none transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default dark:shadow-composer-dark",
+                              "flex size-full min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-border/75 border-l-4 p-3.5 text-start shadow-composer outline-none transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default dark:shadow-composer-dark",
                               needsHuman ? "bg-warning-surface" : "bg-card",
                               current
                                 ? "task-graph-node-selected border-t-ring/65 border-r-ring/65 border-b-ring/65"
@@ -501,7 +506,7 @@ export function TaskGraphCanvas({
                           >
                             <span
                               className={cn(
-                                "flex items-start justify-between gap-2",
+                                "flex w-full min-w-0 items-start justify-between gap-2",
                                 onDelete && "pe-6",
                               )}
                             >
@@ -515,7 +520,7 @@ export function TaskGraphCanvas({
                               </span>
                               <span
                                 className={cn(
-                                  "shrink-0 rounded-md px-1.5 py-0.5 text-3xs font-semibold",
+                                  "max-w-24 min-w-0 shrink-0 truncate rounded-md px-1.5 py-0.5 text-3xs font-semibold",
                                   attempt
                                     ? cn(tone.surface, tone.color)
                                     : dependencies.length
@@ -523,12 +528,12 @@ export function TaskGraphCanvas({
                                       : "bg-success/12 text-success-foreground",
                                 )}
                               >
-                                {summary}
+                                {badgeLabel}
                               </span>
                             </span>
                             <span
                               className={cn(
-                                "line-clamp-2 text-xs leading-relaxed",
+                                "line-clamp-2 w-full min-w-0 wrap-anywhere text-xs leading-relaxed",
                                 needsHuman
                                   ? "font-medium text-warning-foreground"
                                   : "text-muted-foreground",
@@ -543,8 +548,8 @@ export function TaskGraphCanvas({
                                     ? node.approvalPrompt?.trim() || "等待人工审批确认"
                                     : node.task.trim() || "点击配置任务内容")}
                             </span>
-                            <span className="flex items-center justify-between gap-2 border-t border-border/60 pt-2 font-mono text-3xs text-muted-foreground">
-                              <span className="min-w-0 truncate">
+                            <span className="flex w-full min-w-0 items-center justify-between gap-2 border-t border-border/60 pt-2 font-mono text-3xs text-muted-foreground">
+                              <span className="min-w-0 flex-1 truncate">
                                 {secondary.execution} · {WORKSPACE_SHORT[node.workspace]}
                               </span>
                               {secondary.duration ? (

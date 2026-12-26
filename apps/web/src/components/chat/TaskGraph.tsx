@@ -55,6 +55,7 @@ import {
   type VerificationReport,
   type VerifierSpec,
 } from "@agentrouter/contracts";
+import { exhaustedUsageWindow } from "@agentrouter/shared/usageLimits";
 import {
   ArrowRightIcon,
   BookmarkPlusIcon,
@@ -67,6 +68,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { graphs } from "../../state/taskGraph";
 import { serverEnvironment } from "../../state/server";
 import { PublishedGraphResult } from "../knowledge/PublishedGraphResult";
@@ -860,20 +862,55 @@ function GraphBody(p: Props & TemplateProps) {
 
 function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
   const { record } = p;
+  const nowMinute = useNowMinute();
+  const now = Date.parse(`${nowMinute}:00Z`);
+  const isModelExhausted = (provider: ServerProvider | undefined, modelSlug: string) =>
+    exhaustedUsageWindow(provider, now, modelSlug) !== undefined;
+  const plannerModels = p.providers.flatMap((provider) =>
+    providerUnavailable(provider)
+      ? []
+      : provider.models.map((model) => ({
+          selection: { instanceId: provider.instanceId, model: model.slug },
+          provider: provider.displayName ?? provider.instanceId,
+          label: model.name,
+          exhausted: isModelExhausted(provider, model.slug),
+        })),
+  );
+  const availableModels = plannerModels.filter((item) => !item.exhausted);
+  const resolveDefaultPlannerModel = (): GraphPlan["model"] => {
+    const currentProvider = p.providers.find((item) => item.instanceId === p.model.instanceId);
+    if (
+      currentProvider &&
+      !providerUnavailable(currentProvider) &&
+      !isModelExhausted(currentProvider, p.model.model) &&
+      currentProvider.models.some((model) => model.slug === p.model.model)
+    ) {
+      return p.model;
+    }
+    return availableModels[0]?.selection ?? p.model;
+  };
   const [draftState, setDraftState] = useState<{
     baseRevision: number;
     dirty: boolean;
     plan: GraphPlan;
-  }>(() => ({
-    baseRevision: record?.revision ?? 0,
-    dirty: false,
-    plan: record?.plan ?? {
-      goal: "",
-      model: p.model,
-      mode: p.mode,
-      nodes: [newGraphNode(randomUUID())],
-    },
-  }));
+  }>(() => {
+    const currentProvider = p.providers.find((item) => item.instanceId === p.model.instanceId);
+    const initialModel =
+      currentProvider &&
+      (providerUnavailable(currentProvider) || isModelExhausted(currentProvider, p.model.model))
+        ? (availableModels[0]?.selection ?? p.model)
+        : p.model;
+    return {
+      baseRevision: record?.revision ?? 0,
+      dirty: false,
+      plan: record?.plan ?? {
+        goal: "",
+        model: initialModel,
+        mode: p.mode,
+        nodes: [newGraphNode(randomUUID())],
+      },
+    };
+  });
   const [quickPrompt, setQuickPrompt] = useState("");
   const [plannerModelKey, setPlannerModelKey] = useState("");
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
@@ -1013,29 +1050,13 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
       panel.scrollIntoView({ block: "start" });
     }
   };
-  const availableModels = p.providers.flatMap((provider) =>
-    providerUnavailable(provider)
-      ? []
-      : provider.models.map((model) => ({
-          selection: { instanceId: provider.instanceId, model: model.slug },
-          provider: provider.displayName ?? provider.instanceId,
-          label: model.name,
-        })),
-  );
-  const resolveDefaultPlannerModel = (): GraphPlan["model"] => {
-    const currentProvider = p.providers.find((item) => item.instanceId === p.model.instanceId);
-    if (
-      currentProvider &&
-      !providerUnavailable(currentProvider) &&
-      currentProvider.models.some((model) => model.slug === p.model.model)
-    ) {
-      return p.model;
-    }
-    return availableModels[0]?.selection ?? p.model;
-  };
+  const defaultPlannerModel = resolveDefaultPlannerModel();
+  const plannerUsesCurrentModel =
+    defaultPlannerModel.instanceId === p.model.instanceId &&
+    defaultPlannerModel.model === p.model.model;
   const selectedPlannerModel =
     availableModels.find((item) => modelKey(item.selection) === plannerModelKey)?.selection ??
-    resolveDefaultPlannerModel();
+    defaultPlannerModel;
   const hasClearableContent =
     record?.phase === "draft" ||
     Boolean(plan.goal.trim()) ||
@@ -1299,11 +1320,17 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                   onChange={(event) => setPlannerModelKey(event.target.value)}
                 >
                   <option value="">
-                    当前对话模型 · {modelName(resolveDefaultPlannerModel(), p.providers)}
+                    {plannerUsesCurrentModel ? "当前对话模型" : "自动选用可用模型"} ·{" "}
+                    {modelName(defaultPlannerModel, p.providers)}
                   </option>
-                  {availableModels.map((item) => (
-                    <option key={modelKey(item.selection)} value={modelKey(item.selection)}>
+                  {plannerModels.map((item) => (
+                    <option
+                      key={modelKey(item.selection)}
+                      value={modelKey(item.selection)}
+                      disabled={item.exhausted}
+                    >
                       {item.provider} · {item.label}
+                      {item.exhausted ? "（额度已用尽）" : ""}
                     </option>
                   ))}
                 </SelectField>
@@ -1769,6 +1796,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                   nameOf={title}
                   roles={roles}
                   providers={p.providers}
+                  now={now}
                   plan={plan}
                   templatesEnabled={p.templatesEnabled}
                   project={templateEntry?.agentRoleInputs}
@@ -2299,6 +2327,7 @@ function NodeEditor({
   nameOf,
   roles,
   providers,
+  now,
   plan,
   templatesEnabled,
   project,
@@ -2312,6 +2341,7 @@ function NodeEditor({
   nameOf: (node: GraphNode) => string;
   roles: readonly ProjectAgentRole[];
   providers: readonly ServerProvider[];
+  now: number;
   plan: GraphPlan;
   templatesEnabled: boolean;
   project: AgentRoleProjectInputs | undefined;
@@ -2331,6 +2361,8 @@ function NodeEditor({
   const dependents = candidates.filter((value) => value.after.includes(node.id));
   const cycleCandidates = graphDependents(nodes, node.id);
   const execution = executionConfig(node, plan, role, providers);
+  const executionModelExhausted =
+    exhaustedUsageWindow(execution.provider, now, execution.selection.model) !== undefined;
   const roleAllowsModel = (model: GraphPlan["model"]) =>
     !role?.allowedModels || role.allowedModels.some((item) => modelKey(item) === modelKey(model));
   const models = providers.flatMap((provider) =>
@@ -2338,6 +2370,7 @@ function NodeEditor({
       selection: { instanceId: provider.instanceId, model: model.slug },
       provider: provider.displayName ?? provider.instanceId,
       unavailable: providerUnavailable(provider),
+      exhausted: exhaustedUsageWindow(provider, now, model.slug) !== undefined,
       label: model.name,
     })),
   );
@@ -2639,7 +2672,9 @@ function NodeEditor({
                       ? "（当前项目不可用）"
                       : !roleAllowsModel(item.selection)
                         ? "（角色不允许）"
-                        : ""}
+                        : item.exhausted
+                          ? "（额度已用尽）"
+                          : ""}
                   </option>
                 ))}
               </SelectField>
@@ -2668,6 +2703,9 @@ function NodeEditor({
             <span className="font-medium text-foreground">
               {modelName(execution.selection, providers)} · {modeLabel(execution.mode)}
             </span>
+            {executionModelExhausted && (
+              <span className="text-warning-foreground"> · 当前额度已用尽</span>
+            )}
             {node.mode && !execution.allowsMode(node.mode) && (
               <span className="text-destructive"> · 请重选运行模式</span>
             )}
@@ -2787,6 +2825,7 @@ function NodeEditor({
                       disabled={item.unavailable || !roleAllowsModel(item.selection)}
                     >
                       {item.provider} · {item.label}
+                      {item.exhausted ? "（额度已用尽）" : ""}
                     </option>
                   ))}
                 </SelectField>
