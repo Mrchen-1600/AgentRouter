@@ -387,7 +387,7 @@ AgentRouter/
 
 ---
 
-## 核心功能预览
+## 核心功能页面预览
 
 <img width="2544" height="1143" alt="应用首页" src="https://github.com/user-attachments/assets/cef925fc-255a-4c50-89a3-2cfc87492643" />
 <img width="1021" height="572" alt="任务图页面" src="https://github.com/user-attachments/assets/3afc1162-263e-4f85-b693-61b85c49745f" />
