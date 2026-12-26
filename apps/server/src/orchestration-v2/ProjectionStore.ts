@@ -41,6 +41,8 @@ import type {
   OrchestrationV2ThreadShellSnapshot,
   OrchestrationV2ShellThreadStatus,
   OrchestrationV2ThreadShell,
+  OrchestrationV2ThreadTaskDeliverySummary,
+  OrchestrationV2ThreadTaskGraphSummary,
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
   GuestShareId,
@@ -1056,7 +1058,103 @@ type ShellThreadRow = {
   readonly latest_user_message_at: string | null;
   readonly latest_user_authored_message_at: string | null;
   readonly has_actionable_proposed_plan: number;
+  readonly task_graph_phase: string | null;
+  readonly task_graph_body: string | null;
 };
+
+type ShellTaskDeliverySummaryRow = {
+  readonly thread_id: string;
+  readonly total_count: number;
+  readonly pending_count: number;
+  readonly accepted_count: number;
+};
+
+const TASK_GRAPH_HUMAN_ATTENTION_STATES = new Set([
+  "waiting",
+  "needs_report",
+  "awaiting_artifact",
+  "conflict",
+  "failed",
+  "handoff_failed",
+  "interrupted",
+]);
+const TASK_GRAPH_RUNNING_STATES = new Set(["starting", "running", "cancelling"]);
+
+function deriveTaskGraphShellSummary(
+  phase: string | null,
+  bodyJson: string | null,
+): OrchestrationV2ThreadTaskGraphSummary | null {
+  if (phase !== "draft" && phase !== "active" && phase !== "blocked" && phase !== "completed") {
+    return null;
+  }
+  if (bodyJson === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(bodyJson);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const record = parsed as {
+    readonly plan?: {
+      readonly nodes?: ReadonlyArray<{ readonly id?: unknown; readonly workspace?: unknown }>;
+    };
+    readonly attempts?: ReadonlyArray<{
+      readonly id?: unknown;
+      readonly state?: unknown;
+      readonly sha?: unknown;
+    }>;
+    readonly applied?: unknown;
+  };
+  const nodes = Array.isArray(record.plan?.nodes) ? record.plan.nodes : [];
+  const totalCount = nodes.length;
+  if (phase === "draft") {
+    return { phase, totalCount, doneCount: 0, runningCount: 0, needsHumanCount: 0 };
+  }
+  const attempts = Array.isArray(record.attempts) ? record.attempts : [];
+  let doneCount = 0;
+  let runningCount = 0;
+  let needsHumanCount = 0;
+  for (const attempt of attempts) {
+    const state = typeof attempt.state === "string" ? attempt.state : "";
+    if (state === "completed") doneCount += 1;
+    if (TASK_GRAPH_RUNNING_STATES.has(state)) runningCount += 1;
+    if (TASK_GRAPH_HUMAN_ATTENTION_STATES.has(state)) needsHumanCount += 1;
+  }
+  if (phase === "completed") {
+    const pendingApply = nodes.some((node) => {
+      if (node.workspace !== "integrated" || typeof node.id !== "string") return false;
+      const attempt = attempts.find((item) => item.id === node.id);
+      return (
+        attempt?.state === "completed" &&
+        typeof attempt.sha === "string" &&
+        attempt.sha.length > 0 &&
+        record.applied !== attempt.sha
+      );
+    });
+    return {
+      phase,
+      totalCount,
+      doneCount,
+      runningCount: 0,
+      needsHumanCount: pendingApply ? 1 : 0,
+    };
+  }
+  return { phase, totalCount, doneCount, runningCount, needsHumanCount };
+}
+
+function deriveTaskDeliveryShellSummary(
+  totalCount: number,
+  pendingCount: number,
+  acceptedCount: number,
+): OrchestrationV2ThreadTaskDeliverySummary | null {
+  if (totalCount <= 0) return null;
+  return {
+    totalCount,
+    pendingCount: Math.max(0, pendingCount),
+    acceptedCount: Math.max(0, acceptedCount),
+  };
+}
 
 type ShellRunRow = {
   readonly thread_id: string;
@@ -1798,6 +1896,8 @@ type ShellThreadState = {
   readonly goal: OrchestrationV2ThreadShell["goal"];
   readonly itemCount: number;
   readonly runlessItemCount: number;
+  readonly taskGraphSummary: OrchestrationV2ThreadTaskGraphSummary | null;
+  readonly taskDeliverySummary: OrchestrationV2ThreadTaskDeliverySummary | null;
   readonly updatedAt: OrchestrationV2ThreadProjection["updatedAt"];
   readonly runOrdinalById: ReadonlyMap<RunId, number>;
   readonly itemCountByRunId: ReadonlyMap<RunId, number>;
@@ -1978,6 +2078,12 @@ function shellFromState(input: {
     opens: input.state.thread.opens ?? null,
     titleRegeneration: input.state.thread.titleRegeneration ?? null,
     limitRecovery: input.state.thread.limitRecovery ?? null,
+    ...(input.state.taskGraphSummary === null
+      ? {}
+      : { taskGraphSummary: input.state.taskGraphSummary }),
+    ...(input.state.taskDeliverySummary === null
+      ? {}
+      : { taskDeliverySummary: input.state.taskDeliverySummary }),
     deletedAt: input.state.thread.deletedAt,
   };
 }
@@ -6374,8 +6480,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 WHERE plan.thread_id = t.thread_id
                   AND plan.kind = 'proposed_plan'
                   AND plan.status = 'active'
-              ) AS has_actionable_proposed_plan
+              ) AS has_actionable_proposed_plan,
+              tg.phase AS task_graph_phase,
+              tg.body AS task_graph_body
             FROM orchestration_v2_projection_threads t
+            LEFT JOIN task_graphs tg ON tg.thread_id = t.thread_id
             LEFT JOIN orchestration_v2_projection_runs active ON active.run_id = (
               SELECT r.run_id
               FROM orchestration_v2_projection_runs r
@@ -6481,6 +6590,32 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         ) counts
         LEFT JOIN orchestration_v2_projection_runs r ON r.run_id = counts.run_id
         GROUP BY counts.thread_id
+      `;
+
+    const selectShellTaskDeliverySummaries = (threadIds: ReadonlyArray<ThreadId>) =>
+      sql<ShellTaskDeliverySummaryRow>`
+        SELECT
+          item.thread_id,
+          COUNT(*) AS total_count,
+          SUM(CASE WHEN json_extract(item.payload_json, '$.decision') IS NULL THEN 1 ELSE 0 END)
+            AS pending_count,
+          SUM(
+            CASE
+              WHEN json_extract(item.payload_json, '$.decision.result.kind') = 'accept'
+                AND COALESCE(json_extract(item.payload_json, '$.stale'), 0) = 0
+              THEN 1
+              ELSE 0
+            END
+          ) AS accepted_count
+        FROM task_delivery_versions item
+        WHERE item.thread_id IN (SELECT value FROM json_each(${encodeIdList(threadIds)}))
+          AND NOT EXISTS (
+            SELECT 1 FROM task_delivery_versions newer
+            WHERE newer.thread_id = item.thread_id
+              AND newer.delivery_id = item.delivery_id
+              AND newer.revision > item.revision
+          )
+        GROUP BY item.thread_id
       `;
 
     const selectShellProviderThreadRows = (threadIds?: ReadonlyArray<ThreadId>) =>
@@ -6820,6 +6955,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           ThreadId,
           ReadonlyArray<OrchestrationV2TurnItem>
         >;
+        readonly taskDeliverySummariesByThreadId?: ReadonlyMap<
+          ThreadId,
+          OrchestrationV2ThreadTaskDeliverySummary
+        >;
       }) {
         const {
           row,
@@ -6828,6 +6967,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           shellItemCountsByThreadId,
           providerThreadsByThreadId,
           pendingTurnItemsByThreadId,
+          taskDeliverySummariesByThreadId,
         } = input;
         const thread = yield* decodeThreadPayload(row.payload_json);
         const latestUserAuthoredMessageAt =
@@ -6985,6 +7125,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           ),
           itemCount: shellItemCountsByThreadId.get(thread.id)?.itemCount ?? 0,
           runlessItemCount: shellItemCountsByThreadId.get(thread.id)?.runlessItemCount ?? 0,
+          taskGraphSummary: deriveTaskGraphShellSummary(row.task_graph_phase, row.task_graph_body),
+          taskDeliverySummary: taskDeliverySummariesByThreadId?.get(thread.id) ?? null,
           updatedAt: thread.updatedAt,
           runOrdinalById: runOrdinalsByThreadId.get(ThreadId.make(row.thread_id)) ?? new Map(),
           itemCountByRunId: itemCountsByThreadId.get(ThreadId.make(row.thread_id)) ?? new Map(),
@@ -7028,6 +7170,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         runRows,
         itemCountRows,
         shellItemCountRows,
+        taskDeliverySummaryRows,
         sequenceRows,
         providerThreadRows,
         pendingTurnItemRows,
@@ -7035,6 +7178,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         readForThreadIds(selectShellRunRows, forkSourceIds),
         readForThreadIds(selectShellRunItemCounts, forkSourceIds),
         readForThreadIds(selectShellItemCounts),
+        readForThreadIds(selectShellTaskDeliverySummaries),
         sql<{ readonly snapshot_sequence: number | null }>`
         SELECT MAX(sequence) AS snapshot_sequence
         FROM orchestration_events
@@ -7059,11 +7203,29 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         runRows,
         itemCountRows,
         shellItemCountRows,
+        taskDeliverySummaryRows,
         sequenceRows,
         providerThreadRows,
         pendingTurnItemRows,
       };
     });
+
+    const taskDeliverySummaryMap = (
+      rows: ReadonlyArray<ShellTaskDeliverySummaryRow>,
+    ): ReadonlyMap<ThreadId, OrchestrationV2ThreadTaskDeliverySummary> => {
+      const summaries = new Map<ThreadId, OrchestrationV2ThreadTaskDeliverySummary>();
+      for (const row of rows) {
+        const summary = deriveTaskDeliveryShellSummary(
+          row.total_count,
+          row.pending_count,
+          row.accepted_count,
+        );
+        if (summary !== null) {
+          summaries.set(ThreadId.make(row.thread_id), summary);
+        }
+      }
+      return summaries;
+    };
 
     const decodeShellSnapshot = Effect.fn("ProjectionStore.decodeShellSnapshot")(function* ({
       targetThreadIds,
@@ -7071,6 +7233,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       runRows,
       itemCountRows,
       shellItemCountRows,
+      taskDeliverySummaryRows,
       sequenceRows,
       providerThreadRows,
       pendingTurnItemRows,
@@ -7080,6 +7243,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         itemCountRows,
       });
       const shellItemCountsByThreadId = shellItemCountMap(shellItemCountRows);
+      const taskDeliverySummariesByThreadId = taskDeliverySummaryMap(taskDeliverySummaryRows);
       const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
         yield* pendingBackgroundDataByThreadId({ providerThreadRows, pendingTurnItemRows });
       const states = yield* Effect.forEach(threadRows, (row) =>
@@ -7090,6 +7254,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           shellItemCountsByThreadId,
           providerThreadsByThreadId,
           pendingTurnItemsByThreadId,
+          taskDeliverySummariesByThreadId,
         }),
       );
       const statesByThreadId = new Map(states.map((state) => [state.thread.id, state]));
@@ -7460,6 +7625,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               runRows,
               itemCountRows,
               shellItemCountRows,
+              taskDeliverySummaryRows,
               providerThreadRows,
               pendingTurnItemRows,
             ] = yield* Effect.all([
@@ -7470,6 +7636,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 ? Effect.succeed([] as ReadonlyArray<ShellRunItemCountRow>)
                 : selectShellRunItemCounts(forkSourceIds),
               selectShellItemCounts(threadIds),
+              selectShellTaskDeliverySummaries(threadIds),
               selectShellProviderThreadRows(threadIds),
               selectShellPendingTurnItemRows(
                 threadIds,
@@ -7485,6 +7652,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               itemCountRows,
             });
             const shellItemCountsByThreadId = shellItemCountMap(shellItemCountRows);
+            const taskDeliverySummariesByThreadId = taskDeliverySummaryMap(taskDeliverySummaryRows);
             const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
               yield* pendingBackgroundDataByThreadId({ providerThreadRows, pendingTurnItemRows });
 
@@ -7496,6 +7664,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 shellItemCountsByThreadId,
                 providerThreadsByThreadId,
                 pendingTurnItemsByThreadId,
+                taskDeliverySummariesByThreadId,
               }),
             );
             const statesByThreadId = new Map(states.map((state) => [state.thread.id, state]));

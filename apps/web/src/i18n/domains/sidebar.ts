@@ -419,6 +419,15 @@ export const sidebarMessages = {
     en: "This connection cannot change one or more selected threads.",
     "zh-CN": "当前连接无权修改所选的一个或多个会话。",
   },
+  "row.taskGraphProgress": { en: "TaskGraph {done}/{total}", "zh-CN": "任务图 {done}/{total}" },
+  "row.taskGraphDraft": {
+    en: "TaskGraph draft · {total}",
+    "zh-CN": "任务图草稿 · {total} 节点",
+  },
+  "row.taskGraphNeedsHuman": { en: "{count} pending decision", "zh-CN": "{count} 项待裁决" },
+  "row.deliveryAccepted": { en: "Delivered", "zh-CN": "已交付" },
+  "row.deliveryPending": { en: "{count} pending review", "zh-CN": "{count} 项待验收" },
+
   "toast.pathCopied": { en: "Path copied", "zh-CN": "已复制路径" },
   "toast.failedCopyPath": { en: "Failed to copy path", "zh-CN": "复制路径失败" },
   "toast.branchCopied": { en: "Branch copied", "zh-CN": "已复制分支名" },

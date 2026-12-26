@@ -129,6 +129,21 @@ export function mergeShellSnapshotProjects(
   return { ...next, projects: unchanged ? previous.projects : projects };
 }
 
+export function applyThreadRefresh(
+  snapshot: OrchestrationV2ShellSnapshot,
+  event: Extract<OrchestrationV2ShellStreamItem, { readonly kind: "thread.refreshed" }>,
+): OrchestrationV2ShellSnapshot {
+  if (event.location !== "active") return snapshot;
+  const existing = snapshot.threads.find((thread) => thread.id === event.thread.id);
+  if (existing === undefined || sameThreadShell(existing, event.thread)) {
+    return snapshot;
+  }
+  return {
+    ...snapshot,
+    threads: upsertById(snapshot.threads, event.thread),
+  };
+}
+
 export function applyShellStreamEvent(
   snapshot: OrchestrationV2ShellSnapshot,
   event: ShellStreamEvent,

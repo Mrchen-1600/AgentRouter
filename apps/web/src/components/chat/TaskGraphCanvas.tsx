@@ -213,7 +213,7 @@ export function TaskGraphCanvas({
           {onAddNode && (
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               size="sm"
               disabled={disabled || nodes.length >= 32}
               onClick={onAddNode}
@@ -421,20 +421,20 @@ export function TaskGraphCanvas({
                             onClick={() => handleCardSelect(node.id)}
                             disabled={disabled}
                             className={cn(
-                              "flex size-full min-w-0 flex-col justify-between rounded-xl border-0 border-l-4 p-3.5 text-start shadow-composer outline-none transition-[box-shadow,transform] duration-150 hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default dark:shadow-composer-dark",
+                              "flex size-full min-w-0 flex-col justify-between rounded-xl border border-border/75 border-l-4 p-3.5 text-start shadow-composer outline-none transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default dark:shadow-composer-dark",
                               needsHuman ? "bg-warning-surface" : "bg-card",
+                              current
+                                ? "task-graph-node-selected border-t-ring/65 border-r-ring/65 border-b-ring/65"
+                                : isConnectSource
+                                  ? "border-t-info/70 border-r-info/70 border-b-info/70"
+                                  : canConnectTarget
+                                    ? "border-t-info/50 border-r-info/50 border-b-info/50"
+                                    : "",
                               attempt
                                 ? tone.stripe
                                 : dependencies.length
-                                  ? "border-l-muted-foreground/40"
-                                  : "border-l-foreground/30",
-                              current
-                                ? "ring-2 ring-inset ring-ring/45"
-                                : isConnectSource
-                                  ? "ring-2 ring-inset ring-info/60"
-                                  : canConnectTarget
-                                    ? "ring-1 ring-inset ring-info/45"
-                                    : "",
+                                  ? "border-l-info/70"
+                                  : "border-l-success",
                             )}
                           >
                             <span
@@ -456,7 +456,9 @@ export function TaskGraphCanvas({
                                   "shrink-0 rounded-md px-1.5 py-0.5 text-3xs font-semibold",
                                   attempt
                                     ? cn(tone.surface, tone.color)
-                                    : "bg-secondary text-muted-foreground",
+                                    : dependencies.length
+                                      ? "bg-info/10 text-info-foreground"
+                                      : "bg-success/12 text-success-foreground",
                                 )}
                               >
                                 {summary}

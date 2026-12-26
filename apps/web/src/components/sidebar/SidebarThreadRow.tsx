@@ -1235,13 +1235,52 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
       </span>
     ) : null;
   const diff = latestRunDiff(thread);
+  const taskGraphSummary = thread.taskGraphSummary ?? null;
+  const taskDeliverySummary = thread.taskDeliverySummary ?? null;
+  const workflowSummaryLine =
+    taskGraphSummary !== null || taskDeliverySummary !== null ? (
+      <div
+        aria-hidden
+        className="mt-0.5 flex min-w-0 items-center gap-2 text-2xs leading-tight tabular-nums text-sidebar-muted-foreground"
+      >
+        {taskGraphSummary ? (
+          <>
+            <span className="truncate">
+              {taskGraphSummary.phase === "draft"
+                ? t("row.taskGraphDraft", { total: taskGraphSummary.totalCount })
+                : t("row.taskGraphProgress", {
+                    done: taskGraphSummary.doneCount,
+                    total: taskGraphSummary.totalCount,
+                  })}
+            </span>
+            {taskGraphSummary.needsHumanCount > 0 ? (
+              <span className="shrink-0 font-medium text-warning-foreground">
+                {t("row.taskGraphNeedsHuman", { count: taskGraphSummary.needsHumanCount })}
+              </span>
+            ) : null}
+          </>
+        ) : null}
+        {taskDeliverySummary ? (
+          taskDeliverySummary.pendingCount > 0 ? (
+            <span className="shrink-0 font-medium text-warning-foreground">
+              {t("row.deliveryPending", { count: taskDeliverySummary.pendingCount })}
+            </span>
+          ) : taskDeliverySummary.acceptedCount > 0 ? (
+            <span className="shrink-0 text-sidebar-muted-foreground">
+              {t("row.deliveryAccepted")}
+            </span>
+          ) : null
+        ) : null}
+      </div>
+    ) : null;
   // Only the trailing icons would remain, so the row moves them to the title line instead.
   const metaLineEmpty =
     !thread.branch &&
     !showsScratchMachine &&
     prBadge === null &&
     diff === null &&
-    runningTerminalIds.length === 0;
+    runningTerminalIds.length === 0 &&
+    workflowSummaryLine === null;
   const metaLine = metaLineEmpty ? null : (
     <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-secondary-label text-xs">
       {thread.branch ? (
@@ -1296,6 +1335,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
     const inFolder = variant === "folder" || multiline;
+    const hasSecondaryLine = (multiline && metaLine !== null) || workflowSummaryLine !== null;
     return (
       <li
         data-thread-item={threadKey}
@@ -1303,7 +1343,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none [content-visibility:auto] [contain-intrinsic-size:auto_--spacing(9)]",
-          metaLine !== null && multiline && "[contain-intrinsic-size:auto_--spacing(13.5)]",
+          hasSecondaryLine && "[contain-intrinsic-size:auto_--spacing(13.5)]",
           sortable?.isDragging && "relative z-20",
         )}
       >
@@ -1322,7 +1362,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 aria-busy={isRegeneratingTitle || undefined}
                 className={cn(
                   rowSurfaceClassName,
-                  multiline
+                  hasSecondaryLine
                     ? "flex flex-col justify-center px-2.5 py-1.5"
                     : "flex h-8.5 items-center gap-2 px-2.5",
                   // Align nested thread titles cleanly past the project folder icon.
@@ -1336,7 +1376,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
             }
           >
             {/* `contents` keeps one-line rows a single flex row. */}
-            <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            <div className={hasSecondaryLine ? "flex h-6 min-w-0 items-center gap-2" : "contents"}>
               {accessibleTitle}
               {inFolder ? null : (
                 <span
@@ -1484,6 +1524,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               )}
               {props.sweepAction !== null ? dragDestination : null}
             </div>
+            {workflowSummaryLine}
             {multiline ? metaLine : null}
           </TooltipTrigger>
           {detailsTooltip}
@@ -1685,6 +1726,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
               ) : null}
               {titleLineIcons}
             </div>
+            {workflowSummaryLine}
             {metaLine}
           </div>
         </TooltipTrigger>

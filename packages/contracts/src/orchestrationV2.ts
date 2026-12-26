@@ -2103,6 +2103,24 @@ export const OrchestrationV2LatestVisibleMessageSummary = Schema.Struct({
 export type OrchestrationV2LatestVisibleMessageSummary =
   typeof OrchestrationV2LatestVisibleMessageSummary.Type;
 
+export const OrchestrationV2ThreadTaskGraphSummary = Schema.Struct({
+  phase: Schema.Literals(["draft", "active", "blocked", "completed"]),
+  totalCount: NonNegativeInt,
+  doneCount: NonNegativeInt,
+  runningCount: NonNegativeInt,
+  needsHumanCount: NonNegativeInt,
+});
+export type OrchestrationV2ThreadTaskGraphSummary =
+  typeof OrchestrationV2ThreadTaskGraphSummary.Type;
+
+export const OrchestrationV2ThreadTaskDeliverySummary = Schema.Struct({
+  totalCount: NonNegativeInt,
+  pendingCount: NonNegativeInt,
+  acceptedCount: NonNegativeInt,
+});
+export type OrchestrationV2ThreadTaskDeliverySummary =
+  typeof OrchestrationV2ThreadTaskDeliverySummary.Type;
+
 export const OrchestrationV2ThreadShell = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -2181,6 +2199,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
       }),
     ),
   ),
+  taskGraphSummary: Schema.optional(Schema.NullOr(OrchestrationV2ThreadTaskGraphSummary)),
+  taskDeliverySummary: Schema.optional(Schema.NullOr(OrchestrationV2ThreadTaskDeliverySummary)),
   deletedAt: Schema.NullOr(Schema.DateTimeUtc),
 });
 export type OrchestrationV2ThreadShell = typeof OrchestrationV2ThreadShell.Type;
@@ -2290,6 +2310,11 @@ export const OrchestrationV2ShellStreamItem = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("thread.updated"),
     sequence: NonNegativeInt,
+    location: Schema.Literals(["active", "archive"]),
+    thread: OrchestrationV2ThreadShell,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("thread.refreshed"),
     location: Schema.Literals(["active", "archive"]),
     thread: OrchestrationV2ThreadShell,
   }),

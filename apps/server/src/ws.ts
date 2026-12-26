@@ -1137,6 +1137,10 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       shouldPublishShellApplicationEvent(stored, subagentThreadIds);
 
     const enrichmentChanges = yield* projectEnrichment.subscribeChanges;
+    const taskGraphService = yield* Effect.serviceOption(TaskGraphService);
+    const taskGraphChanges = Option.isSome(taskGraphService)
+      ? yield* taskGraphService.value.subscribeChanges
+      : null;
     const loadProjectMetadataSnapshot = Effect.fn("ws.orchestrationV2.loadProjectMetadataSnapshot")(
       function* (snapshotSequence: number) {
         const enriched = yield* enrichProjectShells(yield* projects.listShells());
@@ -1293,6 +1297,37 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       ),
     );
 
+    const taskGraphRefreshes: Stream.Stream<OrchestrationV2ShellStreamItem> =
+      taskGraphChanges === null
+        ? Stream.empty
+        : Stream.fromSubscription(taskGraphChanges).pipe(
+            Stream.groupedWithin(64, Duration.millis(50)),
+            Stream.mapEffect((threadIds) =>
+              Effect.forEach(
+                [...new Set(threadIds)],
+                (threadId) =>
+                  threadManagement.getThreadShell(threadId).pipe(Effect.orElseSucceed(() => null)),
+                { concurrency: 8 },
+              ),
+            ),
+            Stream.flatMap((shells) =>
+              Stream.fromIterable(
+                shells.flatMap((shell) =>
+                  shell !== null && shell.archivedAt === null
+                    ? [
+                        {
+                          kind: "thread.refreshed" as const,
+                          location: "active" as const,
+                          thread: shell,
+                        },
+                      ]
+                    : [],
+                ),
+              ),
+            ),
+          );
+    const combinedEnrichment = Stream.merge(enrichmentRefreshes, taskGraphRefreshes);
+
     // Subscribe before loading for racing enrichments; initial refresh covers pre-subscription completions and cold HTTP snapshots.
     const completionMarker =
       input.requestCompletionMarker === true
@@ -1328,7 +1363,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
         return composeShellStreamWithEnrichment({
           initial: initialSnapshotItems(loaded),
           tail: completionThenLive(loaded.snapshot.snapshotSequence),
-          enrichment: enrichmentRefreshes,
+          enrichment: combinedEnrichment,
         });
       }
 
@@ -1343,7 +1378,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
               return composeShellStreamWithEnrichment({
                 initial: initialSnapshotItems(loaded),
                 tail: completionThenLive(loaded.snapshot.snapshotSequence),
-                enrichment: enrichmentRefreshes,
+                enrichment: combinedEnrichment,
               });
             });
       const highWater = yield* applicationEvents.latestApplicationSequence;
@@ -1373,7 +1408,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       return composeShellStreamWithEnrichment({
         initial: initialEnrichmentItems(loaded),
         tail: Stream.concat(Stream.concat(replay, completionMarker), liveFrom(highWater)),
-        enrichment: enrichmentRefreshes,
+        enrichment: combinedEnrichment,
       });
     }).pipe(
       Effect.mapError(

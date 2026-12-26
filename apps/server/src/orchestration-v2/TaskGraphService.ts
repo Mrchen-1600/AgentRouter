@@ -2126,6 +2126,7 @@ const make = Effect.gen(function* () {
     change,
     apply,
     watch,
+    subscribeChanges: PubSub.subscribe(changes),
     start,
     recover,
     sweepWatchdog,

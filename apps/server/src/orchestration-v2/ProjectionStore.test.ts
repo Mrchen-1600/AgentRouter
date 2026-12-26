@@ -8527,3 +8527,82 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     }),
   );
 });
+
+it.effect(
+  "SQL projection attaches task graph progress and latest delivery counts to thread shells",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const sql = yield* SqlClient.SqlClient;
+      const threadId = yield* addRolledBackRecoveryCandidate("task-graph-delivery-shell");
+
+      const baseline = yield* store.getThreadShell(threadId);
+      assert.isUndefined(baseline?.taskGraphSummary);
+      assert.isUndefined(baseline?.taskDeliverySummary);
+
+      const graphBody = JSON.stringify({
+        projectId: "project-1",
+        threadId,
+        revision: 2,
+        generation: 1,
+        phase: "active",
+        plan: {
+          goal: "Review product claims",
+          model: { instanceId: "codex", model: "gpt-5.4" },
+          mode: "full-access",
+          nodes: [
+            {
+              id: "n1",
+              title: "A",
+              task: "A",
+              role: "implementation",
+              after: [],
+              workspace: "shared",
+            },
+            {
+              id: "n2",
+              title: "B",
+              task: "B",
+              role: "implementation",
+              after: [],
+              workspace: "shared",
+            },
+            { id: "n3", title: "C", task: "C", role: "review", after: ["n1"], workspace: "shared" },
+          ],
+        },
+        attempts: [
+          { id: "n1", attempt: 1, state: "completed" },
+          { id: "n2", attempt: 1, state: "waiting" },
+          { id: "n3", attempt: 1, state: "running" },
+        ],
+      });
+      yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body)
+        VALUES(${threadId}, 'project-1', 2, 'active', ${graphBody})`;
+
+      // Revision 1 was pending, revision 2 of the same delivery was accepted (only latest head counts).
+      yield* sql`INSERT INTO task_delivery_versions(id, delivery_id, thread_id, revision, payload_json)
+        VALUES('dv-1', 'd-1', ${threadId}, 1, ${JSON.stringify({ decision: null, stale: false })})`;
+      yield* sql`INSERT INTO task_delivery_versions(id, delivery_id, thread_id, revision, payload_json)
+        VALUES('dv-2', 'd-1', ${threadId}, 2, ${JSON.stringify({ decision: { result: { kind: "accept" } }, stale: false })})`;
+
+      const updated = yield* store.getThreadShell(threadId);
+      assert.deepEqual(updated?.taskGraphSummary, {
+        phase: "active",
+        totalCount: 3,
+        doneCount: 1,
+        runningCount: 1,
+        needsHumanCount: 1,
+      });
+      assert.deepEqual(updated?.taskDeliverySummary, {
+        totalCount: 1,
+        pendingCount: 0,
+        acceptedCount: 1,
+      });
+
+      const snapshotThread = (yield* store.getShellSnapshot()).threads.find(
+        (entry) => entry.id === threadId,
+      );
+      assert.deepEqual(snapshotThread?.taskGraphSummary, updated?.taskGraphSummary);
+      assert.deepEqual(snapshotThread?.taskDeliverySummary, updated?.taskDeliverySummary);
+    }).pipe(Effect.provide(layerTest)),
+);

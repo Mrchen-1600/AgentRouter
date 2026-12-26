@@ -121,6 +121,7 @@ export function SidebarThreadHeader({
             render={
               <button
                 type="button"
+                aria-label={t("header.newThread")}
                 disabled={newThreadDisabled}
                 onClick={onNewThread}
                 className="flex h-8.5 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-normal text-sidebar-foreground/85 outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45"
@@ -133,7 +134,9 @@ export function SidebarThreadHeader({
             />
             <span className="min-w-0 flex-1 truncate">{t("header.newThread")}</span>
             {newThreadShortcutLabel ? (
-              <Kbd className="shrink-0">{newThreadShortcutLabel}</Kbd>
+              <Kbd aria-hidden="true" className="shrink-0">
+                {newThreadShortcutLabel}
+              </Kbd>
             ) : null}
           </TooltipTrigger>
           <TooltipPopup side="right">

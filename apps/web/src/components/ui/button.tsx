@@ -42,7 +42,7 @@ const buttonVariants = cva(
       },
       variant: {
         default:
-          "border-transparent bg-primary text-primary-foreground [:hover,[data-pressed]]:bg-primary/88",
+          "border-transparent bg-primary text-primary-foreground shadow-2xs [:hover,[data-pressed]]:bg-primary/88 disabled:bg-secondary disabled:text-muted-foreground/65 disabled:opacity-100 disabled:shadow-none aria-disabled:bg-secondary aria-disabled:text-muted-foreground/65 aria-disabled:opacity-100 aria-disabled:shadow-none",
         destructive:
           "border-transparent bg-destructive text-white [:hover,[data-pressed]]:bg-destructive/90",
         "destructive-outline":
@@ -61,7 +61,7 @@ const buttonVariants = cva(
         "media-navigation":
           "[--control-icon-color:currentColor] absolute top-1/2 z-20 -translate-y-1/2 border-transparent text-white/90 [:hover,[data-pressed]]:bg-white/10 [:hover,[data-pressed]]:text-white focus-visible:ring-white focus-visible:ring-offset-transparent",
         outline:
-          "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent bg-secondary text-foreground [:hover,[data-pressed]]:bg-accent dark:[:hover,[data-pressed]]:bg-accent",
+          "[--control-icon-color:var(--contrast-muted-foreground)] border-border/80 bg-card text-foreground shadow-2xs [:hover,[data-pressed]]:bg-secondary dark:bg-secondary/70 dark:[:hover,[data-pressed]]:bg-accent",
         overlay: "border-transparent bg-black/70 text-white/65 [:hover,[data-pressed]]:bg-black/90",
         secondary:
           "border-transparent bg-secondary text-secondary-foreground [:active,[data-pressed]]:bg-accent [:hover,[data-pressed]]:bg-accent",

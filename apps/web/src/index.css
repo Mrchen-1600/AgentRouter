@@ -2635,3 +2635,26 @@ code {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
+
+.task-graph-select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: none;
+}
+
+.task-graph-select::picker-icon {
+  display: none;
+}
+
+.task-graph-node-selected {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ring) 28%, transparent),
+    var(--shadow-composer);
+}
+
+.dark .task-graph-node-selected {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ring) 38%, transparent),
+    var(--shadow-composer-dark);
+}

@@ -228,7 +228,7 @@ function GraphAnswer({
         onChange={(e) => setText(e.target.value)}
       />
       <Button type="submit" size="sm" className="w-full" disabled={!text.trim() || busy || !can}>
-        回复此节点并继续
+        回复此节点
       </Button>
       {error && (
         <p role="alert" className="text-xs text-destructive">
@@ -295,7 +295,11 @@ export function TaskGraphStatusBar({
       <div className="flex shrink-0 items-center gap-1.5">
         {nextFocusId && (
           <Button size="xs" variant="secondary" onClick={() => onOpenGraph(nextFocusId)}>
-            {attention.pendingApplyNode ? "审查并应用" : "去处理"}
+            {attention.pendingApplyNode
+              ? "审查并应用"
+              : attention.needsHumanCount > 0
+                ? `去处理 (${attention.needsHumanCount})`
+                : "去处理"}
           </Button>
         )}
         <Button size="xs" variant="ghost-muted" onClick={() => onOpenGraph()}>
@@ -886,6 +890,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
             </span>
           )}
           <Button
+            size="sm"
             variant="outline"
             disabled={!operate || busy || editing}
             onClick={() => void send({ type: "save", plan })}
@@ -893,6 +898,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
             {action === "save" ? "保存中…" : "保存草稿"}
           </Button>
           <Button
+            size="sm"
             disabled={!operate || busy || editing || stale || !!issue}
             onClick={() =>
               void send({
@@ -962,9 +968,10 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
           </div>
         )}
         {draft ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/70 bg-background px-4 py-2.5 sm:px-5">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border/75 bg-background px-4 py-2.5 sm:px-5">
             <div className="min-w-56 flex-1">
               <Input
+                size="sm"
                 aria-label="一句话生成任务图草稿"
                 value={quickPrompt}
                 maxLength={4000}
@@ -979,7 +986,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 }}
               />
             </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               <div className="w-56 max-w-full">
                 <SelectField
                   aria-label="生成草稿所用模型"
@@ -1009,7 +1016,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="ghost-muted"
                 disabled={!canClear || busy || editing || !hasClearableContent}
                 onClick={() => setConfirmClearOpen(true)}
               >
@@ -1210,70 +1217,81 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                     />
                   </Field>
                 )}
-                <div className="space-y-2">
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <Field label="单节点最多运行回合数（可选）">
-                      <Input
-                        type="number"
-                        min={1}
-                        max={100}
-                        placeholder="沿用全局/项目限制"
+                <details className="group rounded-lg bg-muted/55 px-3 py-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+                    <span>运行限额与自动交付</span>
+                    <ChevronDownIcon
+                      className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <Field label="单节点回合上限">
+                        <Input
+                          size="sm"
+                          type="number"
+                          min={1}
+                          max={100}
+                          placeholder="沿用默认"
+                          disabled={!operate || busy}
+                          value={plan.maxTurnsPerNode ?? ""}
+                          onChange={(event) => {
+                            const raw = event.target.value.trim();
+                            const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                            const { maxTurnsPerNode: _prev, ...rest } = plan;
+                            updatePlan(
+                              parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
+                                ? { ...rest, maxTurnsPerNode: Math.min(100, parsed) }
+                                : rest,
+                            );
+                          }}
+                        />
+                      </Field>
+                      <Field label="单节点超时（分钟）">
+                        <Input
+                          size="sm"
+                          type="number"
+                          min={1}
+                          max={720}
+                          placeholder="沿用默认"
+                          disabled={!operate || busy}
+                          value={plan.maxWallClockMinutes ?? ""}
+                          onChange={(event) => {
+                            const raw = event.target.value.trim();
+                            const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                            const { maxWallClockMinutes: _prev, ...rest } = plan;
+                            updatePlan(
+                              parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
+                                ? { ...rest, maxWallClockMinutes: Math.min(720, parsed) }
+                                : rest,
+                            );
+                          }}
+                        />
+                      </Field>
+                    </div>
+                    <p className="text-2xs leading-relaxed text-muted-foreground">
+                      「回合上限」限制单次尝试内的来回对话次数；失败自动重试次数可在下方节点配置中设置。
+                    </p>
+                    <label className="flex items-start gap-2.5 rounded-lg bg-card p-2.5 text-xs">
+                      <Checkbox
+                        checked={plan.autoSubmitDelivery === true}
                         disabled={!operate || busy}
-                        value={plan.maxTurnsPerNode ?? ""}
-                        onChange={(event) => {
-                          const raw = event.target.value.trim();
-                          const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
-                          const { maxTurnsPerNode: _prev, ...rest } = plan;
-                          updatePlan(
-                            parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
-                              ? { ...rest, maxTurnsPerNode: Math.min(100, parsed) }
-                              : rest,
-                          );
-                        }}
+                        onCheckedChange={(checked) =>
+                          updatePlan({ ...plan, autoSubmitDelivery: checked === true })
+                        }
                       />
-                    </Field>
-                    <Field label="单节点最长耗时（分钟，可选）">
-                      <Input
-                        type="number"
-                        min={1}
-                        max={720}
-                        placeholder="沿用全局/项目限制"
-                        disabled={!operate || busy}
-                        value={plan.maxWallClockMinutes ?? ""}
-                        onChange={(event) => {
-                          const raw = event.target.value.trim();
-                          const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
-                          const { maxWallClockMinutes: _prev, ...rest } = plan;
-                          updatePlan(
-                            parsed !== undefined && Number.isFinite(parsed) && parsed >= 1
-                              ? { ...rest, maxWallClockMinutes: Math.min(720, parsed) }
-                              : rest,
-                          );
-                        }}
-                      />
-                    </Field>
+                      <span className="grid gap-0.5">
+                        <span className="font-medium text-foreground">
+                          完成后自动提交终点成果为版本交付
+                        </span>
+                        <span className="text-muted-foreground">
+                          任务图全部完成后，自动将最终节点报告提交到「待验收交付」收件箱。
+                        </span>
+                      </span>
+                    </label>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    说明：「运行回合数」指单个节点在同一次尝试中来回对话/续跑的上限，用于防止死循环；失败后的自动重试次数请在下方节点配置中设置。
-                  </p>
-                </div>
-                <label className="flex items-start gap-2.5 rounded-lg border border-border/75 bg-muted/20 p-2.5 text-xs">
-                  <Checkbox
-                    checked={plan.autoSubmitDelivery === true}
-                    disabled={!operate || busy}
-                    onCheckedChange={(checked) =>
-                      updatePlan({ ...plan, autoSubmitDelivery: checked === true })
-                    }
-                  />
-                  <span className="grid gap-0.5">
-                    <span className="font-medium text-foreground">
-                      完成后自动提交终点成果为版本交付
-                    </span>
-                    <span className="text-muted-foreground">
-                      任务图全部完成后，自动将最终节点报告提交到「待验收交付」收件箱。
-                    </span>
-                  </span>
-                </label>
+                </details>
               </section>
             )}
             {draft && current ? (
@@ -1395,8 +1413,8 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-      {label}
+    <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
+      <span>{label}</span>
       {children}
     </label>
   );
@@ -1407,10 +1425,10 @@ function SelectField(props: React.ComponentProps<"select">) {
     <span className="relative block w-full min-w-0">
       <select
         {...props}
-        className="h-9 w-full min-w-0 appearance-none truncate rounded-lg border border-input bg-background ps-2.5 pe-8 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-60 sm:text-sm"
+        className="task-graph-select h-8 w-full min-w-0 cursor-pointer appearance-none truncate rounded-lg border border-border/80 bg-card ps-2.5 pe-7 text-sm font-normal text-foreground shadow-2xs outline-none transition-colors hover:bg-secondary/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-55 sm:h-7.5 sm:text-xs"
       />
       <ChevronDownIcon
-        className="pointer-events-none absolute inset-e-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute inset-e-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
         aria-hidden="true"
       />
     </span>
@@ -1728,7 +1746,7 @@ function NodeEditor({
             </SelectField>
           </Field>
           {node.workspace === "worktree" && (
-            <label className="flex items-start gap-2.5 rounded-lg border border-border/75 bg-muted/20 p-2.5 text-xs">
+            <label className="flex items-start gap-2.5 rounded-lg bg-muted/55 p-2.5 text-xs">
               <Checkbox
                 checked={node.autoCapture === true}
                 onCheckedChange={(checked) => replace({ ...node, autoCapture: checked === true })}
@@ -1742,9 +1760,13 @@ function NodeEditor({
             </label>
           )}
         </div>
-        <details className="rounded-lg border border-border/75 bg-muted/15 p-3">
-          <summary className="cursor-pointer text-xs font-semibold text-foreground">
-            异常重试、超时与备用模型
+        <details className="group rounded-lg bg-muted/55 p-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <span>异常重试、超时与备用模型</span>
+            <ChevronDownIcon
+              className="size-3.5 shrink-0 transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
           </summary>
           <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
             <Field label="失败后最多尝试次数（1–5）">
@@ -1863,7 +1885,7 @@ function NodeEditor({
             </Field>
           ))}
           {preview?.issue && <p className="text-xs text-muted-foreground">{preview.issue}</p>}
-          <details className="group min-w-0 rounded-lg border border-border/70 bg-muted/25">
+          <details className="group min-w-0 rounded-lg bg-muted/55">
             <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <span className="text-sm font-medium">
