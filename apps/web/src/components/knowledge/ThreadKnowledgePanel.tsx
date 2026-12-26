@@ -301,13 +301,20 @@ export function ThreadKnowledgePanel({
     }
   };
 
-  const handleAcknowledgeFresh = async (entryId: KnowledgeEntryId) => {
+  const handleAcknowledgeFresh = async (entryId: KnowledgeEntryId, prevSourceCount: number) => {
     setBusy(true);
     const res = await runAcknowledgeFresh({ environmentId, input: { entryId } });
     setBusy(false);
     if (res._tag === "Success") {
       refreshAll();
-      toastManager.add({ type: "success", title: "已刷新文件指纹，确认规则仍有效" });
+      const prunedCount = Math.max(0, prevSourceCount - res.value.sourceFiles.length);
+      toastManager.add({
+        type: "success",
+        title:
+          prunedCount > 0
+            ? `已确认规则仍有效，并清理了 ${prunedCount} 个已失效文件关联`
+            : "已刷新文件指纹，确认规则仍有效",
+      });
     }
   };
 
@@ -455,7 +462,9 @@ export function ThreadKnowledgePanel({
                       size="xs"
                       variant="outline"
                       disabled={busy}
-                      onClick={() => void handleAcknowledgeFresh(entry.id)}
+                      onClick={() =>
+                        void handleAcknowledgeFresh(entry.id, entry.sourceFiles.length)
+                      }
                     >
                       <CheckCheckIcon className="size-3" />
                       确认仍有效

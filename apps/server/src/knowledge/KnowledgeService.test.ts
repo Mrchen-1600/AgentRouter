@@ -32,6 +32,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import { extractUploadedKnowledge } from "./KnowledgeAttachmentExtractor.ts";
 import * as KnowledgeService from "./KnowledgeService.ts";
+import { resolveWorkspaceFileWithinRoot } from "./KnowledgeStore.ts";
 
 const PROJECT_A = ProjectId.make("proj_alpha");
 const PROJECT_B = ProjectId.make("proj_beta");
@@ -1192,9 +1193,52 @@ describe("KnowledgeService", () => {
         assert.strictEqual(updateResult.proposal!.mode, "update");
         assert.strictEqual(updateResult.proposal!.targetEntryId, created.id);
 
-        // Operator acknowledging fresh resets the fingerprint baseline and clears stale immediately.
+        // Repeated inspection on the same entry deduplicates the pending proposal rather than creating duplicates.
+        const repeatInspect = yield* kb.inspectStale({ entryId: created.id });
+        assert.strictEqual(repeatInspect.outcome, "proposal_created");
+        assert.strictEqual(repeatInspect.proposal?.id, updateResult.proposal?.id);
+        const pendingAfterRepeat = yield* kb.listProposals({
+          targetScope: "project",
+          projectId: PROJECT_A,
+          status: "pending",
+        });
+        assert.strictEqual(
+          pendingAfterRepeat.proposals.filter((proposal) => proposal.targetEntryId === created.id)
+            .length,
+          1,
+        );
+
+        // Operator acknowledging fresh resets fingerprints and prunes deleted source files so stale clears.
+        const deletedFileEntry = yield* kb.upsert({
+          scope: "project",
+          projectId: PROJECT_A,
+          title: "含已删文件的规则",
+          summary: "测试死路径清理",
+          content: "正文",
+          sourceFiles: ["src/billing/refund.ts", "src/billing/deleted.ts"],
+        });
+        assert.deepStrictEqual(deletedFileEntry.staleSourceFiles, ["src/billing/deleted.ts"]);
+        const prunedAck = yield* kb.acknowledgeFresh({ entryId: deletedFileEntry.id });
+        assert.deepStrictEqual(prunedAck.sourceFiles, ["src/billing/refund.ts"]);
+        assert.isUndefined(prunedAck.staleSourceFiles);
+
         const acknowledged = yield* kb.acknowledgeFresh({ entryId: created.id });
         assert.isUndefined(acknowledged.staleSourceFiles);
+
+        // Symlink escape outside workspace root is rejected by the unified realPath resolver.
+        const fakeFs = FileSystem.makeNoop({
+          realPath: (target) =>
+            Effect.succeed(
+              target.includes("escaped-link.ts") ? path.resolve("/outside/secret.env") : target,
+            ),
+        });
+        const escapedExit = yield* Effect.exit(
+          resolveWorkspaceFileWithinRoot(fakeFs, path, config.cwd, "src/escaped-link.ts", {
+            operation: "inspectStale",
+            preResolvedRealRoot: path.resolve(config.cwd),
+          }),
+        );
+        assert.isTrue(Exit.isFailure(escapedExit));
       }).pipe(
         Effect.provide(
           makeTestLayer({

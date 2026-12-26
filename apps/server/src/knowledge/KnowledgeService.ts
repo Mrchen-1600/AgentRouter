@@ -76,6 +76,7 @@ import {
   resolveEntryFilePath,
   resolveMountedWorkspaceFile,
   resolveScopeDirectory,
+  resolveWorkspaceFileWithinRoot,
   sanitizeAttachmentFileName,
   stripFrontmatter,
   writeAttachmentBytes,
@@ -629,19 +630,32 @@ const make = Effect.gen(function* () {
     return historyId;
   });
 
-  const resolveWorkspaceRoot = Effect.fn("KnowledgeService.resolveWorkspaceRoot")(function* (
+  interface ResolvedWorkspace {
+    readonly workspaceRoot: string;
+    readonly realRoot: string;
+  }
+
+  const resolveWorkspaceContext = Effect.fn("KnowledgeService.resolveWorkspaceContext")(function* (
     projectId: ProjectId,
-    workspaceRootByProject: Map<ProjectId, string | null>,
-  ) {
-    let workspaceRoot = workspaceRootByProject.get(projectId);
-    if (workspaceRoot === undefined) {
+    workspaceByProject: Map<ProjectId, ResolvedWorkspace | null>,
+  ): Effect.fn.Return<ResolvedWorkspace | null> {
+    let resolved = workspaceByProject.get(projectId);
+    if (resolved === undefined) {
       const projectOpt = yield* projectService
         .getById(projectId)
         .pipe(Effect.orElseSucceed(() => Option.none()));
-      workspaceRoot = Option.isSome(projectOpt) ? projectOpt.value.workspaceRoot : null;
-      workspaceRootByProject.set(projectId, workspaceRoot);
+      if (Option.isNone(projectOpt)) {
+        resolved = null;
+      } else {
+        const workspaceRoot = projectOpt.value.workspaceRoot;
+        const realRoot = yield* fs
+          .realPath(workspaceRoot)
+          .pipe(Effect.orElseSucceed(() => path.resolve(workspaceRoot)));
+        resolved = { workspaceRoot, realRoot };
+      }
+      workspaceByProject.set(projectId, resolved);
     }
-    return workspaceRoot;
+    return resolved;
   });
 
   const computeFileFingerprint = Effect.fn("KnowledgeService.computeFileFingerprint")(function* (
@@ -667,19 +681,24 @@ const make = Effect.gen(function* () {
     function* (
       projectId: ProjectId | null,
       sourceFiles: readonly string[],
-      workspaceRootByProject = new Map<ProjectId, string | null>(),
+      workspaceByProject = new Map<ProjectId, ResolvedWorkspace | null>(),
     ): Effect.fn.Return<SourceFileFingerprintMap> {
       if (!projectId || sourceFiles.length === 0) return {};
-      const workspaceRoot = yield* resolveWorkspaceRoot(projectId, workspaceRootByProject);
-      if (!workspaceRoot) return {};
+      const workspace = yield* resolveWorkspaceContext(projectId, workspaceByProject);
+      if (!workspace) return {};
       const fingerprints: SourceFileFingerprintMap = {};
       for (const rawFile of sourceFiles.slice(0, 20)) {
         const rel = normalizeWorkspaceRelPath(rawFile);
         if (!rel) continue;
-        const candidate = path.resolve(workspaceRoot, rel);
-        const relFromRoot = path.relative(workspaceRoot, candidate);
-        if (relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) continue;
-        const fp = yield* computeFileFingerprint(candidate);
+        const resolved = yield* resolveWorkspaceFileWithinRoot(
+          fs,
+          path,
+          workspace.workspaceRoot,
+          rel,
+          { operation: "fingerprintSourceFile", preResolvedRealRoot: workspace.realRoot },
+        ).pipe(Effect.option);
+        if (Option.isNone(resolved)) continue;
+        const fp = yield* computeFileFingerprint(resolved.value.absolutePath);
         if (fp) {
           fingerprints[rel] = fp;
         }
@@ -691,7 +710,7 @@ const make = Effect.gen(function* () {
   const computeStaleSourceFiles = Effect.fn("KnowledgeService.computeStaleSourceFiles")(function* (
     entry: KnowledgeEntrySummary,
     recordedFingerprintsRaw: string | undefined,
-    workspaceRootByProject: Map<ProjectId, string | null>,
+    workspaceByProject: Map<ProjectId, ResolvedWorkspace | null>,
   ) {
     if (
       entry.scope !== "project" ||
@@ -701,8 +720,8 @@ const make = Effect.gen(function* () {
     ) {
       return [] as string[];
     }
-    const workspaceRoot = yield* resolveWorkspaceRoot(entry.projectId, workspaceRootByProject);
-    if (!workspaceRoot) return [] as string[];
+    const workspace = yield* resolveWorkspaceContext(entry.projectId, workspaceByProject);
+    if (!workspace) return [] as string[];
     const updatedMs = Date.parse(entry.updatedAt);
     const recorded = parseFingerprintsJson(recordedFingerprintsRaw);
     const nextFingerprints: SourceFileFingerprintMap = { ...recorded };
@@ -712,10 +731,19 @@ const make = Effect.gen(function* () {
     for (const rawFile of entry.sourceFiles.slice(0, 20)) {
       const rel = normalizeWorkspaceRelPath(rawFile);
       if (!rel) continue;
-      const candidate = path.resolve(workspaceRoot, rel);
-      const relFromRoot = path.relative(workspaceRoot, candidate);
-      if (relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) continue;
-      const stat = yield* fs.stat(candidate).pipe(Effect.orElseSucceed(() => null));
+      const resolved = yield* resolveWorkspaceFileWithinRoot(
+        fs,
+        path,
+        workspace.workspaceRoot,
+        rel,
+        { operation: "checkStaleSourceFile", preResolvedRealRoot: workspace.realRoot },
+      ).pipe(Effect.option);
+      if (Option.isNone(resolved)) {
+        stale.push(rel);
+        continue;
+      }
+      const safePath = resolved.value.absolutePath;
+      const stat = yield* fs.stat(safePath).pipe(Effect.orElseSucceed(() => null));
       if (!stat || stat.type !== "File") {
         stale.push(rel);
         continue;
@@ -728,7 +756,7 @@ const make = Effect.gen(function* () {
         if (Math.abs(statMtimeMs - previous.mtimeMs) <= 1 && statSize === previous.sizeBytes) {
           continue;
         }
-        const current = yield* computeFileFingerprint(candidate);
+        const current = yield* computeFileFingerprint(safePath);
         if (!current) {
           stale.push(rel);
           continue;
@@ -749,7 +777,7 @@ const make = Effect.gen(function* () {
       }
 
       // Lazily record baseline fingerprint for pre-087 entries that are still fresh.
-      const baseline = yield* computeFileFingerprint(candidate);
+      const baseline = yield* computeFileFingerprint(safePath);
       if (baseline) {
         nextFingerprints[rel] = baseline;
         fingerprintsDirty = true;
@@ -769,7 +797,7 @@ const make = Effect.gen(function* () {
 
   const attachStaleSourceFiles = Effect.fn("KnowledgeService.attachStaleSourceFiles")(function* (
     items: readonly { readonly row: KnowledgeEntryRow; readonly entry: KnowledgeEntrySummary }[],
-    workspaceRootByProject = new Map<ProjectId, string | null>(),
+    workspaceByProject = new Map<ProjectId, ResolvedWorkspace | null>(),
   ) {
     return yield* Effect.forEach(
       items,
@@ -777,7 +805,7 @@ const make = Effect.gen(function* () {
         const stale = yield* computeStaleSourceFiles(
           entry,
           row.source_file_fingerprints_json,
-          workspaceRootByProject,
+          workspaceByProject,
         );
         return stale.length > 0 ? { ...entry, staleSourceFiles: stale } : entry;
       }),
@@ -788,19 +816,17 @@ const make = Effect.gen(function* () {
     function* (
       row: KnowledgeEntryRow,
       summary: KnowledgeEntrySummary,
-      workspaceRootByProject: Map<ProjectId, string | null>,
+      workspaceByProject: Map<ProjectId, ResolvedWorkspace | null>,
     ) {
       if (summary.kind === "mounted-file" && summary.projectId && summary.mountedRelativePath) {
-        const workspaceRoot = yield* resolveWorkspaceRoot(
-          summary.projectId,
-          workspaceRootByProject,
-        );
-        if (workspaceRoot) {
-          const resolved = yield* resolveMountedWorkspaceFile(
+        const workspace = yield* resolveWorkspaceContext(summary.projectId, workspaceByProject);
+        if (workspace) {
+          const resolved = yield* resolveWorkspaceFileWithinRoot(
             fs,
             path,
-            workspaceRoot,
+            workspace.workspaceRoot,
             summary.mountedRelativePath,
+            { operation: "syncMountedKnowledge", preResolvedRealRoot: workspace.realRoot },
           ).pipe(Effect.option);
           if (Option.isSome(resolved)) {
             const stat = yield* fs
@@ -1225,7 +1251,7 @@ const make = Effect.gen(function* () {
       const query = input.query?.trim() ?? "";
       const paths = normalizeSourceFilePaths(input.paths);
       const useRetrieval = query.length > 0 || paths.length > 0;
-      const workspaceRootByProject = new Map<ProjectId, string | null>();
+      const workspaceByProject = new Map<ProjectId, ResolvedWorkspace | null>();
 
       const rows = yield* loadScopedRows({
         scopeFilter,
@@ -1243,7 +1269,7 @@ const make = Effect.gen(function* () {
           row,
           entry: rowToEntrySummary(row),
         }));
-        entries = yield* attachStaleSourceFiles(mapped, workspaceRootByProject);
+        entries = yield* attachStaleSourceFiles(mapped, workspaceByProject);
       } else {
         const rowById = new Map<string, KnowledgeEntryRow>();
         const searchableDocs: SearchableKnowledgeDocument[] = yield* Effect.forEach(
@@ -1251,7 +1277,7 @@ const make = Effect.gen(function* () {
           Effect.fnUntraced(function* (row) {
             const entry = rowToEntrySummary(row);
             rowById.set(entry.id, row);
-            const contentText = yield* resolveSearchableContent(row, entry, workspaceRootByProject);
+            const contentText = yield* resolveSearchableContent(row, entry, workspaceByProject);
             return { entry, contentText };
           }),
         );
@@ -1267,7 +1293,7 @@ const make = Effect.gen(function* () {
             row: rowById.get(item.entry.id)!,
             entry: item.entry,
           })),
-          workspaceRootByProject,
+          workspaceByProject,
         );
 
         entries = withStale.map((entry, idx) => {
@@ -1776,14 +1802,33 @@ const make = Effect.gen(function* () {
     const sourceFilesJson = encodeStringArrayJson(sourceFiles);
     const trimmedTitle = input.title.trim();
 
-    if (options?.deduplicatePending === true && status === "pending" && sourceRootThreadId) {
-      const existingPending = yield* sql<KnowledgeProposalRow>`
-        SELECT * FROM knowledge_proposals
-        WHERE status = 'pending'
-          AND target_scope = ${input.targetScope}
-          AND source_thread_id = ${sourceRootThreadId}
-        ORDER BY created_at DESC
-      `.pipe(Effect.mapError(mapSqlError("proposePromote")));
+    if (options?.deduplicatePending === true && status === "pending") {
+      // Deduplicate update proposals by target entry regardless of origin (thread run or stale inspection).
+      const existingPending = yield* (
+        resolvedTargetEntryId !== null
+          ? sql<KnowledgeProposalRow>`
+              SELECT * FROM knowledge_proposals
+              WHERE status = 'pending'
+                AND target_scope = ${input.targetScope}
+                AND target_entry_id = ${resolvedTargetEntryId}
+              ORDER BY created_at DESC
+            `
+          : sourceRootThreadId !== null
+            ? sql<KnowledgeProposalRow>`
+                SELECT * FROM knowledge_proposals
+                WHERE status = 'pending'
+                  AND target_scope = ${input.targetScope}
+                  AND source_thread_id = ${sourceRootThreadId}
+                ORDER BY created_at DESC
+              `
+            : sql<KnowledgeProposalRow>`
+                SELECT * FROM knowledge_proposals
+                WHERE status = 'pending'
+                  AND target_scope = ${input.targetScope}
+                  AND source_thread_id IS NULL
+                ORDER BY created_at DESC
+              `
+      ).pipe(Effect.mapError(mapSqlError("proposePromote")));
       const matchedPending = existingPending.find((candidate) => {
         if (candidate.target_project_id !== targetProjectId) return false;
         if (resolvedTargetEntryId !== null) {
@@ -1908,7 +1953,7 @@ const make = Effect.gen(function* () {
     readonly paths?: readonly string[];
     readonly limit: number;
   }) {
-    const workspaceRootByProject = new Map<ProjectId, string | null>();
+    const workspaceByProject = new Map<ProjectId, ResolvedWorkspace | null>();
     const rows = yield* loadScopedRows({
       scopeFilter: input.scope,
       projectId: input.scope === "project" ? input.projectId : null,
@@ -1924,7 +1969,7 @@ const make = Effect.gen(function* () {
       Effect.fnUntraced(function* (row) {
         const entry = rowToEntrySummary(row);
         rowById.set(entry.id, row);
-        const contentText = yield* resolveSearchableContent(row, entry, workspaceRootByProject);
+        const contentText = yield* resolveSearchableContent(row, entry, workspaceByProject);
         return { entry, contentText };
       }),
     );
@@ -1939,7 +1984,7 @@ const make = Effect.gen(function* () {
         row: rowById.get(item.entry.id)!,
         entry: item.entry,
       })),
-      workspaceRootByProject,
+      workspaceByProject,
     );
   });
 
@@ -2895,11 +2940,36 @@ const make = Effect.gen(function* () {
         summary.projectId,
         summary.sourceFiles,
       );
+      // Reconcile anchor paths with reality: prune deleted or out-of-workspace files so stale clears cleanly.
+      const keptSourceFiles = summary.sourceFiles.filter((file) => {
+        const rel = normalizeWorkspaceRelPath(file);
+        return rel !== null && Object.hasOwn(fingerprints, rel);
+      });
+      const sourceFilesChanged =
+        keptSourceFiles.length !== summary.sourceFiles.length ||
+        keptSourceFiles.some((file, index) => file !== summary.sourceFiles[index]);
+      const sourceFilesJson = encodeStringArrayJson(keptSourceFiles);
+
       yield* sql`
         UPDATE knowledge_entries
-        SET source_file_fingerprints_json = ${encodeFingerprintsJson(fingerprints)}
+        SET source_files_json = ${sourceFilesJson},
+            source_file_fingerprints_json = ${encodeFingerprintsJson(fingerprints)}
         WHERE id = ${summary.id}
       `.pipe(Effect.mapError(mapSqlError("acknowledgeFresh")));
+
+      if (sourceFilesChanged) {
+        const rawDisk = yield* fs
+          .readFileString(summary.filePath)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (rawDisk !== null) {
+          const { filePath: _filePath, ...metaWithoutPath } = summary;
+          const rewritten = renderKnowledgeMarkdownFile(
+            { ...metaWithoutPath, sourceFiles: keptSourceFiles },
+            stripFrontmatter(rawDisk),
+          );
+          yield* writeKnowledgeFile(fs, path, summary.filePath, rewritten).pipe(Effect.ignore);
+        }
+      }
     }
     return yield* read({ entryId: summary.id });
   });
@@ -2923,11 +2993,11 @@ const make = Effect.gen(function* () {
       };
     }
 
-    const workspaceRootByProject = new Map<ProjectId, string | null>();
+    const workspaceByProject = new Map<ProjectId, ResolvedWorkspace | null>();
     const staleFiles = yield* computeStaleSourceFiles(
       summary,
       row.source_file_fingerprints_json,
-      workspaceRootByProject,
+      workspaceByProject,
     );
     if (staleFiles.length === 0) {
       return {
@@ -2947,8 +3017,8 @@ const make = Effect.gen(function* () {
       });
     }
 
-    const workspaceRoot = yield* resolveWorkspaceRoot(summary.projectId, workspaceRootByProject);
-    if (!workspaceRoot) {
+    const workspace = yield* resolveWorkspaceContext(summary.projectId, workspaceByProject);
+    if (!workspace) {
       return yield* new KnowledgeOperationError({
         operation: "inspectStale",
         reason: "not_found",
@@ -2960,11 +3030,23 @@ const make = Effect.gen(function* () {
     let totalChars = 0;
     for (const rel of staleFiles.slice(0, MAX_INSPECT_STALE_FILES)) {
       if (totalChars >= MAX_INSPECT_TOTAL_CHARS) break;
-      const candidate = path.resolve(workspaceRoot, rel);
-      const relFromRoot = path.relative(workspaceRoot, candidate);
-      if (relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) continue;
+      const resolvedFile = yield* resolveWorkspaceFileWithinRoot(
+        fs,
+        path,
+        workspace.workspaceRoot,
+        rel,
+        { operation: "inspectStale", preResolvedRealRoot: workspace.realRoot },
+      ).pipe(Effect.result);
+      if (resolvedFile._tag === "Failure") {
+        fileSections.push(
+          resolvedFile.failure.reason === "forbidden"
+            ? `### ${rel}\n[文件解析后位于工作区外部，已安全跳过]`
+            : `### ${rel}\n[文件已在工作区中删除或移动]`,
+        );
+        continue;
+      }
       const fileText = yield* fs
-        .readFileString(candidate)
+        .readFileString(resolvedFile.success.absolutePath)
         .pipe(Effect.orElseSucceed(() => null as string | null));
       if (fileText === null) {
         fileSections.push(`### ${rel}\n[文件已在工作区中删除或移动]`);
@@ -3003,7 +3085,7 @@ const make = Effect.gen(function* () {
 
     const llmResponse = yield* textGeneration.value
       .generateTranscriptionPostProcessing({
-        cwd: workspaceRoot,
+        cwd: workspace.workspaceRoot,
         prompt: inspectPrompt,
         modelSelection,
       })
@@ -3102,7 +3184,7 @@ const make = Effect.gen(function* () {
       };
     }
 
-    const workspaceRootByProject = new Map<ProjectId, string | null>();
+    const workspaceByProject = new Map<ProjectId, ResolvedWorkspace | null>();
     const documents: SearchableKnowledgeDocument[] = yield* Effect.forEach(
       rows,
       Effect.fnUntraced(function* (row) {
@@ -3110,10 +3192,10 @@ const make = Effect.gen(function* () {
         const stale = yield* computeStaleSourceFiles(
           baseEntry,
           row.source_file_fingerprints_json,
-          workspaceRootByProject,
+          workspaceByProject,
         );
         const entry = stale.length > 0 ? { ...baseEntry, staleSourceFiles: stale } : baseEntry;
-        const contentText = yield* resolveSearchableContent(row, entry, workspaceRootByProject);
+        const contentText = yield* resolveSearchableContent(row, entry, workspaceByProject);
         return { entry, contentText };
       }),
     );

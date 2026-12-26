@@ -397,6 +397,7 @@ export function KnowledgePage() {
 
   const handleAcknowledgeFresh = async (entryId: KnowledgeEntryId) => {
     if (!activeBucket) return;
+    const prevSourceCount = detail?.id === entryId ? detail.sourceFiles.length : 0;
     setBusy(true);
     const result = await runAcknowledgeFresh({
       environmentId: activeBucket.environmentId,
@@ -405,7 +406,14 @@ export function KnowledgePage() {
     setBusy(false);
     if (result._tag === "Success") {
       refreshAll();
-      toastManager.add({ type: "success", title: "已刷新文件指纹，确认规则仍有效" });
+      const prunedCount = Math.max(0, prevSourceCount - result.value.sourceFiles.length);
+      toastManager.add({
+        type: "success",
+        title:
+          prunedCount > 0
+            ? `已确认规则仍有效，并清理了 ${prunedCount} 个已失效文件关联`
+            : "已刷新文件指纹，确认规则仍有效",
+      });
     }
   };
 

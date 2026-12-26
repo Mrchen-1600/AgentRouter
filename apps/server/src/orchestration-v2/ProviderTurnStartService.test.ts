@@ -1358,16 +1358,24 @@ effectIt.effect(
               includedEntryIds: [],
             });
           }
+          if (turnIndex === 3) {
+            return Effect.succeed({
+              text: "- [kn_2] (thread) Subagent finding",
+              isDelta: true,
+              deliveredVersions: new Map([...(ctx.alreadyDeliveredVersions ?? []), ["kn_2", "v1"]]),
+              includedEntryIds: ["kn_2"],
+            });
+          }
           return Effect.succeed({
-            text: "- [kn_2] (thread) Subagent finding",
-            isDelta: true,
-            deliveredVersions: new Map([...(ctx.alreadyDeliveredVersions ?? []), ["kn_2", "v1"]]),
-            includedEntryIds: ["kn_2"],
+            text: "- [kn_1] (project) Refund rule",
+            isDelta: false,
+            deliveredVersions: new Map([["kn_1", "v1"]]),
+            includedEntryIds: ["kn_1"],
           });
         },
       });
 
-      const resetRunStarting = () => {
+      const resetRunStarting = (nextNativeId?: string) => {
         const current = harness.projection();
         harness.setProjection({
           ...current,
@@ -1381,6 +1389,18 @@ effectIt.effect(
               ? { ...candidate, status: "pending" as const }
               : candidate,
           ),
+          ...(nextNativeId !== undefined
+            ? {
+                providerThreads: current.providerThreads.map((pt) => ({
+                  ...pt,
+                  nativeThreadRef: {
+                    driver: pt.driver,
+                    nativeId: nextNativeId,
+                    strength: "strong" as const,
+                  },
+                })),
+              }
+            : {}),
         });
       };
 
@@ -1391,6 +1411,9 @@ effectIt.effect(
         yield* service.start({ threadId: harness.threadId, runId: harness.runId });
         resetRunStarting();
         yield* service.start({ threadId: harness.threadId, runId: harness.runId });
+        // Replacing the underlying native session under the same providerThread.id must re-send the full index.
+        resetRunStarting("native-session-2");
+        yield* service.start({ threadId: harness.threadId, runId: harness.runId });
       }).pipe(Effect.provide(harness.layer));
 
       expect(seenCalls[0]?.mentionedPaths).toEqual(["src/billing/refund.ts"]);
@@ -1398,6 +1421,7 @@ effectIt.effect(
       expect(seenCalls[0]?.deliveredCount).toBe(0);
       expect(seenCalls[1]?.deliveredCount).toBe(1);
       expect(seenCalls[2]?.deliveredCount).toBe(1);
+      expect(seenCalls[3]?.deliveredCount).toBe(0);
       expect(harness.startTurn.mock.calls.map(([turn]) => turn.message.text)).toEqual([
         withInlineContext(
           "<shared_knowledge_index>\n- [kn_1] (project) Refund rule\n</shared_knowledge_index>",
@@ -1406,6 +1430,10 @@ effectIt.effect(
         "Check refund idempotency",
         withInlineContext(
           "<shared_knowledge_updates>\n- [kn_2] (thread) Subagent finding\n</shared_knowledge_updates>",
+          "Check refund idempotency",
+        ),
+        withInlineContext(
+          "<shared_knowledge_index>\n- [kn_1] (project) Refund rule\n</shared_knowledge_index>",
           "Check refund idempotency",
         ),
       ]);

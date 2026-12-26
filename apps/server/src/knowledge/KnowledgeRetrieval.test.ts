@@ -96,6 +96,23 @@ describe("KnowledgeRetrieval", () => {
     // camelCase split match on body identifier
     const camel = rankKnowledgeDocuments(docs, { query: "idempotency key" });
     assert.strictEqual(camel[0]?.entry.id, "kn_refund");
+
+    // 1-char CJK literal fallback still works
+    const docsWithLock = [
+      ...docs,
+      makeDoc({
+        id: "kn_lock",
+        title: "库存扣减规范",
+        content: "热点 SKU 扣减必须使用悲观锁防止超卖。",
+      }),
+    ];
+    const singleChar = rankKnowledgeDocuments(docsWithLock, { query: "锁" });
+    assert.strictEqual(singleChar[0]?.entry.id, "kn_lock");
+
+    // Oversized pasted logs stay bounded and still match leading query terms
+    const hugePrompt = `webhook 幂等校验 ${"noiseword ".repeat(6_000)}`;
+    const bounded = rankKnowledgeDocuments(docs, { query: hugePrompt });
+    assert.strictEqual(bounded[0]?.entry.id, "kn_refund");
   });
 
   it("ranks hierarchical workspace path proximity and strips noise directories", () => {

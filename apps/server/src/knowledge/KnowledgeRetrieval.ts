@@ -28,6 +28,12 @@ const PROMPT_FILENAME_PATTERN =
   /(?<![a-zA-Z0-9_./-])([a-zA-Z0-9_.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|kt|rb|php|sql|md|mdx|json|yaml|yml|toml|css|scss|html|sh|proto|graphql|swift|vue|svelte))(?![a-zA-Z0-9_.-])/g;
 
 const MAX_TOKENS_PER_FIELD = 600;
+const MAX_QUERY_CHARS = 1_500;
+const MAX_QUERY_CLAUSES = 24;
+const MAX_QUERY_TOKENS = 64;
+const MAX_LITERAL_FALLBACK_CLAUSES = 6;
+const MAX_PHRASE_BOOST_CHARS = 80;
+const MAX_PROMPT_PATH_SCAN_CHARS = 8_000;
 const DEFAULT_PROMPT_INDEX_MAX_BYTES = 3_600;
 const SNIPPET_MAX_CHARS = 180;
 const SNIPPET_LEAD_CHARS = 36;
@@ -101,8 +107,11 @@ export function normalizeSourceFilePaths(paths: readonly string[] | undefined): 
 
 export function extractPathsFromPromptText(text: string): string[] {
   if (!text.trim()) return [];
+  // Bound regex scanning so pasted logs or stack traces cannot stall the event loop.
+  const bounded =
+    text.length > MAX_PROMPT_PATH_SCAN_CHARS ? text.slice(0, MAX_PROMPT_PATH_SCAN_CHARS) : text;
   // Strip URLs before extracting path-like tokens so https://a/b.ts is ignored.
-  const withoutUrls = text.replace(/https?:\/\/\S+|file:\/\/\S+/gi, " ");
+  const withoutUrls = bounded.replace(/https?:\/\/\S+|file:\/\/\S+/gi, " ");
   const candidates: string[] = [];
   for (const match of withoutUrls.matchAll(PROMPT_PATH_PATTERN)) {
     const candidate = match[1];
@@ -343,22 +352,33 @@ export function rankKnowledgeDocuments(
   documents: readonly SearchableKnowledgeDocument[],
   options: KnowledgeRetrievalOptions,
 ): RankedKnowledgeDocument[] {
-  const query = options.query?.trim() ?? "";
+  const rawQuery = options.query?.trim() ?? "";
+  const query = rawQuery.length > MAX_QUERY_CHARS ? rawQuery.slice(0, MAX_QUERY_CHARS) : rawQuery;
   const queryPaths = normalizeSourceFilePaths(options.paths);
   const requireMatch = options.requireMatch ?? true;
 
   const clauses = query
     .split(/\s+/)
     .map((part) => part.trim())
-    .filter((part) => part.length > 0);
+    .filter((part) => part.length > 0)
+    .slice(0, MAX_QUERY_CLAUSES);
   const clauseTokens = clauses.map((clause) => {
-    const tokens = [...new Set(tokenizeKnowledgeText(clause, 64))];
+    const tokens = [...new Set(tokenizeKnowledgeText(clause, 16))];
     return {
       rawLower: clause.toLowerCase(),
       tokens,
     };
   });
-  const queryTokens = [...new Set(clauseTokens.flatMap((clause) => clause.tokens))];
+  const queryTokens = [...new Set(clauseTokens.flatMap((clause) => clause.tokens))].slice(
+    0,
+    MAX_QUERY_TOKENS,
+  );
+  const isLiteralFallbackClause = (clause: (typeof clauseTokens)[number]) =>
+    clause.tokens.length === 0 || (clause.tokens.length === 1 && clause.tokens[0]!.length === 1);
+  const tokenlessClauses = clauseTokens
+    .filter(isLiteralFallbackClause)
+    .slice(0, MAX_LITERAL_FALLBACK_CLAUSES);
+  const tokenedClauses = clauseTokens.filter((clause) => !isLiteralFallbackClause(clause));
   const hasQuery = query.length > 0;
   const hasPaths = queryPaths.length > 0;
 
@@ -436,7 +456,7 @@ export function rankKnowledgeDocuments(
   const prioritizedTokens = [...queryTokens].sort(
     (a, b) => (idfMap.get(b) ?? 0) - (idfMap.get(a) ?? 0),
   );
-  const fullLowerQuery = query.toLowerCase();
+  const fullLowerQuery = query.length <= MAX_PHRASE_BOOST_CHARS ? query.toLowerCase() : "";
 
   const ranked: RankedKnowledgeDocument[] = [];
   for (const item of prepared) {
@@ -451,40 +471,45 @@ export function rankKnowledgeDocuments(
         lexicalScore += bm25FieldScore(queryTokens, item.contentFreq, avgContentLen, idfMap, 1.0);
       }
 
-      // Single-char or symbol clauses (e.g. single CJK char) fall back to literal matching.
+      // Check tokenized clauses in O(1) via Set.has; only fall back to substring scan for tokenless clauses.
       let matchedClauses = 0;
-      for (const clause of clauseTokens) {
-        const tokenMatched = clause.tokens.some((token) => item.allDocTokens.has(token));
+      for (const clause of tokenedClauses) {
+        if (clause.tokens.some((token) => item.allDocTokens.has(token))) {
+          matchedClauses++;
+        }
+      }
+      for (const clause of tokenlessClauses) {
         const literalMatched =
           item.lowerTitle.includes(clause.rawLower) ||
           item.lowerTags.includes(clause.rawLower) ||
           item.lowerPaths.includes(clause.rawLower) ||
           item.lowerSummary.includes(clause.rawLower) ||
           item.lowerContent.includes(clause.rawLower);
-        if (tokenMatched || literalMatched) {
+        if (literalMatched) {
           matchedClauses++;
-          if (!tokenMatched && literalMatched) {
-            lexicalScore += item.lowerTitle.includes(clause.rawLower) ? 4.0 : 1.5;
-          }
+          lexicalScore += item.lowerTitle.includes(clause.rawLower) ? 4.0 : 1.5;
         }
       }
 
-      if (clauses.length > 1 && matchedClauses > 0) {
-        const coverage = matchedClauses / clauses.length;
+      const evaluatedClauseCount = tokenedClauses.length + tokenlessClauses.length;
+      if (evaluatedClauseCount > 1 && matchedClauses > 0) {
+        const coverage = matchedClauses / evaluatedClauseCount;
         lexicalScore *= 0.65 + 0.85 * coverage;
       }
 
-      if (item.lowerTitle.includes(fullLowerQuery)) {
-        lexicalScore += 6.0;
-      } else if (
-        item.lowerTags.includes(fullLowerQuery) ||
-        item.lowerPaths.includes(fullLowerQuery)
-      ) {
-        lexicalScore += 3.5;
-      } else if (item.lowerSummary.includes(fullLowerQuery)) {
-        lexicalScore += 3.0;
-      } else if (item.lowerContent.includes(fullLowerQuery)) {
-        lexicalScore += 1.5;
+      if (fullLowerQuery.length > 0) {
+        if (item.lowerTitle.includes(fullLowerQuery)) {
+          lexicalScore += 6.0;
+        } else if (
+          item.lowerTags.includes(fullLowerQuery) ||
+          item.lowerPaths.includes(fullLowerQuery)
+        ) {
+          lexicalScore += 3.5;
+        } else if (item.lowerSummary.includes(fullLowerQuery)) {
+          lexicalScore += 3.0;
+        } else if (item.lowerContent.includes(fullLowerQuery)) {
+          lexicalScore += 1.5;
+        }
       }
     }
 

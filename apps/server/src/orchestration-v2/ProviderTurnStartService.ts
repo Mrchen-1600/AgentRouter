@@ -164,13 +164,20 @@ export const layer: Layer.Layer<
     const knowledgeService = yield* Effect.serviceOption(KnowledgeService.KnowledgeService);
     const isManagedWorktreePath = yield* makeIsManagedWorktreePath;
     const MAX_TRACKED_KNOWLEDGE_SESSIONS = 512;
-    const deliveredKnowledgeByProviderThread = new Map<string, ReadonlyMap<string, string>>();
+    const deliveredKnowledgeByProviderThread = new Map<
+      string,
+      {
+        readonly nativeThreadId: string | null;
+        readonly versions: ReadonlyMap<string, string>;
+      }
+    >();
     const recordDeliveredKnowledge = (
       providerThreadId: string,
+      nativeThreadId: string | null,
       versions: ReadonlyMap<string, string>,
     ) => {
       deliveredKnowledgeByProviderThread.delete(providerThreadId);
-      deliveredKnowledgeByProviderThread.set(providerThreadId, versions);
+      deliveredKnowledgeByProviderThread.set(providerThreadId, { nativeThreadId, versions });
       if (deliveredKnowledgeByProviderThread.size > MAX_TRACKED_KNOWLEDGE_SESSIONS) {
         const oldest = deliveredKnowledgeByProviderThread.keys().next().value;
         if (oldest !== undefined) deliveredKnowledgeByProviderThread.delete(oldest);
@@ -1699,10 +1706,19 @@ export const layer: Layer.Layer<
               );
             }
           }
-          const previousDeliveredKnowledge =
-            delivery.context !== ""
-              ? undefined
-              : deliveredKnowledgeByProviderThread.get(runningProviderThread.id);
+          const currentNativeId = runningProviderThread.nativeThreadRef?.nativeId ?? null;
+          const cachedDelivery = deliveredKnowledgeByProviderThread.get(runningProviderThread.id);
+          const nativeSessionReset =
+            resumeFellBack ||
+            delivery.context !== "" ||
+            delivery.cost > 0 ||
+            (cachedDelivery !== undefined &&
+              cachedDelivery.nativeThreadId !== null &&
+              currentNativeId !== null &&
+              cachedDelivery.nativeThreadId !== currentNativeId);
+          const previousDeliveredKnowledge = nativeSessionReset
+            ? undefined
+            : cachedDelivery?.versions;
           const knowledgeAssembly = skipKnowledge
             ? null
             : yield* knowledgeService.value
@@ -1767,7 +1783,24 @@ export const layer: Layer.Layer<
           if (compact) {
             deliveredKnowledgeByProviderThread.delete(runningProviderThread.id);
           } else if (knowledgeIncluded && knowledgeAssembly !== null) {
-            recordDeliveredKnowledge(runningProviderThread.id, knowledgeAssembly.deliveredVersions);
+            recordDeliveredKnowledge(
+              runningProviderThread.id,
+              currentNativeId,
+              knowledgeAssembly.deliveredVersions,
+            );
+          } else if (
+            !skipKnowledge &&
+            cachedDelivery !== undefined &&
+            !nativeSessionReset &&
+            cachedDelivery.nativeThreadId === null &&
+            currentNativeId !== null
+          ) {
+            // Bind the first assigned native conversation id without resetting delivered versions.
+            recordDeliveredKnowledge(
+              runningProviderThread.id,
+              currentNativeId,
+              cachedDelivery.versions,
+            );
           }
           // After provider acceptance, failed delivery bookkeeping must not stop live ingestion.
           const nativeThreadId = runningProviderThread.nativeThreadRef?.nativeId;
