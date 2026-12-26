@@ -20,9 +20,9 @@ On web and desktop, select a card in **执行关系** to configure that agent. A
 
 Save a draft without running a model. Starting freezes the plan and shows node progress in the parent conversation. Expand a node there to inspect its work. Opening **任务图** from a node thread returns to its graph and selects that node.
 
-When the graph finishes, **任务图成果** in the parent conversation shows the reports submitted by the final nodes. It opens by default in an empty conversation and folds away when you continue chatting. Select its header to expand or collapse it.
+When the graph finishes, the parent conversation displays the reports submitted by the final nodes directly in the chat stream.
 
-Select a line number in a file reference to inspect the code from the node's fixed version. A report without a fixed code version keeps its references as text.
+Select a file or line reference to inspect the code from the node's fixed version, or open the file in **Files** when the node ran in the shared workspace.
 
 A reply that asks a question or ends without submitting a result leaves the node open. Reply on its card or in its thread to continue the same attempt. Use the approval controls for a permission request. Dependent nodes start only after every prerequisite explicitly submits its result, the submitted version is readable on the shared task blackboard, and any required code changes are fixed. Editing the blackboard later does not change that version.
 

@@ -173,7 +173,6 @@ import { VideoPreviewModal, type VideoPreviewSource } from "../../components/Vid
 import { markdownFileEmbedLabel, resolveMarkdownMediaPreview } from "../../lib/markdownMedia";
 import { attachmentVideoPreviewSource } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
-import { DeliveryVersionSheet, MarkReplyDelivery } from "./TaskDelivery";
 import { getReviewSectionIdForCheckpoint } from "../review/reviewModel";
 import { setReviewSelectedSectionId } from "../review/reviewState";
 import { Menu } from "../../components/ui/Menu";
@@ -2269,15 +2268,6 @@ function renderFeedEntry(
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}
             />
-            {message.role === "assistant" && !message.streaming && renderedText.trim() ? (
-              <MarkReplyDelivery
-                thread={scopeThreadRef(
-                  props.environmentId,
-                  message.projectedItem?.sourceThreadId ?? props.threadId,
-                )}
-                source={{ kind: "reply", messageId: message.id }}
-              />
-            ) : null}
             {message.projectedItem ? (
               <AssistantForkButton
                 environmentId={props.environmentId}
@@ -2850,13 +2840,7 @@ export const ThreadFeed = memo(function ThreadFeed({
     // A v1 link names no environment, so it falls back to this message's.
     return scopeThreadRef(props.environmentId, link.threadId);
   };
-  const [deliveryVersionId, setDeliveryVersionId] = useState<string | null>(null);
   const onMarkdownLinkPress = (href: string, imageEmbed = false) => {
-    const deliveryId = href.match(/^#task-delivery=([a-z0-9_-]{1,100})$/i)?.[1];
-    if (deliveryId && props.detailRef) {
-      setDeliveryVersionId(deliveryId);
-      return;
-    }
     markdownLinkRequest.current?.abort();
     const request = new AbortController();
     markdownLinkRequest.current = request;
@@ -3814,7 +3798,6 @@ export const ThreadFeed = memo(function ThreadFeed({
     props.dispatchingMessageId === null &&
     !props.historyControls?.hasMoreHistory &&
     !props.historyControls?.error &&
-    deliveryVersionId === null &&
     props.contentPresentation.kind === "ready";
   if (props.contentPresentation.kind === "unavailable" && props.queuedMessages.length === 0) {
     return (
@@ -3995,14 +3978,6 @@ export const ThreadFeed = memo(function ThreadFeed({
         ) : null}
         <VideoPreviewModal source={expandedVideo} onRequestClose={closeVideoPreview} />
         <FilePreviewModal source={expandedFile} onRequestClose={closeFilePreview} />
-        {deliveryVersionId && props.detailRef ? (
-          <DeliveryVersionSheet
-            key={`${props.threadId}:${deliveryVersionId}`}
-            thread={props.detailRef}
-            versionId={deliveryVersionId}
-            onClose={() => setDeliveryVersionId(null)}
-          />
-        ) : null}
       </View>
     </PresentationSource>
   );

@@ -17,7 +17,7 @@ import { page } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import {
   TaskGraphButton,
-  TaskGraphProgress,
+  TaskGraphConversationResults,
   TaskGraphStatusBar,
   TaskGraphWorkbench,
 } from "./TaskGraph";
@@ -395,11 +395,22 @@ it("shows a waiting agent and its blocked dependent on the same graph without na
     stage: "本轮已结束",
     result: "只梳理还是修改代码？",
   };
+  calls.record.mockReturnValue({
+    ...record,
+    completionRule: "explicit",
+    attempts: [pending, record.attempts[1]!],
+  });
   await screen.rerender(
-    <TaskGraphProgress
-      record={{ ...record, completionRule: "explicit", attempts: [pending, record.attempts[1]!] }}
+    <TaskGraphWorkbench
+      projectId={projectId}
+      threadId={threadId}
       environmentId={EnvironmentId.make("dev")}
+      model={defaultModel}
+      mode="full-access"
+      roles={[]}
+      providers={providers}
       renderChild={(id) => <p>执行详情：{id}</p>}
+      onOpenThread={openThread}
     />,
   );
   await expect.element(screen.getByText("只梳理还是修改代码？")).toBeVisible();
@@ -409,7 +420,7 @@ it("shows a waiting agent and its blocked dependent on the same graph without na
     threadId,
     action: { type: "answer", node: pending.id, runId: pending.runId, text: "只梳理" },
   });
-  await screen.getByRole("button", { name: /实现登录.*待处理/ }).click();
+  await screen.getByRole("button", { name: "执行详情", exact: true }).click();
   await expect.element(screen.getByText(`执行详情：${child}`)).toBeVisible();
 
   calls.record.mockReturnValue({
@@ -453,7 +464,7 @@ it("shows a waiting agent and its blocked dependent on the same graph without na
       : undefined,
   );
   await screen.rerender(
-    <TaskGraphProgress
+    <TaskGraphConversationResults
       record={{
         ...record,
         phase: "completed",
@@ -464,7 +475,6 @@ it("shows a waiting agent and its blocked dependent on the same graph without na
         ],
       }}
       environmentId={environmentId}
-      renderChild={(id) => <p>执行详情：{id}</p>}
     />,
   );
   await expect.element(screen.getByRole("heading", { name: "登录审查结论" })).toBeVisible();
@@ -474,6 +484,7 @@ it("shows a waiting agent and its blocked dependent on the same graph without na
     .element(screen.getByRole("button", { name: "查看 src/auth.ts 第 12 行" }))
     .not.toBeInTheDocument();
   await expect.element(screen.getByText(`执行详情：${child}`)).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: /任务图成果/ })).not.toBeInTheDocument();
 });
 
 it("synthesizes a draft from one sentence, keeps workbench open on save, and defaults awaiting_artifact files checked", async () => {
@@ -580,4 +591,8 @@ it("synthesizes a draft from one sentence, keeps workbench open on save, and def
   await screen.rerender(<TaskGraphStatusBar record={awaitingRecord} onOpenGraph={onOpenGraph} />);
   await screen.getByRole("button", { name: "去处理 (1)" }).click();
   expect(onOpenGraph).toHaveBeenCalledWith("impl");
+  await screen.getByRole("button", { name: "收起任务图状态栏" }).click();
+  await expect.element(screen.getByRole("button", { name: "去处理 (1)" })).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "展开任务图状态栏" }).click();
+  await expect.element(screen.getByRole("button", { name: "去处理 (1)" })).toBeVisible();
 });

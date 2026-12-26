@@ -117,7 +117,6 @@ import * as DocumentText from "./provider/DocumentText.ts";
 import * as IdAllocator from "@agentrouter/provider-core/server/IdAllocator";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as KnowledgeService from "./knowledge/KnowledgeService.ts";
-import { TaskDeliveryService } from "./orchestration-v2/TaskDeliveryService.ts";
 import { TaskGraphService } from "./orchestration-v2/TaskGraphService.ts";
 import * as FileMetadataService from "./files/FileMetadataService.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -1367,7 +1366,6 @@ export const layerWsRpc = (
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const knowledgeService = yield* KnowledgeService.KnowledgeService;
-      const taskDelivery = yield* TaskDeliveryService;
       const taskGraphs = yield* TaskGraphService;
       const fileMetadataService = yield* FileMetadataService.FileMetadataService;
       const secretRequests = yield* SecretRequests.SecretRequests;
@@ -2265,7 +2263,6 @@ export const layerWsRpc = (
             Effect.andThen(scheduledTasks.rotateWebhookToken(input)),
           ),
         [WS_METHODS.knowledgeList]: (input) => knowledgeService.list(input),
-        [WS_METHODS.taskDeliveryList]: (input) => taskDelivery.list(input),
         [WS_METHODS.taskGraphWatch]: (input) => taskGraphs.watch(input),
         [WS_METHODS.taskGraphDiff]: (input) => taskGraphs.diff(input),
         [WS_METHODS.taskGraphReadResultFile]: (input) => taskGraphs.readResultFile(input),
@@ -2273,12 +2270,6 @@ export const layerWsRpc = (
         [WS_METHODS.taskGraphApply]: (input) => taskGraphs.apply(input),
         [WS_METHODS.taskGraphGenerateDraft]: (input) => taskGraphs.generateDraft(input),
         [WS_METHODS.taskGraphClearDraft]: (input) => taskGraphs.clearDraft(input),
-        [WS_METHODS.taskDeliverySubscribe]: (input) => taskDelivery.subscribe(input),
-        [WS_METHODS.taskDeliveryScheduledRuns]: (input) => taskDelivery.scheduledRuns(input),
-        [WS_METHODS.taskDeliveryRead]: (input) => taskDelivery.read(input),
-        [WS_METHODS.taskDeliverySubmit]: (input) => taskDelivery.submit(input, { kind: "user" }),
-        [WS_METHODS.taskDeliveryDecide]: (input) =>
-          taskDelivery.decide(input, currentSession.subject),
         [WS_METHODS.knowledgeRead]: (input) => knowledgeService.read(input),
         [WS_METHODS.knowledgeUpsert]: (input) => knowledgeService.upsert(input),
         [WS_METHODS.knowledgeUploadFile]: (input) => knowledgeService.uploadFile(input),
@@ -3425,7 +3416,6 @@ export const layer = Layer.unwrap(
     const pullRequests = yield* PullRequestService.PullRequestService;
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const knowledgeService = yield* KnowledgeService.KnowledgeService;
-    const taskDelivery = yield* TaskDeliveryService;
     const taskGraphs = yield* TaskGraphService;
     const outboundNotifications = yield* Effect.serviceOption(
       OutboundNotificationService.OutboundNotificationService,
@@ -3500,7 +3490,6 @@ export const layer = Layer.unwrap(
                 ),
               ),
               Layer.provide(Layer.succeed(KnowledgeService.KnowledgeService, knowledgeService)),
-              Layer.provide(Layer.succeed(TaskDeliveryService, taskDelivery)),
               Layer.provide(Layer.succeed(TaskGraphService, taskGraphs)),
               Layer.provide(
                 Layer.succeed(FileMetadataService.FileMetadataService, fileMetadataService),

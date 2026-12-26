@@ -334,11 +334,6 @@ export default function AgentRouterGitTree({
                             {t("gittree.taskGraphFallbackUsed")}
                           </span>
                         ) : null}
-                        {attemptRecord?.deliveryId ? (
-                          <span className="rounded bg-success/15 px-1 py-0.25 text-3xs font-medium text-success-foreground">
-                            {t("gittree.taskGraphDelivered")}
-                          </span>
-                        ) : null}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         {durationLabel ? (

@@ -1,4 +1,3 @@
-import type { ScopedThreadRef } from "@agentrouter/contracts";
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenHeaderButton } from "../../components/ui/ScreenHeaderButton";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
@@ -10,7 +9,6 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
-import { useThreadDeliveries } from "./TaskDelivery";
 
 export function ThreadHeader(props: {
   readonly title: string;
@@ -23,9 +21,7 @@ export function ThreadHeader(props: {
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onToggleInspector: () => void;
   readonly onOpenFilesInspector: () => void;
-  readonly deliveryThread?: ScopedThreadRef | null;
 }) {
-  const deliveries = useThreadDeliveries(props.deliveryThread ?? null);
   const goBack = useWorkspaceBackNavigation("threads");
   const { panes, toggleAuxiliaryPane, composerKeyboardActive, startNewTask } =
     useAdaptiveWorkspaceLayout();
@@ -46,47 +42,36 @@ export function ThreadHeader(props: {
       ]
     : [];
   const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
-  if (deliveries.count > 0) {
-    actions.push({
-      accessibilityLabel: `Deliveries, ${deliveries.count}`,
-      icon: "doc.text",
-      separateBackground: false,
-      onPress: deliveries.open,
-    });
-  }
 
   return (
-    <>
-      <AppBar
-        title={props.title}
-        subtitle={props.subtitle}
-        onBackToList={goBack}
-        onCompose={props.draft ? undefined : startNewTask}
-        backInSplitView={
-          props.onReturnToThread
-            ? {
-                accessibilityLabel: "Return to chat",
-                icon: "chevron.left",
-                onPress: props.onReturnToThread,
-              }
-            : undefined
-        }
-        actions={actions}
-        menus={menus}
-        trailing={
-          props.fileInspectorSupported && props.hasThreadCwd ? (
-            <ScreenHeaderButton
-              accessibilityLabel={inspectorVisible ? "Hide inspector" : "Show inspector"}
-              icon="sidebar.right"
-              selected={inspectorVisible}
-              onPress={props.onToggleInspector}
-            />
-          ) : null
-        }
-        hideBottomBorder
-        compact={composerKeyboardActive}
-      />
-      {deliveries.sheet}
-    </>
+    <AppBar
+      title={props.title}
+      subtitle={props.subtitle}
+      onBackToList={goBack}
+      onCompose={props.draft ? undefined : startNewTask}
+      backInSplitView={
+        props.onReturnToThread
+          ? {
+              accessibilityLabel: "Return to chat",
+              icon: "chevron.left",
+              onPress: props.onReturnToThread,
+            }
+          : undefined
+      }
+      actions={actions}
+      menus={menus}
+      trailing={
+        props.fileInspectorSupported && props.hasThreadCwd ? (
+          <ScreenHeaderButton
+            accessibilityLabel={inspectorVisible ? "Hide inspector" : "Show inspector"}
+            icon="sidebar.right"
+            selected={inspectorVisible}
+            onPress={props.onToggleInspector}
+          />
+        ) : null
+      }
+      hideBottomBorder
+      compact={composerKeyboardActive}
+    />
   );
 }

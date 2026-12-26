@@ -50,7 +50,6 @@ export * from "./editor.ts";
 export * from "./project.ts";
 export * from "./knowledge.ts";
 export * from "./fileMetadata.ts";
-export * from "./taskDelivery.ts";
 export * from "./agentRoles.ts";
 export * from "./taskGraph.ts";
 export * from "./productClaimsReview.ts";

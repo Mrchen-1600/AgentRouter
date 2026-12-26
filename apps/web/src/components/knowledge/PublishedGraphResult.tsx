@@ -1,15 +1,18 @@
 import { lazy, Suspense, useState } from "react";
+import { scopeProjectRef, scopeThreadRef } from "@agentrouter/client-runtime/environment";
 import {
   AuthFilesystemReadScope,
   type EnvironmentId,
   type GraphAddress,
   type GraphAttempt,
+  type ScopedThreadRef,
 } from "@agentrouter/contracts";
 import {
   GRAPH_RESULT_FILE_REFERENCE_KIND,
   renderGraphResultReferences,
   type GraphResultFileTarget,
 } from "@agentrouter/shared/graphResultReferences";
+import { useProject, useThreadShell } from "../../state/entities";
 import { knowledgeReadQuery } from "../../state/knowledge";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
@@ -22,16 +25,27 @@ export function PublishedGraphResult({
   n,
   address,
   environmentId,
+  cwd,
+  threadRef,
 }: {
   n: GraphAttempt;
   address: GraphAddress;
   environmentId: EnvironmentId;
+  cwd?: string | undefined;
+  threadRef?: ScopedThreadRef | undefined;
 }) {
   const q = useEnvironmentQuery(
     n.handoff ? knowledgeReadQuery({ environmentId, input: n.handoff }) : null,
   );
   const [target, setTarget] = useState<GraphResultFileTarget | null>(null);
   const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
+  const resolvedThreadRef = threadRef ?? scopeThreadRef(environmentId, address.threadId);
+  const threadShell = useThreadShell(resolvedThreadRef);
+  const project = useProject(scopeProjectRef(environmentId, address.projectId));
+  const resolvedCwd = cwd ?? threadShell?.worktreePath ?? project?.workspaceRoot;
+  const pinnedEnabled = Boolean(n.sha && canReadFiles);
+  const workspaceLinksEnabled = Boolean(resolvedCwd && canReadFiles);
+
   const file = useEnvironmentQuery(
     target && n.handoff && n.sha && canReadFiles
       ? graphs.readResultFile({
@@ -49,7 +63,10 @@ export function PublishedGraphResult({
   );
   if (!n.handoff) return null;
   const report = q.data
-    ? renderGraphResultReferences(q.data.content, !!n.sha && canReadFiles)
+    ? renderGraphResultReferences(q.data.content, {
+        pinned: pinnedEnabled,
+        workspaceLinks: workspaceLinksEnabled,
+      })
     : null;
   return report ? (
     <>
@@ -57,7 +74,9 @@ export function PublishedGraphResult({
         <Suspense fallback={<p role="status">正在显示成果…</p>}>
           <ChatMarkdown
             text={report.markdown}
-            cwd={undefined}
+            cwd={resolvedCwd}
+            environmentId={environmentId}
+            threadRef={resolvedThreadRef}
             parseRawHtml={false}
             renderContextReference={({ kind, contextId, label }) => {
               const reference =
@@ -78,7 +97,7 @@ export function PublishedGraphResult({
           />
         </Suspense>
       </div>
-      {report.hasReferences && !n.sha && (
+      {report.hasReferences && !pinnedEnabled && !workspaceLinksEnabled && (
         <p className="text-xs text-muted-foreground">该节点未固定代码版本。</p>
       )}
       <Dialog open={target !== null} onOpenChange={(open) => !open && setTarget(null)}>

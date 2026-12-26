@@ -101,7 +101,6 @@ export const GraphPlan = Schema.Struct({
   nodes: Schema.Array(GraphNode).check(Schema.isMaxLength(32)),
   model: ModelSelection,
   mode: RuntimeMode,
-  autoSubmitDelivery: Schema.optionalKey(Schema.Boolean),
   maxTurnsPerNode: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(100))),
   maxWallClockMinutes: Schema.optionalKey(PositiveInt.check(Schema.isLessThanOrEqualTo(720))),
 });
@@ -173,7 +172,6 @@ export const GraphAttempt = Schema.Struct({
   nextRetryAt: Schema.optionalKey(Schema.String),
   fallbackUsed: Schema.optionalKey(Schema.Boolean),
   nudgeCount: Schema.optionalKey(NonNegativeInt),
-  deliveryId: Schema.optionalKey(Schema.String),
 });
 export type GraphAttempt = typeof GraphAttempt.Type;
 export const GraphRecord = Schema.Struct({

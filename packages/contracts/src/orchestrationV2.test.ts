@@ -491,11 +491,9 @@ describe("thread open stats", () => {
       runningCount: 1,
       needsHumanCount: 1,
     };
-    const taskDeliverySummary = { totalCount: 2, pendingCount: 0, acceptedCount: 2 };
     expect(decode(shell).taskGraphSummary).toBeUndefined();
-    expect(decode({ ...shell, taskGraphSummary, taskDeliverySummary })).toMatchObject({
+    expect(decode({ ...shell, taskGraphSummary })).toMatchObject({
       taskGraphSummary,
-      taskDeliverySummary,
     });
   });
 });

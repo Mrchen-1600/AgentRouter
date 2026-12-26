@@ -15,7 +15,6 @@ import {
 } from "./auth.ts";
 import { ORCHESTRATION_V2_WS_METHODS } from "./orchestrationV2.ts";
 import { WS_METHODS } from "./rpc.ts";
-import { TaskDeliverySubmitInput } from "./taskDelivery.ts";
 import { GraphChange } from "./taskGraph.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
@@ -71,12 +70,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.scheduledTasksRunNow]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeUpsert]: AuthOrchestrationOperateScope,
-  [WS_METHODS.taskDeliverySubmit]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskGraphChange]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskGraphApply]: AuthSourceControlWriteScope,
   [WS_METHODS.taskGraphGenerateDraft]: AuthOrchestrationOperateScope,
   [WS_METHODS.taskGraphClearDraft]: AuthOrchestrationOperateScope,
-  [WS_METHODS.taskDeliveryDecide]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeUploadFile]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeMountProjectFile]: AuthOrchestrationOperateScope,
   [WS_METHODS.knowledgeDelete]: AuthOrchestrationOperateScope,
@@ -98,7 +95,6 @@ export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 
 const decodePrepareThread = Schema.decodeUnknownSync(GitPreparePullRequestThreadInput);
 const decodeStackedAction = Schema.decodeUnknownSync(GitRunStackedActionInput);
-const decodeTaskDeliverySubmit = Schema.decodeUnknownSync(TaskDeliverySubmitInput);
 const decodeGraphChange = Schema.decodeUnknownSync(GraphChange);
 
 export function clientRpcRequiredScopes(
@@ -120,15 +116,6 @@ export function clientRpcRequiredScopes(
       (action.type === "start" && action.plan.nodes.some((n) => n.workspace !== "shared"))
     )
       return [AuthOrchestrationOperateScope, AuthSourceControlWriteScope];
-  }
-  if (method === WS_METHODS.taskDeliverySubmit && input !== undefined) {
-    const delivery = decodeTaskDeliverySubmit(input);
-    if (
-      delivery.source.kind === "file" ||
-      delivery.evidence?.some((entry) => entry.source.kind === "file")
-    ) {
-      return [AuthOrchestrationOperateScope, AuthFilesystemReadScope];
-    }
   }
   if (method === WS_METHODS.gitPreparePullRequestThread && input !== undefined) {
     const payload = decodePrepareThread(input);

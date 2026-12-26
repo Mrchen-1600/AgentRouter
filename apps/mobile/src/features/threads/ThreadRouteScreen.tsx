@@ -968,7 +968,6 @@ function ThreadRouteContent(
                 inspectorMode={inspectorMode}
                 onToggleInspector={handleToggleInspector}
                 onOpenFilesInspector={handleOpenFilesInspector}
-                deliveryThread={selectedThreadDetailRef}
                 onReturnToThread={props.onReturnToThread}
               />
             )

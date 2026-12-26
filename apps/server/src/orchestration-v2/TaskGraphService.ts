@@ -1,3 +1,5 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Task graph digest keys hash small inputs synchronously.
+import * as NodeCrypto from "node:crypto";
 import {
   CommandId,
   DEFAULT_GRAPH_RETRY_ON,
@@ -65,7 +67,6 @@ import { OrchestratorV2 } from "./Orchestrator.ts";
 import * as Launch from "./ThreadLaunchService.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import * as Threads from "./ThreadManagementService.ts";
-import { taskDeliveryDigest as hash } from "./taskDeliveryStorage.ts";
 import { makeGraphGit } from "./taskGraphGit.ts";
 import { extractCompletedTurnItemFilePaths } from "./turnItemFiles.ts";
 import { KnowledgeService } from "../knowledge/KnowledgeService.ts";
@@ -74,7 +75,6 @@ import * as OutboundNotificationService from "../notifications/OutboundNotificat
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { GUARDRAIL_TIMEOUT_REASON } from "./ExecutionGuardrails.ts";
-import { TaskDeliveryService } from "./TaskDeliveryService.ts";
 import type { McpThreadCaller } from "../mcp/McpInvocationContext.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import {
@@ -233,8 +233,9 @@ const isReady = (g: GraphRecord, n: GraphNode) =>
       attempt.nextRetryAt === undefined
     );
   });
+const hash = (value: string) => NodeCrypto.createHash("sha256").update(value).digest("hex");
+
 const POST_SUBMIT_SETTLE_DELAY = "20 seconds";
-const REVIEW_BLOCKED_DELIVERY_STAGE = "代码审查未通过，已拦截自动交付";
 const GRAPH_NEEDS_REPORT_NUDGE_INSTRUCTIONS =
   "本轮已结束但尚未调用 task_graph_report。如果任务已完成，请直接调用 task_graph_report（action=submit，填写 summary、body、evidence）提交成果；如需操作人补充信息，请调用 task_graph_report（action=ask，填写 body）。不要重复已经完成的工作。";
 const GRAPH_RESUME_INSTRUCTIONS =
@@ -259,7 +260,6 @@ const make = Effect.gen(function* () {
   const pathService = yield* Path.Path;
   const textGeneration = yield* Effect.serviceOption(TextGeneration);
   const scheduler = yield* Effect.serviceOption(Scheduler.Scheduler);
-  const taskDelivery = yield* Effect.serviceOption(TaskDeliveryService);
   const customAutomations = yield* Effect.serviceOption(
     CustomAutomationService.CustomAutomationService,
   );
@@ -1217,88 +1217,6 @@ const make = Effect.gen(function* () {
           );
       }
     }
-    if (phase === "completed" && g.plan.autoSubmitDelivery && Option.isSome(taskDelivery)) {
-      const blockingReview = g.attempts.find((candidate) => {
-        const candidateNode = g.plan.nodes.find((item) => item.id === candidate.id);
-        return (
-          candidateNode?.role === "review" &&
-          candidate.state === "completed" &&
-          (candidate.submission?.verdict === "changes_requested" ||
-            candidate.submission?.verdict === "blocked")
-        );
-      });
-      const prerequisites = new Set(g.plan.nodes.flatMap((node) => node.after));
-      if (blockingReview) {
-        for (const node of g.plan.nodes) {
-          if (prerequisites.has(node.id)) continue;
-          const attempt = g.attempts.find(
-            (candidate) =>
-              candidate.id === node.id &&
-              candidate.state === "completed" &&
-              candidate.submission &&
-              !candidate.deliveryId,
-          );
-          if (!attempt || attempt.stage === REVIEW_BLOCKED_DELIVERY_STAGE) continue;
-          g = yield* put(
-            setNode(g, {
-              ...attempt,
-              stage: REVIEW_BLOCKED_DELIVERY_STAGE,
-            }),
-          );
-        }
-      } else {
-        for (const node of g.plan.nodes) {
-          if (prerequisites.has(node.id)) continue;
-          const attempt = g.attempts.find(
-            (candidate) =>
-              candidate.id === node.id &&
-              candidate.state === "completed" &&
-              candidate.submission &&
-              !candidate.deliveryId,
-          );
-          if (!attempt) continue;
-          const submittedDelivery = yield* taskDelivery.value
-            .submit(
-              {
-                threadId: g.threadId,
-                commandId: CommandId.make(`graph:delivery:${keyed(g, attempt)}`),
-                title: `${node.title}`,
-                source: { kind: "task_graph", nodeId: node.id, attempt: attempt.attempt },
-              },
-              { kind: "user" },
-            )
-            .pipe(Effect.option);
-          if (Option.isSome(submittedDelivery)) {
-            g = yield* put(
-              setNode(g, {
-                ...attempt,
-                deliveryId: submittedDelivery.value.deliveryId,
-                stage: "已自动提交为版本交付",
-              }),
-            );
-          }
-        }
-      }
-    }
-    const token = `${g.generation}:${phase}`;
-    if (phase === "blocked" && g.notified !== token) {
-      yield* root(g);
-      const id = `${ref(g)}:notice:${token}`;
-      yield* threads
-        .sendToThread({
-          projectId: g.projectId,
-          threadId: g.threadId,
-          commandId: CommandId.make(id),
-          messageId: MessageId.make(id),
-          mode: "queue",
-          createdBy: "system",
-          creationSource: "server",
-          attachments: [],
-          text: `任务图需要处理：${g.plan.goal}\n${g.attempts.map((n) => `${n.id}：${n.state} ${n.child ?? ""} ${n.result?.slice(0, 800) ?? ""}`).join("\n")}`,
-        })
-        .pipe(Effect.mapError((e) => fail(e.message)));
-      g = yield* put({ ...g, notified: token });
-    }
     return g;
   });
   function advanceAgain(g: GraphRecord): Effect.Effect<GraphRecord, GraphError> {
@@ -1917,7 +1835,7 @@ const make = Effect.gen(function* () {
       const rows = yield* sql<{
         project_id: string;
         thread_id: string;
-      }>`SELECT project_id,thread_id FROM task_graphs WHERE phase='active' OR (phase='blocked' AND coalesce(json_extract(body,'$.notified'),'') != (json_extract(body,'$.generation') || ':' || phase))`;
+      }>`SELECT project_id,thread_id FROM task_graphs WHERE phase='active'`;
       for (const r of rows)
         yield* recover({
           projectId: yield* decodeProject(r.project_id),

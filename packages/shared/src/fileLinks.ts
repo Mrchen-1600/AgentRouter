@@ -5,9 +5,9 @@ import {
   stripSlashPrefixedWindowsDrive,
 } from "./path.ts";
 
-const POSITION_SUFFIX_CAPTURE_PATTERN = /:(\d+)(?::(\d+))?$/;
+const POSITION_SUFFIX_CAPTURE_PATTERN = /:(\d+)(?:(?::(\d+))|(?:-\d+))?$/;
 
-const POSITION_HASH_PATTERN = /^#L(\d+)(?:C(\d+))?$/i;
+const POSITION_HASH_PATTERN = /^#L(\d+)(?:C(\d+))?(?:-L\d+(?:C\d+)?)?$/i;
 
 /** Keeps paths percent-encoded to avoid double decoding; non-localhost authorities become UNC shares. */
 export function parseFileUrlHref(

@@ -497,7 +497,6 @@ export function threadHasUnfinishedWork(records: {
 
 function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
   switch (command.type) {
-    case "task-delivery.commit":
     case "thread.create":
     case "thread.archive":
     case "thread.unarchive":
@@ -13248,100 +13247,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       | undefined;
     let updateDelegatedCompletionOnlyRunId: RunId | undefined;
     switch (command.type) {
-      case "task-delivery.commit": {
-        const thread = yield* projectionStore
-          .getThread(command.threadId)
-          .pipe(mapDispatchError(command));
-        const { version, operation } = command;
-        const head = yield* projectionStore
-          .getTaskDeliveryHead(command.threadId, version.deliveryId)
-          .pipe(mapDispatchError(command));
-        const reject = (cause: string) =>
-          new OrchestratorCommandRejectedError({
-            commandId: command.commandId,
-            commandType: command.type,
-            cause,
-          });
-        if (thread.deletedAt !== null || version.threadId !== command.threadId) {
-          return yield* reject("The delivery thread is unavailable.");
-        }
-        if ((head?.id ?? null) !== command.expectedVersionId) {
-          return yield* reject("The current delivery version changed. Reload before retrying.");
-        }
-        const now = yield* DateTime.now;
-        let updated = version;
-        if (operation === "submit") {
-          if (version.submittedBy === "agent") {
-            const shell = yield* projectionStore
-              .getThreadShell(command.threadId)
-              .pipe(mapDispatchError(command));
-            if (
-              command.actorRunId === undefined ||
-              thread.archivedAt !== null ||
-              shell?.activeRunId !== command.actorRunId
-            ) {
-              return yield* reject(
-                "The agent run has ended. Submit the saved result from the thread.",
-              );
-            }
-          }
-          if (version.revision !== (head?.revision ?? 0) + 1) {
-            return yield* reject("The delivery revision changed. Reload before retrying.");
-          }
-        } else {
-          if (head === null || head.id !== version.id) {
-            return yield* reject("The delivery version is no longer current.");
-          }
-          if (operation === "invalidate") {
-            updated = { ...head, stale: true };
-          } else {
-            if (head.decision !== null || version.decision === null) {
-              return yield* reject("This version already has a decision.");
-            }
-            if (version.decision.result.kind === "accept" && head.stale) {
-              return yield* reject("The source changed. Submit a new version.");
-            }
-            updated = { ...head, decision: version.decision };
-          }
-        }
-        yield* emit(
-          events,
-          command,
-        )({
-          type: "task-delivery.updated",
-          threadId: command.threadId,
-          occurredAt: now,
-          payload: updated,
-        });
-        const decision = updated.decision?.result;
-        if (operation === "decide" && decision?.kind === "return") {
-          if (thread.archivedAt !== null || isProviderNativeSubagentThread(thread)) {
-            return yield* reject("Rework cannot be queued in this thread.");
-          }
-          const items =
-            decision.itemIds.length === 0 ? "" : `\nItems: ${decision.itemIds.join(", ")}`;
-          const graphOrigin =
-            updated.source.kind === "task_graph"
-              ? ` (TaskGraph node: ${updated.source.nodeId}, attempt #${updated.source.attempt})`
-              : "";
-          cancelUnsettledEffects = yield* dispatchMessage(
-            {
-              type: "message.dispatch",
-              commandId: command.commandId,
-              threadId: command.threadId,
-              messageId: MessageId.make(`task-delivery-return:${updated.id}`),
-              text: `Delivery returned: ${updated.title}${graphOrigin} ([v${updated.revision}](#task-delivery=${updated.id})). To submit a revision, use delivery ID ${updated.deliveryId}.${items}\n\n${decision.reason}`,
-              attachments: [],
-              dispatchMode: { type: "queue_after_active" },
-              createdBy: "user",
-              creationSource: "server",
-            },
-            events,
-            effects,
-          );
-        }
-        break;
-      }
       case "thread.create":
         yield* dispatchThreadCreate(command, events);
         break;

@@ -252,7 +252,6 @@ const make = Effect.gen(function* () {
       const afterSequence = yield* events.latestSequence();
       yield* events.stream({ afterSequence, eventType: "runtime-request.updated" }).pipe(
         Stream.merge(events.stream({ afterSequence, eventType: "run.updated" })),
-        Stream.merge(events.stream({ afterSequence, eventType: "task-delivery.updated" })),
         Stream.runForEach(({ event }) =>
           Effect.gen(function* () {
             if (event.type === "runtime-request.updated") {
@@ -270,19 +269,6 @@ const make = Effect.gen(function* () {
                   eventKind === "input.requested"
                     ? "Agent is waiting for operator input."
                     : "Agent is waiting for operator approval.",
-              });
-              return;
-            }
-            if (event.type === "task-delivery.updated") {
-              const delivery = event.payload;
-              if (delivery.decision !== null || delivery.stale) return;
-              const info = yield* threadLabel(event.threadId);
-              yield* notify({
-                event: "delivery.pending_review",
-                threadId: event.threadId,
-                ...(info.projectId ? { projectId: info.projectId } : {}),
-                title: delivery.title,
-                summary: `Deliverable v${delivery.revision} submitted and ready for review.`,
               });
               return;
             }

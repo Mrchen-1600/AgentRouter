@@ -39,7 +39,7 @@ import { useSavedRemoteConnections } from "../../state/use-remote-environment-re
 import { useThreadListV2 } from "./useThreadListV2";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
 import { requestThreadMessageJump } from "./threadMessageJump";
-import { MobileTaskAttention } from "./TaskDelivery";
+import { MobileTaskAttention } from "./ThreadAttention";
 import { useThreadListSearchMatches } from "./useThreadListSearchMatches";
 import { useHomeListOptions } from "../home/home-list-options";
 import { buildHomeListFilterMenuItems } from "../home/home-list-filter-menu";

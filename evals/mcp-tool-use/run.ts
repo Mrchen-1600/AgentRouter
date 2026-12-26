@@ -63,7 +63,6 @@ import {
   PullRequestsToolkit,
 } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
-import { TaskDeliveryToolkit } from "../../apps/server/src/mcp/toolkits/taskDelivery/tools.ts";
 import { TaskGraphToolkit } from "../../apps/server/src/mcp/toolkits/taskGraph.ts";
 import { KnowledgeToolkit } from "../../apps/server/src/mcp/toolkits/knowledge/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
@@ -434,7 +433,6 @@ export const normalizeToolInput = (name: string, input: unknown) => {
 const t3SourceTools: ReadonlyArray<Tool.Any> = [
   OrchestratorToolkit,
   ThreadToolkit,
-  TaskDeliveryToolkit,
   TaskGraphToolkit,
   KnowledgeToolkit,
   AttachmentToolkit,

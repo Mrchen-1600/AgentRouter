@@ -41,5 +41,3 @@ export function parseProductClaimsReview(contents: string) {
   }
   return report;
 }
-
-export const PRODUCT_CLAIMS_REVIEW_PROMPT = `Review product listing claims using BRIEF.md and SOURCES.md in this workspace. Use only the supplied records, and check SKU, revision, and applicability. Write review.json using the format in BRIEF.md. Quote the source verbatim and cite both sides of any unresolved conflict. Keep disputed details out of the proposed copy and ask the operator how to resolve each conflict. Submit review.json as the deliverable with template product_claims_review. Do not publish the listing.`;

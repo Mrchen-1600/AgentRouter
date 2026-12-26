@@ -85,7 +85,6 @@ import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
 import { ProductClaimsReview, readProductClaimsReview } from "./ProductClaimsReview";
-import { MarkTaskDelivery } from "../chat/TaskDelivery";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
@@ -1114,14 +1113,6 @@ export default function FilePreviewPanel({
               />
             </div>
           </ScrollArea>
-          {!draft && canReadFiles && !isHostFile && !isFolder && relativePath !== null ? (
-            <MarkTaskDelivery
-              key={relativePath}
-              thread={threadRef}
-              source={{ kind: "file", path: relativePath }}
-              compact
-            />
-          ) : null}
           {absolutePath &&
           (environmentId === primaryEnvironmentId || remoteOpenState.mode !== "local-exec") ? (
             <OpenInPicker

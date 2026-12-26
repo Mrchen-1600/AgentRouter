@@ -134,8 +134,11 @@ import { WorkspaceMutationIdContext } from "./chat/ChatMarkdownMedia";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { assistantCitationFromLocation } from "../lib/assistantCitationNavigation";
 import { MessageSquareIcon, WorkflowIcon } from "lucide-react";
-import { ThreadTaskDeliveries } from "./chat/TaskDelivery";
-import { TaskGraphProgress, TaskGraphStatusBar, TaskGraphWorkbench } from "./chat/TaskGraph";
+import {
+  TaskGraphConversationResults,
+  TaskGraphStatusBar,
+  TaskGraphWorkbench,
+} from "./chat/TaskGraph";
 import {
   graphAttentionSummary,
   graphFinalResults,
@@ -173,6 +176,8 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { FileMetadataThreadProvider } from "../hooks/FileMetadataThreadProvider";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
 import { PopoverCreateHandle } from "./ui/popover";
+import { Button } from "./ui/button";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import {
   selectActiveRightPanel,
   selectActiveRightPanelSurface,
@@ -3475,7 +3480,7 @@ export default function ChatView(props: ChatViewProps) {
                   <div
                     role="tablist"
                     aria-label="线程视图切换"
-                    className="inline-flex h-8 items-center gap-0.5 rounded-lg bg-secondary p-0.5 text-xs"
+                    className="inline-flex h-8 items-center gap-0.5 rounded-lg bg-secondary p-0.5 text-xs sm:h-7"
                   >
                     <button
                       type="button"
@@ -3483,7 +3488,7 @@ export default function ChatView(props: ChatViewProps) {
                       aria-selected={!taskGraphWorkbenchOpen}
                       onClick={closeTaskGraphWorkbench}
                       className={cn(
-                        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 transition-colors",
+                        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-2 transition-colors",
                         !taskGraphWorkbenchOpen
                           ? "bg-card font-semibold text-foreground shadow-2xs"
                           : "font-medium text-muted-foreground hover:text-foreground",
@@ -3498,7 +3503,7 @@ export default function ChatView(props: ChatViewProps) {
                       aria-selected={taskGraphWorkbenchOpen}
                       onClick={() => openTaskGraphWorkbench()}
                       className={cn(
-                        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 transition-colors",
+                        "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-2 transition-colors",
                         taskGraphWorkbenchOpen
                           ? "bg-card font-semibold text-foreground shadow-2xs"
                           : "font-medium text-muted-foreground hover:text-foreground",
@@ -3507,15 +3512,15 @@ export default function ChatView(props: ChatViewProps) {
                       <WorkflowIcon className="size-3.5" aria-hidden="true" />
                       <span>任务图</span>
                       {graphAttention && graphAttention.needsHumanCount > 0 ? (
-                        <span className="rounded-full bg-warning-surface px-2 py-0.5 text-2xs font-semibold tabular-nums text-warning-foreground">
+                        <span className="rounded-full bg-warning-surface px-1.5 text-3xs font-semibold leading-4 tabular-nums text-warning-foreground">
                           {graphAttention.needsHumanCount} 待裁决
                         </span>
                       ) : graphAttention && graph?.phase !== "draft" ? (
-                        <span className="rounded-full bg-foreground/[0.06] px-1.5 text-3xs tabular-nums text-muted-foreground">
+                        <span className="rounded-full bg-foreground/[0.06] px-1.5 text-3xs leading-4 tabular-nums text-muted-foreground">
                           {graphAttention.doneCount}/{graphAttention.totalCount}
                         </span>
                       ) : graph?.phase === "draft" ? (
-                        <span className="rounded-full bg-foreground/[0.06] px-1.5 text-3xs text-muted-foreground">
+                        <span className="rounded-full bg-foreground/[0.06] px-1.5 text-3xs leading-4 text-muted-foreground">
                           草稿
                         </span>
                       ) : null}
@@ -3604,28 +3609,21 @@ export default function ChatView(props: ChatViewProps) {
                   />
                   <div
                     {...conversationArea}
-                    className={cn(
-                      "relative flex min-h-0 flex-1 flex-col bg-background",
-                      "has-[>[data-task-graph-results]]:has-[>[data-timeline-empty]]:pb-(--composer-inset)",
-                      "[&:has(>[data-task-graph-results])>[data-timeline-empty]]:hidden",
-                    )}
+                    className="relative flex min-h-0 flex-1 flex-col bg-background"
                     style={{ "--composer-inset": `${composerTimelineInset}px` } as CSSProperties}
                   >
                     <WorkspaceMutationIdContext value={workspaceMutationId}>
-                      {graph && graphHasFinalResults && (
-                        <TaskGraphProgress
-                          key={displayedTimelineKey}
-                          record={graph}
-                          environmentId={activeThread.environmentId}
-                          defaultExpanded={timelineEmpty && timelineFooter === null && !isWorking}
-                          renderChild={renderGraphChild}
-                          onOpenGraph={openTaskGraphWorkbench}
-                        />
-                      )}
-                      {activeThreadRef && isServerThread ? (
-                        <ThreadTaskDeliveries thread={activeThreadRef} />
-                      ) : null}
                       <ThreadTimeline
+                        header={
+                          graph && graphHasFinalResults ? (
+                            <TaskGraphConversationResults
+                              key={displayedTimelineKey}
+                              record={graph}
+                              environmentId={activeThread.environmentId}
+                              onOpenGraph={openTaskGraphWorkbench}
+                            />
+                          ) : null
+                        }
                         pendingApprovals={pendingApprovals}
                         heldApprovalRequestIds={heldApprovalRequestIds}
                         respondingRequestIds={respondingRequestIds}
@@ -3853,19 +3851,29 @@ export default function ChatView(props: ChatViewProps) {
                                         !embedded &&
                                         serverConfig?.environment.capabilities.taskGraphs ===
                                           true ? (
-                                          <button
-                                            type="button"
-                                            data-task-graph-trigger=""
-                                            onClick={() => openTaskGraphWorkbench()}
-                                            className={cn(
-                                              "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                                              graph
-                                                ? "bg-primary/10 text-primary hover:bg-primary/15"
-                                                : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
-                                            )}
-                                          >
-                                            <span>任务图编排</span>
-                                          </button>
+                                          <Tooltip>
+                                            <TooltipTrigger
+                                              render={
+                                                <Button
+                                                  type="button"
+                                                  variant="ghost"
+                                                  size="icon-sm"
+                                                  data-task-graph-trigger=""
+                                                  onPointerDown={(event) => event.preventDefault()}
+                                                  onClick={() => openTaskGraphWorkbench()}
+                                                  aria-label={t("composer.taskGraphAction")}
+                                                />
+                                              }
+                                            >
+                                              <WorkflowIcon
+                                                className="translate-y-px"
+                                                aria-hidden="true"
+                                              />
+                                            </TooltipTrigger>
+                                            <TooltipPopup>
+                                              {t("composer.taskGraphAction")}
+                                            </TooltipPopup>
+                                          </Tooltip>
                                         ) : null
                                       }
                                       canOperateThread={canOperateThread}
@@ -4120,7 +4128,7 @@ export default function ChatView(props: ChatViewProps) {
                           </div>
                           <div
                             aria-hidden
-                            className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+                            className="h-[calc(env(safe-area-inset-bottom)+0.75rem)]"
                           />
                         </div>
                       </div>

@@ -1,5 +1,4 @@
 import { OrchestrationMessageContext } from "./composerContext.ts";
-import { TaskDeliveryVersion } from "./taskDelivery.ts";
 import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -1889,11 +1888,6 @@ const OrchestrationV2EventBase = Schema.Struct({
 export const OrchestrationV2DomainEvent = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2EventBase.fields,
-    type: Schema.Literal("task-delivery.updated"),
-    payload: TaskDeliveryVersion,
-  }),
-  Schema.Struct({
-    ...OrchestrationV2EventBase.fields,
     type: Schema.Literal("thread.created"),
     payload: OrchestrationV2AppThread,
   }),
@@ -2108,14 +2102,6 @@ export const OrchestrationV2ThreadTaskGraphSummary = Schema.Struct({
 export type OrchestrationV2ThreadTaskGraphSummary =
   typeof OrchestrationV2ThreadTaskGraphSummary.Type;
 
-export const OrchestrationV2ThreadTaskDeliverySummary = Schema.Struct({
-  totalCount: NonNegativeInt,
-  pendingCount: NonNegativeInt,
-  acceptedCount: NonNegativeInt,
-});
-export type OrchestrationV2ThreadTaskDeliverySummary =
-  typeof OrchestrationV2ThreadTaskDeliverySummary.Type;
-
 export const OrchestrationV2ThreadShell = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -2193,7 +2179,6 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
     ),
   ),
   taskGraphSummary: Schema.optional(Schema.NullOr(OrchestrationV2ThreadTaskGraphSummary)),
-  taskDeliverySummary: Schema.optional(Schema.NullOr(OrchestrationV2ThreadTaskDeliverySummary)),
   deletedAt: Schema.NullOr(Schema.DateTimeUtc),
 });
 export type OrchestrationV2ThreadShell = typeof OrchestrationV2ThreadShell.Type;
@@ -2806,11 +2791,6 @@ const OrchestrationV2JsonEventBaseFields = {
 } as const;
 
 export const OrchestrationV2DomainEventJson = Schema.Union([
-  Schema.Struct({
-    ...OrchestrationV2JsonEventBaseFields,
-    type: Schema.Literal("task-delivery.updated"),
-    payload: TaskDeliveryVersion,
-  }),
   Schema.Struct({
     ...OrchestrationV2JsonEventBaseFields,
     type: Schema.Literal("thread.created"),
@@ -3430,15 +3410,6 @@ export type OrchestrationV2Command = typeof OrchestrationV2Command.Type;
 
 // Excluded from dispatchCommand so only the server can send these.
 const OrchestrationV2InternalCommand = Schema.Union([
-  Schema.Struct({
-    type: Schema.Literal("task-delivery.commit"),
-    commandId: CommandId,
-    threadId: ThreadId,
-    version: TaskDeliveryVersion,
-    expectedVersionId: Schema.NullOr(Schema.String),
-    operation: Schema.Literals(["submit", "decide", "invalidate"]),
-    actorRunId: Schema.optionalKey(RunId),
-  }),
   /** Moves a thread to a project rooted at the folder it already works in, so its cwd never changes. */
   Schema.Struct({
     type: Schema.Literal("thread.project.adopt-folder"),

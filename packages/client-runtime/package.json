@@ -143,10 +143,6 @@
       "types": "./src/state/auth.ts",
       "default": "./src/state/auth.ts"
     },
-    "./state/task-delivery": {
-      "types": "./src/state/taskDelivery.ts",
-      "default": "./src/state/taskDelivery.ts"
-    },
     "./state/task-graphs": {
       "types": "./src/state/taskGraphs.ts",
       "default": "./src/state/taskGraphs.ts"

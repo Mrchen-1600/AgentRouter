@@ -270,11 +270,9 @@ export function MobileGraphConversation({
   emptyFeed: boolean;
   bottomInset: number;
 }) {
-  const [expandedOverride, setExpandedOverride] = useState<boolean | null>(null);
   const graph = useMobileTaskGraph(address).data;
   const results = graph ? graphFinalResults(graph) : [];
-  const expanded = results.length === 0 || (expandedOverride ?? emptyFeed);
-  const fillsFeed = emptyFeed && results.length > 0 && expanded;
+  const fillsFeed = emptyFeed && results.length > 0;
   return (
     <>
       {address && graph && graph.phase !== "draft" && (
@@ -283,9 +281,7 @@ export function MobileGraphConversation({
           record={graph}
           environmentId={address.environmentId}
           results={results}
-          expanded={expanded}
           expandedBottomInset={fillsFeed ? bottomInset : undefined}
-          onToggle={() => setExpandedOverride(!expanded)}
         />
       )}
       {!fillsFeed && children}
@@ -297,16 +293,12 @@ function MobileGraphProgress({
   record: g,
   environmentId,
   results,
-  expanded,
   expandedBottomInset,
-  onToggle,
 }: {
   record: GraphRecord;
   environmentId: EnvironmentId;
   results: ReturnType<typeof graphFinalResults>;
-  expanded: boolean;
   expandedBottomInset: number | undefined;
-  onToggle: () => void;
 }) {
   const [selected, setSelected] = useState("");
   return (
@@ -317,77 +309,60 @@ function MobileGraphProgress({
           : { flex: 1, marginBottom: expandedBottomInset }
       }
     >
-      {results.length > 0 && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={expanded ? "收起任务图成果" : "展开任务图成果"}
-          accessibilityState={{ expanded }}
-          onPress={onToggle}
-          className="mx-3 mt-2 min-h-10 flex-row items-center justify-between gap-2 rounded-lg border border-border px-3"
-        >
-          <Text className="font-agentrouter-medium text-foreground">任务图成果 · 已完成</Text>
-          <SymbolView
-            name={expanded ? "chevron.down" : "chevron.right"}
-            size={14}
-            tintColorClassName="accent-chevron"
-          />
-        </Pressable>
-      )}
-      {expanded && (
-        <ScrollView
-          style={expandedBottomInset === undefined ? { maxHeight: 220, flexGrow: 0 } : { flex: 1 }}
-          automaticallyAdjustKeyboardInsets={expandedBottomInset !== undefined}
-        >
-          <View className="gap-2 p-3">
-            <Text
-              accessibilityLiveRegion="polite"
-              className="font-agentrouter-medium text-foreground"
-            >
-              {g.plan.goal}
-              {g.phase === "completed" ? " · 已完成" : ""}
-            </Text>
-            {!g.completionRule && <Text>历史运行，未记录显式成果。</Text>}
-            {results.length > 0 && (
-              <View className="gap-2 rounded-lg border border-border p-3">
-                <Text
-                  accessibilityRole="header"
-                  className="font-agentrouter-medium text-foreground"
-                >
-                  任务图成果
-                </Text>
-                {results.map(({ node, attempt }) => (
-                  <View key={node.id} className="gap-1">
-                    <Text className="text-muted-foreground">{node.title}</Text>
-                    <MobilePublishedGraphResult
-                      address={g}
-                      n={attempt}
-                      environmentId={environmentId}
-                    />
-                  </View>
-                ))}
-              </View>
-            )}
-            {(g.viewedAttempt ? [g.viewedAttempt] : g.attempts).map((n) => (
-              <View key={n.id}>
-                <Action
-                  label={`${g.plan.nodes.find((v) => v.id === n.id)?.title} · ${graphAttemptLabel(n)}`}
-                  click={() => setSelected(selected === n.id ? "" : n.id)}
-                />
-                <Text className="text-foreground">{n.question?.text ?? n.result ?? n.stage}</Text>
-                {selected === n.id && (
-                  <MobileNodeDetail
+      <ScrollView
+        style={expandedBottomInset === undefined ? { maxHeight: 220, flexGrow: 0 } : { flex: 1 }}
+        automaticallyAdjustKeyboardInsets={expandedBottomInset !== undefined}
+      >
+        <View className="gap-2 p-3">
+          {results.length > 0 ? (
+            <View className="gap-3">
+              {results.map(({ node, attempt }) => (
+                <View key={node.id} className="gap-1">
+                  {results.length > 1 ? (
+                    <Text className="font-agentrouter-medium text-muted-foreground">
+                      {node.title}
+                    </Text>
+                  ) : null}
+                  <MobilePublishedGraphResult
+                    address={g}
+                    n={attempt}
                     environmentId={environmentId}
-                    record={g}
-                    n={n}
-                    history={!g.viewedAttempt}
-                    showResult={!results.some(({ attempt }) => attempt === n)}
                   />
-                )}
-              </View>
-            ))}
-          </View>
-        </ScrollView>
-      )}
+                </View>
+              ))}
+            </View>
+          ) : (
+            <>
+              <Text
+                accessibilityLiveRegion="polite"
+                className="font-agentrouter-medium text-foreground"
+              >
+                {g.plan.goal}
+                {g.phase === "completed" ? " · 已完成" : ""}
+              </Text>
+              {!g.completionRule && <Text>历史运行，未记录显式成果。</Text>}
+              {(g.viewedAttempt ? [g.viewedAttempt] : g.attempts).map((n) => (
+                <View key={n.id}>
+                  <Action
+                    label={`${g.plan.nodes.find((v) => v.id === n.id)?.title} · ${graphAttemptLabel(n)}`}
+                    click={() => setSelected(selected === n.id ? "" : n.id)}
+                  />
+                  <Text className="text-foreground">{n.question?.text ?? n.result ?? n.stage}</Text>
+                  {selected === n.id && (
+                    <MobileNodeDetail
+                      environmentId={environmentId}
+                      record={g}
+                      n={n}
+                      history={!g.viewedAttempt}
+                      showResult={!results.some(({ attempt }) => attempt === n)}
+                    />
+                  )}
+                </View>
+              ))}
+            </>
+          )}
+        </View>
+      </ScrollView>
     </View>
   );
 }

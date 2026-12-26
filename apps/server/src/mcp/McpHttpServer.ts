@@ -69,8 +69,6 @@ import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import * as KnowledgeHandlers from "./toolkits/knowledge/handlers.ts";
 import { KnowledgeToolkit } from "./toolkits/knowledge/tools.ts";
-import * as TaskDeliveryHandlers from "./toolkits/taskDelivery/handlers.ts";
-import { TaskDeliveryToolkit } from "./toolkits/taskDelivery/tools.ts";
 import * as TaskGraphTools from "./toolkits/taskGraph.ts";
 import { requestUrl } from "../requestUrl.ts";
 
@@ -1034,7 +1032,6 @@ export const layerTools = Layer.mergeAll(
   layerWorktreeToolkitRegistration,
   layerPullRequestsToolkit,
   layerKnowledgeToolkit,
-  toolkitRegistration(TaskDeliveryToolkit, TaskDeliveryHandlers.layer),
   toolkitRegistration(TaskGraphTools.TaskGraphToolkit, TaskGraphTools.layer),
   layerDeviceToolkit,
   layerHtmlToolkit,

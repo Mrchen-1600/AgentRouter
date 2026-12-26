@@ -256,18 +256,6 @@ import {
   KnowledgeUpsertInput,
 } from "./knowledge.ts";
 import {
-  TaskDeliveryDecideInput,
-  TaskDeliveryDetail,
-  TaskDeliveryError,
-  TaskDeliveryListInput,
-  TaskDeliveryReadInput,
-  TaskDeliveryScheduledRun,
-  TaskDeliveryScheduledRunsInput,
-  TaskDeliverySubmitInput,
-  TaskDeliverySummary,
-  TaskDeliveryVersion,
-} from "./taskDelivery.ts";
-import {
   GraphAddress,
   GraphChange,
   GraphRecord,
@@ -604,7 +592,6 @@ export const WS_METHODS = {
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
 
   knowledgeList: "knowledge.list",
-  taskDeliveryList: "taskDelivery.list",
   taskGraphWatch: "taskGraph.watch",
   taskGraphChange: "taskGraph.change",
   taskGraphApply: "taskGraph.apply",
@@ -612,11 +599,6 @@ export const WS_METHODS = {
   taskGraphReadResultFile: "taskGraph.readResultFile",
   taskGraphGenerateDraft: "taskGraph.generateDraft",
   taskGraphClearDraft: "taskGraph.clearDraft",
-  taskDeliverySubscribe: "taskDelivery.subscribe",
-  taskDeliveryScheduledRuns: "taskDelivery.scheduledRuns",
-  taskDeliveryRead: "taskDelivery.read",
-  taskDeliverySubmit: "taskDelivery.submit",
-  taskDeliveryDecide: "taskDelivery.decide",
   knowledgeRead: "knowledge.read",
   knowledgeUpsert: "knowledge.upsert",
   knowledgeUploadFile: "knowledge.uploadFile",
@@ -2072,39 +2054,6 @@ const WsSecretsAnswerRequestRpc = Rpc.make(WS_METHODS.secretsAnswerRequest, {
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
 });
 
-const taskDeliveryRpcError = Schema.Union([TaskDeliveryError, EnvironmentAuthorizationError]);
-const WsTaskDeliveryListRpc = Rpc.make(WS_METHODS.taskDeliveryList, {
-  payload: TaskDeliveryListInput,
-  success: Schema.Array(TaskDeliverySummary),
-  error: taskDeliveryRpcError,
-});
-const WsTaskDeliverySubscribeRpc = Rpc.make(WS_METHODS.taskDeliverySubscribe, {
-  payload: TaskDeliveryListInput,
-  success: Schema.Array(TaskDeliverySummary),
-  error: taskDeliveryRpcError,
-  stream: true,
-});
-const WsTaskDeliveryScheduledRunsRpc = Rpc.make(WS_METHODS.taskDeliveryScheduledRuns, {
-  payload: TaskDeliveryScheduledRunsInput,
-  success: Schema.Array(TaskDeliveryScheduledRun),
-  error: taskDeliveryRpcError,
-});
-const WsTaskDeliveryReadRpc = Rpc.make(WS_METHODS.taskDeliveryRead, {
-  payload: TaskDeliveryReadInput,
-  success: TaskDeliveryDetail,
-  error: taskDeliveryRpcError,
-});
-const WsTaskDeliverySubmitRpc = Rpc.make(WS_METHODS.taskDeliverySubmit, {
-  payload: TaskDeliverySubmitInput,
-  success: TaskDeliveryVersion,
-  error: taskDeliveryRpcError,
-});
-const WsTaskDeliveryDecideRpc = Rpc.make(WS_METHODS.taskDeliveryDecide, {
-  payload: TaskDeliveryDecideInput,
-  success: TaskDeliveryVersion,
-  error: taskDeliveryRpcError,
-});
-
 const WsKnowledgeListRpc = Rpc.make(WS_METHODS.knowledgeList, {
   payload: KnowledgeListInput,
   success: KnowledgeListResult,
@@ -2449,7 +2398,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
   WsKnowledgeListRpc,
-  WsTaskDeliveryListRpc,
   Rpc.make(WS_METHODS.taskGraphWatch, {
     payload: GraphAddress,
     success: Schema.NullOr(GraphRecord),
@@ -2486,11 +2434,6 @@ export const WsRpcGroup = RpcGroup.make(
     success: Schema.Void,
     error: Schema.Union([GraphError, EnvironmentAuthorizationError]),
   }),
-  WsTaskDeliverySubscribeRpc,
-  WsTaskDeliveryScheduledRunsRpc,
-  WsTaskDeliveryReadRpc,
-  WsTaskDeliverySubmitRpc,
-  WsTaskDeliveryDecideRpc,
   WsKnowledgeReadRpc,
   WsKnowledgeUpsertRpc,
   WsKnowledgeUploadFileRpc,

@@ -748,9 +748,8 @@ it.effect(
         action: { type: "cancel", node: "B" },
       });
       if (stopping.attempts[2]?.state === "cancelling") yield* mark(b.child!);
-      const blocked = yield* until(
-        (g) => g.phase === "blocked" && g.notified === `${g.generation}:blocked`,
-      );
+      const blocked = yield* until((g) => g.phase === "blocked");
+      assert.isEmpty((yield* threads.getThreadProjection(addr.threadId)).messages);
       assert.equal(blocked.attempts[1]?.child, a.child);
       assert.equal(blocked.attempts[0]?.child, undefined);
       yield* setInputs("再次更新，不应改变重试正文");
@@ -792,10 +791,7 @@ it.effect(
       yield* submit(nextB.child!);
       yield* mark(nextB.child!);
       const denied = yield* until(
-        (g) =>
-          g.phase === "blocked" &&
-          g.attempts[0]?.state === "failed" &&
-          g.notified === `${g.generation}:blocked`,
+        (g) => g.phase === "blocked" && g.attempts[0]?.state === "failed",
       );
       assert.include(denied.attempts[0]!.result!, "read-only");
       yield* projectSettings.updateSettings({
@@ -962,12 +958,7 @@ it.effect(
       });
       const interruptedGraph = Option.getOrThrow(
         yield* graphs.watch(resumeAddr).pipe(
-          Stream.filter(
-            (g) =>
-              g?.attempts[0]?.state === "interrupted" &&
-              g.phase === "blocked" &&
-              g.notified === `${g.generation}:blocked`,
-          ),
+          Stream.filter((g) => g?.attempts[0]?.state === "interrupted" && g.phase === "blocked"),
           Stream.runHead,
         ),
       );
