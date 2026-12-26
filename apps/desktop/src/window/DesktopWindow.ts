@@ -49,7 +49,7 @@ class ContextMenuImageCopyError extends Schema.TaggedError<ContextMenuImageCopyE
   }
 }
 // Match --workspace-topbar-height in apps/web/src/index.css; native macOS buttons stay 14 points at any zoom.
-const MACOS_WORKSPACE_TOPBAR_HEIGHT = 52;
+const MACOS_WORKSPACE_TOPBAR_HEIGHT = 40;
 const MACOS_WINDOW_BUTTON_RADIUS = 7;
 
 function syncMacosWindowButtons(window: Electron.BrowserWindow): void {
