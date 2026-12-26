@@ -34,6 +34,7 @@ const calls = vi.hoisted(() => ({
   settingsTag: Symbol("settings"),
   generateTag: Symbol("generateDraft"),
   clearTag: Symbol("clearDraft"),
+  costSummaryTag: Symbol("costSummary"),
 }));
 vi.mock(import("../../state/use-atom-command"), () => ({
   useAtomCommand: ((command: { tag?: symbol }) =>
@@ -49,7 +50,10 @@ vi.mock(import("../../state/query"), async (original) => ({
   ...(await original()),
   useEnvironmentQuery: ((atom: unknown) => ({
     isSuccess: true,
-    data: calls.result(atom) ?? calls.record(),
+    data:
+      atom === null || atom === calls.costSummaryTag
+        ? null
+        : (calls.result(atom) ?? calls.record()),
     error: null,
   })) as never,
 }));
@@ -87,6 +91,7 @@ vi.mock(import("@agentrouter/client-runtime/state/task-graphs"), async (original
           permissionAtom: () => allow,
         },
         clearDraft: { ...result.clearDraft, tag: calls.clearTag, permissionAtom: () => allow },
+        costSummary: (() => calls.costSummaryTag) as never,
       };
     }) as typeof actual.createTaskGraphAtoms,
   };
