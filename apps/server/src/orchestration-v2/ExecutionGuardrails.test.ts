@@ -18,8 +18,10 @@ import * as TestClock from "effect/testing/TestClock";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
+import * as OutboundNotificationService from "../notifications/OutboundNotificationService.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as RunCostLedgerService from "../usage/RunCostLedgerService.ts";
 import {
   ExecutionGuardrailExceededError,
   ExecutionGuardrails,
@@ -34,6 +36,8 @@ const projectId = ProjectId.make("project-guardrails");
 function makeHarness(input: {
   readonly guardrails: ExecutionGuardrailsSettings;
   readonly shells?: ReadonlyMap<ThreadId, OrchestrationV2ThreadShell>;
+  readonly costLedger?: Partial<RunCostLedgerService.RunCostLedgerService["Service"]>;
+  readonly onNotify?: (payload: OutboundNotificationService.OutboundNotificationPayload) => void;
   readonly onInterrupt?: (args: {
     readonly threadId: ThreadId;
     readonly runId: RunId;
@@ -69,8 +73,32 @@ function makeHarness(input: {
       }),
   } as unknown as ThreadManagement.ThreadManagementService["Service"]);
 
+  const optionalLayers = [
+    ...(input.costLedger
+      ? [
+          Layer.succeed(
+            RunCostLedgerService.RunCostLedgerService,
+            input.costLedger as unknown as RunCostLedgerService.RunCostLedgerService["Service"],
+          ),
+        ]
+      : []),
+    ...(input.onNotify
+      ? [
+          Layer.succeed(OutboundNotificationService.OutboundNotificationService, {
+            notify: (payload: OutboundNotificationService.OutboundNotificationPayload) =>
+              Effect.sync(() => {
+                input.onNotify?.(payload);
+                return true;
+              }),
+          } as unknown as OutboundNotificationService.OutboundNotificationService["Service"]),
+        ]
+      : []),
+  ];
+
   return executionGuardrailsLayer.pipe(
-    Layer.provide(Layer.mergeAll(settingsLayer, projectionLayer, threadMgmtLayer)),
+    Layer.provide(
+      Layer.mergeAll(settingsLayer, projectionLayer, threadMgmtLayer, ...optionalLayers),
+    ),
     Layer.provideMerge(Sqlite.layerMemory),
   );
 }
@@ -107,6 +135,7 @@ it.effect("enforces maxSubagentDepth and maxActiveSubagentsPerRoot on delegation
     ]);
     const layer = makeHarness({
       guardrails: {
+        ...DEFAULT_SERVER_SETTINGS.executionGuardrails,
         maxTurnsPerThread: null,
         maxRunWallClockMinutes: null,
         maxSubagentDepth: 2,
@@ -153,6 +182,7 @@ it.effect("enforces maxTurnsPerThread and interrupts runs exceeding maxRunWallCl
     const interrupted: Array<{ threadId: ThreadId; runId: RunId; reason: string }> = [];
     const layer = makeHarness({
       guardrails: {
+        ...DEFAULT_SERVER_SETTINGS.executionGuardrails,
         maxTurnsPerThread: 2,
         maxRunWallClockMinutes: 5,
         maxSubagentDepth: 4,
@@ -213,6 +243,100 @@ it.effect("enforces maxTurnsPerThread and interrupts runs exceeding maxRunWallCl
         VALUES('run-gc', ${graphChild}, 1, 'codex', 'running', ${startIso}, ${encodeJson({ startedAt: startIso })})`;
       assert.equal(yield* guardrails.sweepWallClockTimeouts, 1);
       assert.isFalse(interrupted.some((entry) => entry.threadId === graphChild));
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("enforces cost and token budget soft warnings and hard gates on thread and graph", () =>
+  Effect.gen(function* () {
+    const threadId = ThreadId.make("budget-thread");
+    const notifications: OutboundNotificationService.OutboundNotificationPayload[] = [];
+    let currentCostUsd = 8.5;
+    let currentTotalTokens = 400_000;
+
+    const emptyTotals = {
+      uncachedInputTokens: 0,
+      cachedInputTokens: 0,
+      cacheCreationTokens: 0,
+      outputTokens: 0,
+      reasoningTokens: 0,
+    };
+
+    const layer = makeHarness({
+      guardrails: {
+        ...DEFAULT_SERVER_SETTINGS.executionGuardrails,
+        maxCostUsdPerThread: 10,
+        maxTotalTokensPerThread: 1_000_000,
+        budgetSoftAlertPercent: 80,
+      },
+      onNotify: (payload) => notifications.push(payload),
+      costLedger: {
+        getThreadSummary: () =>
+          Effect.succeed({
+            threadId,
+            rootThreadId: threadId,
+            byThread: [],
+            budget: null,
+            summary: {
+              totals: emptyTotals,
+              totalTokens: currentTotalTokens,
+              estimatedCostUsd: currentCostUsd,
+              costSource: "modelPriced",
+              coverage: "complete",
+              durationMs: 1_000,
+              runCount: 1,
+              unpricedRunCount: 0,
+              unavailableRunCount: 0,
+            },
+          }),
+        getGraphSummary: () =>
+          Effect.succeed({
+            projectId,
+            threadId,
+            byNode: [],
+            budget: null,
+            summary: {
+              totals: emptyTotals,
+              totalTokens: currentTotalTokens,
+              estimatedCostUsd: currentCostUsd,
+              costSource: "modelPriced",
+              coverage: "complete",
+              durationMs: 1_000,
+              runCount: 2,
+              unpricedRunCount: 0,
+              unavailableRunCount: 0,
+            },
+          }),
+      },
+    });
+
+    yield* Effect.gen(function* () {
+      const guardrails = yield* ExecutionGuardrails;
+
+      // At 85% of $10 -> allowed, emits one soft warning notification.
+      yield* guardrails.assertCanStartThreadRun({ threadId, projectId });
+      assert.equal(notifications.length, 1);
+      assert.equal(notifications[0]?.event, "budget.warning");
+
+      // Repeated check does not spam duplicate warning.
+      yield* guardrails.assertCanStartThreadRun({ threadId, projectId });
+      assert.equal(notifications.length, 1);
+
+      // Graph override limit of $8 -> blocked with max_cost_usd.
+      const graphFailure = yield* Effect.flip(
+        guardrails.assertCanAdvanceGraph({ projectId, threadId, maxCostUsd: 8 }),
+      );
+      assert.equal(graphFailure.kind, "max_cost_usd");
+      assert.equal(graphFailure.limit, 8);
+
+      // Exceeding token limit blocks subagent delegation too.
+      currentCostUsd = 2;
+      currentTotalTokens = 1_200_000;
+      const tokenFailure = yield* Effect.flip(
+        guardrails.assertCanDelegateSubagent({ parentThreadId: threadId, projectId }),
+      );
+      assert.equal(tokenFailure.kind, "max_total_tokens");
+      assert.equal(tokenFailure.limit, 1_000_000);
     }).pipe(Effect.provide(layer));
   }),
 );

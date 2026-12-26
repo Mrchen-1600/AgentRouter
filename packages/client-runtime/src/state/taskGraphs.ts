@@ -14,6 +14,7 @@ import {
   type AgentRoleProjectInputs,
   type ProjectAgentRole,
   type ProjectSettingsOverrides,
+  type RoutingStrategy,
 } from "@agentrouter/contracts";
 import { rolePromptDigest } from "@agentrouter/shared/rolePromptDigest";
 import type { Atom } from "effect/reactivity";
@@ -57,6 +58,12 @@ export function createTaskGraphAtoms<R, E>(runtime: Atom.AtomRuntime<R | Environ
     clearDraft: createEnvironmentRpcCommand(runtime, {
       label: "task-graph:clear-draft",
       tag: WS_METHODS.taskGraphClearDraft,
+    }),
+    costSummary: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "task-graph:cost-summary",
+      tag: WS_METHODS.costLedgerGetGraphSummary,
+      staleTimeMs: 5_000,
+      idleTtlMs: 30_000,
     }),
     playbooksList: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "task-graph:playbooks:list",
@@ -244,10 +251,20 @@ export const graphFailureKindLabel = {
   workspace_conflict: "工作区冲突",
   handoff_failed: "知识库交接失败",
   guardrail: "触发运行上限",
+  budget_exceeded: "超出预算上限",
   agent_failed: "Agent 执行失败",
   verification_failed: "验收检查未通过",
   approval_rejected: "人工审批已驳回",
 } as const;
+
+export const routingStrategyLabel: Readonly<Record<RoutingStrategy, string>> = {
+  explicit: "手动指定",
+  role_default: "角色默认",
+  tier_policy: "档位策略",
+  cross_family_review: "跨家族审查",
+  healthy_pool: "健康池择优",
+  fallback: "回退路由",
+};
 export function graphAttemptDurationMs(
   attempt: Pick<GraphAttempt, "startedAt" | "completedAt">,
   nowMs?: number,

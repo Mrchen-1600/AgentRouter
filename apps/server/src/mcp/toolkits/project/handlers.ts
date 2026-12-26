@@ -21,6 +21,7 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as ModelRoutingService from "../../../routing/ModelRoutingService.ts";
 import * as DateTime from "effect/DateTime";
 import { resolveNewThreadModelSelection } from "@agentrouter/shared/usageLimits";
 import { resolveProjectSettings } from "@agentrouter/shared/projectSettings";
@@ -183,23 +184,44 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 ),
               )
             : undefined;
-        const modelSelection =
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+        const routedModelSelection =
           input.modelSelection ??
           launchedModel ??
           caller?.modelSelection ??
           (projectDefaults
-            ? resolveNewThreadModelSelection({
-                defaultSelection: projectDefaults.defaultModelSelection,
-                fallbackSelection: projectDefaults.fallbackModelSelection,
-                providers: yield* ProviderRegistry.ProviderRegistry.pipe(
-                  Effect.flatMap((registry) => registry.getProviders),
+            ? yield* Effect.serviceOption(ModelRoutingService.ModelRoutingService).pipe(
+                Effect.flatMap((routing) =>
+                  Option.isSome(routing)
+                    ? routing.value
+                        .resolve({
+                          projectId,
+                          taskKind: "thread",
+                          roleId: input.delegatedRole ?? null,
+                          fallbackSelection: projectDefaults.defaultModelSelection,
+                        })
+                        .pipe(
+                          Effect.map((decision) => decision.selection),
+                          Effect.orElseSucceed(() => null),
+                        )
+                    : Effect.map(
+                        ProviderRegistry.ProviderRegistry.pipe(
+                          Effect.flatMap((registry) => registry.getProviders),
+                        ),
+                        (providers) =>
+                          resolveNewThreadModelSelection({
+                            defaultSelection: projectDefaults.defaultModelSelection,
+                            fallbackSelection: projectDefaults.fallbackModelSelection,
+                            providers,
+                            settings: projectDefaults,
+                            projectId,
+                            now: nowMs,
+                          }).selection,
+                      ),
                 ),
-                settings: projectDefaults,
-                projectId,
-                now: DateTime.toEpochMillis(yield* DateTime.now),
-              }).selection
-            : null) ??
-          undefined;
+              )
+            : null);
+        const modelSelection = routedModelSelection ?? undefined;
         if (modelSelection === undefined)
           return yield* new OrchestratorMcpFailure({
             code: "invalid_request",

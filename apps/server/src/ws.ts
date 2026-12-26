@@ -90,6 +90,8 @@ import {
   ThreadId,
   type TerminalMetadataStreamEvent,
   type PullRequestRef,
+  CostLedgerReadError,
+  RoutingResolutionError,
   WS_METHODS,
   WsRpcGroup,
 } from "@agentrouter/contracts";
@@ -230,6 +232,8 @@ import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
 import * as HostResources from "./resourceTelemetry/HostResources.ts";
 import * as UsageService from "./usage/UsageService.ts";
+import * as RunCostLedgerService from "./usage/RunCostLedgerService.ts";
+import * as ModelRoutingService from "./routing/ModelRoutingService.ts";
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
 import * as TriageService from "./triage/TriageService.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
@@ -1398,6 +1402,8 @@ export const layerWsRpc = (
               Effect.orElseSucceed(() => null),
             );
       const usage = yield* UsageService.UsageService;
+      const costLedger = yield* Effect.serviceOption(RunCostLedgerService.RunCostLedgerService);
+      const modelRouting = yield* Effect.serviceOption(ModelRoutingService.ModelRoutingService);
       const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
       const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
       const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
@@ -2654,6 +2660,39 @@ export const layerWsRpc = (
           resourceTelemetry.readHistory(input),
         [WS_METHODS.serverGetUsageSummary]: (input) => usage.readSummary(input),
         [WS_METHODS.serverRefreshUsageRates]: (_input) => usage.refreshRates,
+        [WS_METHODS.costLedgerGetThreadSummary]: (input) =>
+          Option.match(costLedger, {
+            onNone: () =>
+              Effect.fail(
+                new CostLedgerReadError({
+                  reason: "storage",
+                  detail: "Cost ledger service is unavailable.",
+                }),
+              ),
+            onSome: (service) => service.getThreadSummary(input),
+          }),
+        [WS_METHODS.costLedgerGetGraphSummary]: (input) =>
+          Option.match(costLedger, {
+            onNone: () =>
+              Effect.fail(
+                new CostLedgerReadError({
+                  reason: "storage",
+                  detail: "Cost ledger service is unavailable.",
+                }),
+              ),
+            onSome: (service) => service.getGraphSummary(input),
+          }),
+        [WS_METHODS.routingResolvePreview]: (input) =>
+          Option.match(modelRouting, {
+            onNone: () =>
+              Effect.fail(
+                new RoutingResolutionError({
+                  reason: "settings_unavailable",
+                  detail: "Model routing service is unavailable.",
+                }),
+              ),
+            onSome: (service) => service.preview(input),
+          }),
         [WS_METHODS.serverRetryResourceTelemetry]: (_input) => resourceTelemetry.retry,
         [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),
         [WS_METHODS.serverTestNotificationWebhook]: (input) =>

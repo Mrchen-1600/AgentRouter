@@ -119,6 +119,8 @@ const OUTBOUND_EVENT_MESSAGE_KEYS: Readonly<
   "run.completed": "notifications.webhook.event.run.completed",
   "task_graph.blocked": "notifications.webhook.event.task_graph.blocked",
   "task_graph.completed": "notifications.webhook.event.task_graph.completed",
+  "budget.warning": "notifications.webhook.event.budget.warning",
+  "budget.exceeded": "notifications.webhook.event.budget.exceeded",
 };
 
 export function OutboundNotificationWebhookSettings() {

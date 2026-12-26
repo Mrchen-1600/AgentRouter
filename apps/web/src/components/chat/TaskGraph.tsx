@@ -17,7 +17,9 @@ import {
   newGraphNode,
   roleTemplateConfigChanged,
   roleTemplateUpdate,
+  routingStrategyLabel,
 } from "@agentrouter/client-runtime/state/task-graphs";
+import { formatTokens, formatUsd } from "@agentrouter/shared/usageFormat";
 import { squashAtomCommandFailure } from "@agentrouter/client-runtime/state/runtime";
 import {
   CommandId,
@@ -42,6 +44,7 @@ import {
   type GraphAddress,
   type GraphChange,
   type GraphNode,
+  type GraphNodeCostSummary,
   type GraphNodeKind,
   type GraphNodeOnExhausted,
   type GraphNodePolicy,
@@ -896,6 +899,15 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
     setError("");
   };
   const attention = !draft ? graphAttentionSummary(record) : null;
+  const graphCostQuery = useEnvironmentQuery(
+    !draft && record
+      ? graphs.costSummary({
+          environmentId: p.environmentId,
+          input: { projectId: p.projectId, threadId: p.threadId },
+        })
+      : null,
+  );
+  const graphCost = graphCostQuery.data ?? null;
   const completed = !draft
     ? record.attempts.filter((node) => node.state === "completed").length
     : 0;
@@ -1256,7 +1268,30 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 {attention && attention.needsHumanCount > 0
                   ? ` · ${attention.needsHumanCount} 待裁决`
                   : ""}
+                {graphCost && graphCost.summary.runCount > 0
+                  ? ` · ${formatDurationCompact(graphCost.summary.durationMs) ?? "0s"}${
+                      graphCost.summary.totalTokens > 0
+                        ? ` · ${formatTokens(graphCost.summary.totalTokens)} tok`
+                        : ""
+                    }${
+                      graphCost.summary.costSource !== "unpriced"
+                        ? ` · ${graphCost.summary.costSource === "modelPriced" ? "估算 " : ""}${formatUsd(graphCost.summary.estimatedCostUsd)}`
+                        : ""
+                    }${graphCost.summary.coverage === "partial" ? "（部分统计）" : ""}`
+                  : ""}
               </span>
+              {graphCost?.budget && graphCost.budget.state !== "ok" && (
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-3xs font-medium",
+                    graphCost.budget.state === "exceeded"
+                      ? "bg-error-surface text-error-foreground"
+                      : "bg-warning-surface text-warning-foreground",
+                  )}
+                >
+                  {graphCost.budget.state === "exceeded" ? "超出预算" : "预算预警"}
+                </span>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {attention && attention.attentionNodes.length > 0 && (
@@ -1535,9 +1570,57 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                           }}
                         />
                       </Field>
+                      <Field label="整图估算费用上限（USD）">
+                        <Input
+                          size="sm"
+                          type="number"
+                          min={0.01}
+                          max={10000}
+                          step={0.5}
+                          placeholder="沿用项目默认"
+                          disabled={!operate || busy}
+                          value={plan.maxCostUsd ?? ""}
+                          onChange={(event) => {
+                            const raw = event.target.value.trim();
+                            const parsed = raw === "" ? undefined : Number.parseFloat(raw);
+                            const { maxCostUsd: _prev, ...rest } = plan;
+                            updatePlan(
+                              parsed !== undefined && Number.isFinite(parsed) && parsed > 0
+                                ? {
+                                    ...rest,
+                                    maxCostUsd: Math.min(10000, Math.round(parsed * 100) / 100),
+                                  }
+                                : rest,
+                            );
+                          }}
+                        />
+                      </Field>
+                      <Field label="整图总 Token 上限">
+                        <Input
+                          size="sm"
+                          type="number"
+                          min={1000}
+                          max={1000000000}
+                          step={10000}
+                          placeholder="沿用项目默认"
+                          disabled={!operate || busy}
+                          value={plan.maxTotalTokens ?? ""}
+                          onChange={(event) => {
+                            const raw = event.target.value.trim();
+                            const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                            const { maxTotalTokens: _prev, ...rest } = plan;
+                            updatePlan(
+                              parsed !== undefined && Number.isFinite(parsed) && parsed >= 1000
+                                ? { ...rest, maxTotalTokens: Math.min(1_000_000_000, parsed) }
+                                : rest,
+                            );
+                          }}
+                        />
+                      </Field>
                     </div>
                     <p className="text-2xs leading-relaxed text-muted-foreground">
-                      「整图最大返工轮次」兜底限制跨节点自动打回的总次数，防止死循环。
+                      「整图最大返工轮次」兜底限制打回死循环；「费用/Token 上限」包含全部重试与子
+                      Agent 消耗，超限后自动拦截后续调度。
                     </p>
                   </div>
                 </details>
@@ -1585,6 +1668,7 @@ function GraphForm(p: Props & TemplateProps & { record: GraphRecord | null }) {
                 record={record}
                 node={current}
                 attempt={attempt}
+                nodeCost={graphCost?.byNode.find((entry) => entry.nodeId === current.id)}
                 busy={busy}
                 operate={
                   operate &&
@@ -2632,6 +2716,7 @@ function RunNode(
     record: GraphRecord;
     node: GraphNode;
     attempt: GraphRecord["attempts"][number];
+    nodeCost?: GraphNodeCostSummary | undefined;
     busy: boolean;
     operate: boolean;
     write: boolean;
@@ -2766,6 +2851,26 @@ function RunNode(
                     "模型",
                     `${modelName(attempt.model, p.providers)}${attempt.fallbackUsed ? "（备用）" : ""}`,
                   ],
+                  ...(attempt.routingDecision
+                    ? [
+                        [
+                          "路由策略",
+                          `${routingStrategyLabel[attempt.routingDecision.strategy]} · ${attempt.routingDecision.reason}`,
+                        ],
+                      ]
+                    : []),
+                  ...(p.nodeCost && p.nodeCost.summary.runCount > 0
+                    ? [
+                        [
+                          "累计消耗",
+                          `${formatTokens(p.nodeCost.summary.totalTokens)} tok${
+                            p.nodeCost.summary.costSource !== "unpriced"
+                              ? ` · ${p.nodeCost.summary.costSource === "modelPriced" ? "估算 " : ""}${formatUsd(p.nodeCost.summary.estimatedCostUsd)}`
+                              : ""
+                          }${p.nodeCost.summary.coverage === "partial" ? "（部分统计）" : ""}`,
+                        ],
+                      ]
+                    : []),
                   ["工作区", WORKSPACES[node.workspace]],
                   ["运行模式", modeLabel(attempt.mode)],
                   ...(attempt.verifyRound ? [["节点内返工", `第 ${attempt.verifyRound} 轮`]] : []),

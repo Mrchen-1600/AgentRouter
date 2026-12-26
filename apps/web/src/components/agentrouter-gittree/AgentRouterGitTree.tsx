@@ -1,11 +1,13 @@
-import type { ScopedThreadRef, ServerProvider } from "@agentrouter/contracts";
+import type { CostLedgerSummary, ScopedThreadRef, ServerProvider } from "@agentrouter/contracts";
 import { fileBasename } from "@agentrouter/shared/path";
+import { formatTokens, formatUsd } from "@agentrouter/shared/usageFormat";
 import {
   ArrowRightIcon,
   BotIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   Clock3Icon,
+  CoinsIcon,
   CpuIcon,
   FileCode2Icon,
   LayersIcon,
@@ -29,14 +31,17 @@ import {
   resolveModelDisplay,
 } from "./projection";
 import type { GitTreeSource, ProcessEvent, ProcessLane } from "./process-types";
-import { useTaskGraphRecord } from "../../state/taskGraph";
+import { useTaskGraphRecord, graphs } from "../../state/taskGraph";
 import {
   graphAttemptDurationMs,
   graphFailureKindLabel,
   graphStateLabel,
+  routingStrategyLabel,
 } from "@agentrouter/client-runtime/state/task-graphs";
 import { useAtomValue } from "@effect/atom-react";
+import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { TraceDetailDrawer } from "./TraceDetailDrawer";
 import {
   resolveStatusDotClass,
@@ -142,6 +147,27 @@ export default function AgentRouterGitTree({
       ? { ...threadRef, projectId: shell.projectId }
       : null,
   );
+  const threadCostQuery = useEnvironmentQuery(
+    serverEnvironment.threadCostSummary({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId, includeSubagents: true },
+    }),
+  );
+  const graphCostQuery = useEnvironmentQuery(
+    graph
+      ? graphs.costSummary({
+          environmentId: threadRef.environmentId,
+          input: { projectId: graph.projectId, threadId: graph.threadId },
+        })
+      : null,
+  );
+  const activeCostSummary: CostLedgerSummary | null =
+    graphCostQuery.data && graphCostQuery.data.summary.runCount > 0
+      ? graphCostQuery.data.summary
+      : threadCostQuery.data && threadCostQuery.data.summary.runCount > 0
+        ? threadCostQuery.data.summary
+        : null;
+  const activeBudget = graphCostQuery.data?.budget ?? threadCostQuery.data?.budget ?? null;
   const connection = useThreadStatus(threadRef);
   const detail = useQuietThreadProjection(threadRef);
   const providersByEnvironment = useEnvironmentProviders();
@@ -334,6 +360,20 @@ export default function AgentRouterGitTree({
                             {t("gittree.taskGraphFallbackUsed")}
                           </span>
                         ) : null}
+                        {attemptRecord?.routingDecision &&
+                        attemptRecord.routingDecision.strategy !== "explicit" &&
+                        attemptRecord.routingDecision.strategy !== "fallback" ? (
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <span className="rounded bg-primary/10 px-1 py-0.25 text-3xs font-medium text-primary">
+                                  {routingStrategyLabel[attemptRecord.routingDecision.strategy]}
+                                </span>
+                              }
+                            />
+                            <TooltipPopup>{attemptRecord.routingDecision.reason}</TooltipPopup>
+                          </Tooltip>
+                        ) : null}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         {durationLabel ? (
@@ -412,6 +452,49 @@ export default function AgentRouterGitTree({
               <span className="inline-flex items-center gap-1 font-mono text-2xs tabular-nums">
                 <Clock3Icon className="size-3 opacity-70" aria-hidden="true" />
                 {totalDuration}
+              </span>
+            ) : null}
+            {activeCostSummary ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span className="inline-flex items-center gap-1 font-mono text-2xs tabular-nums">
+                      <CoinsIcon className="size-3 opacity-70" aria-hidden="true" />
+                      {activeCostSummary.totalTokens > 0
+                        ? `${formatTokens(activeCostSummary.totalTokens)} tok`
+                        : null}
+                      {activeCostSummary.costSource !== "unpriced"
+                        ? `${activeCostSummary.totalTokens > 0 ? " · " : ""}${
+                            activeCostSummary.costSource === "modelPriced"
+                              ? `${t("gittree.costEstimatedPrefix")} `
+                              : ""
+                          }${formatUsd(activeCostSummary.estimatedCostUsd)}`
+                        : null}
+                      {activeCostSummary.coverage === "partial"
+                        ? ` (${t("gittree.costPartialSuffix")})`
+                        : null}
+                    </span>
+                  }
+                />
+                <TooltipPopup>
+                  {activeCostSummary.coverage === "partial"
+                    ? t("gittree.costPartialSuffix")
+                    : `${formatTokens(activeCostSummary.totalTokens)} tokens`}
+                </TooltipPopup>
+              </Tooltip>
+            ) : null}
+            {activeBudget && activeBudget.state !== "ok" ? (
+              <span
+                className={cn(
+                  "inline-flex items-center rounded-full px-1.5 py-0.5 text-3xs font-medium",
+                  activeBudget.state === "exceeded"
+                    ? "bg-error-surface text-error-foreground"
+                    : "bg-warning-surface text-warning-foreground",
+                )}
+              >
+                {activeBudget.state === "exceeded"
+                  ? t("gittree.costBudgetExceeded")
+                  : t("gittree.costBudgetWarning")}
               </span>
             ) : null}
             {!hasMultipleLanes && (mainLane?.providerName || mainLane?.modelName) ? (

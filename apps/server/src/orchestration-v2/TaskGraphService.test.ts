@@ -36,6 +36,8 @@ import * as Launch from "./ThreadLaunchService.ts";
 import * as Threads from "./ThreadManagementService.ts";
 import { TaskGraphService, layer as taskGraphLayer } from "./TaskGraphService.ts";
 import * as VerificationService from "../verification/VerificationService.ts";
+import * as ModelRoutingService from "../routing/ModelRoutingService.ts";
+import * as ExecutionGuardrails from "./ExecutionGuardrails.ts";
 
 const encodeGraph = Schema.encodeSync(Schema.fromJsonString(GraphRecord));
 
@@ -1529,6 +1531,290 @@ it.effect(
         assert.equal(afterResumeVerify?.attempts[0]?.state, "running");
         assert.equal(afterResumeVerify?.attempts[0]?.verifyRound, 1);
         assert.include(sentMessages.at(-1)?.text ?? "", "AssertionError in auth.test.ts");
+      }).pipe(Effect.provide(testLayer));
+    }),
+);
+
+it.effect(
+  "routes review nodes cross-family and blocks pending nodes when graph budget is exceeded",
+  () =>
+    Effect.gen(function* () {
+      const launchedModels: Array<{ readonly instanceId: string; readonly model: string }> = [];
+      let budgetExceeded = false;
+
+      const claudeModel = {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        model: "claude-sonnet-4-5",
+      };
+      const codexModel = {
+        instanceId: ProviderInstanceId.make("codex"),
+        model: "gpt-5.4",
+      };
+
+      const mockThreads = Layer.succeed(Threads.ThreadManagementService, {
+        getThreadShell: () =>
+          Effect.succeed({
+            id: threadId,
+            projectId,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            worktreePath: null,
+            deletedAt: null,
+            archivedAt: null,
+            lineage: { rootThreadId: threadId },
+          }),
+        hasReceipt: () => Effect.succeed(false),
+        getThreadRecords: () => Effect.succeed({ runs: [], messages: [], turnItems: [] }),
+        isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+        interruptThread: () => Effect.void,
+      } as unknown as Threads.ThreadManagementService["Service"]);
+
+      const mockLaunch = Layer.succeed(Launch.ThreadLaunchService, {
+        launch: (args: {
+          readonly modelSelection: { readonly instanceId: string; readonly model: string };
+        }) =>
+          Effect.sync(() => {
+            launchedModels.push(args.modelSelection);
+            return {
+              thread: { id: ThreadId.make("graph-launched") },
+              run: { id: RunId.make("run-launched") },
+            };
+          }),
+      } as unknown as Launch.ThreadLaunchService["Service"]);
+
+      const mockProjects = Layer.succeed(Projects.ProjectService, {
+        getById: () => Effect.succeedSome({ id: projectId, workspaceRoot: "/tmp" }),
+      } as unknown as Projects.ProjectService["Service"]);
+
+      const mockSettings = Layer.succeed(Settings.ServerSettingsService, {
+        getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+      } as unknown as Settings.ServerSettingsService["Service"]);
+
+      const mockProviders = Layer.succeed(Providers.ProviderRegistry, {
+        getProviders: Effect.succeed([
+          {
+            instanceId: ProviderInstanceId.make("claudeAgent"),
+            driver: "claudeAgent",
+            enabled: true,
+            installed: true,
+            status: "ready",
+            availability: "available",
+            auth: { status: "authenticated" },
+            models: [
+              {
+                slug: "claude-sonnet-4-5",
+                name: "Claude Sonnet 4.5",
+                isCustom: false,
+                isDefault: true,
+                capabilities: null,
+              },
+            ],
+            slashCommands: [],
+            skills: [],
+            version: null,
+            checkedAt: "2026-12-26T00:00:00Z",
+          },
+          {
+            instanceId: ProviderInstanceId.make("codex"),
+            driver: "codex",
+            enabled: true,
+            installed: true,
+            status: "ready",
+            availability: "available",
+            auth: { status: "authenticated" },
+            models: [
+              {
+                slug: "gpt-5.4",
+                name: "GPT-5.4",
+                isCustom: false,
+                isDefault: true,
+                capabilities: null,
+              },
+            ],
+            slashCommands: [],
+            skills: [],
+            version: null,
+            checkedAt: "2026-12-26T00:00:00Z",
+          },
+        ]),
+      } as unknown as Providers.ProviderRegistry["Service"]);
+
+      const mockAdapters = Layer.succeed(ProviderAdapterRegistryV2, {
+        get: () =>
+          Effect.succeed({
+            getCapabilities: () => Effect.succeed({ tools: { supportsMcpTools: true } }),
+          }),
+      } as unknown as ProviderAdapterRegistryV2["Service"]);
+
+      const mockGuardrails = Layer.succeed(ExecutionGuardrails.ExecutionGuardrails, {
+        resolveForProject: () => Effect.succeed(DEFAULT_SERVER_SETTINGS.executionGuardrails),
+        assertCanDelegateSubagent: () => Effect.void,
+        assertCanStartThreadRun: () => Effect.void,
+        sweepWallClockTimeouts: Effect.succeed(0),
+        assertCanAdvanceGraph: () =>
+          budgetExceeded
+            ? Effect.fail(
+                new ExecutionGuardrails.ExecutionGuardrailExceededError({
+                  kind: "max_cost_usd",
+                  limit: 5,
+                  current: 5.25,
+                  threadId,
+                }),
+              )
+            : Effect.succeed({ state: "ok" as const, budget: null }),
+      });
+
+      const routingLayer = ModelRoutingService.layer.pipe(
+        Layer.provide(Layer.mergeAll(mockSettings, mockProviders, mockAdapters)),
+      );
+
+      const testLayer = taskGraphLayer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            mockThreads,
+            mockLaunch,
+            mockProjects,
+            mockSettings,
+            mockProviders,
+            Layer.succeed(Events.EventSinkV2, {} as never),
+            mockAdapters,
+            Layer.succeed(KnowledgeService, {} as never),
+            Layer.succeed(ProviderSessionManagerV2, {} as never),
+            Layer.succeed(ManagedProjectFolders, {
+              isScratchProject: () => Effect.succeed(false),
+            } as unknown as ManagedProjectFolders["Service"]),
+            Layer.succeed(OrchestratorV2, {} as never),
+            Layer.succeed(GitVcsDriver.GitVcsDriver, {} as never),
+            Layer.succeed(ServerConfig, { stateDir: "/tmp" } as never),
+            Layer.succeed(VerificationService.VerificationService, {
+              verify: () => Effect.succeed({ status: "passed", summary: "ok", issues: [] }),
+            }),
+            mockGuardrails,
+            routingLayer,
+          ),
+        ),
+        Layer.provideMerge(Sqlite.layerMemory),
+        Layer.provide(NodeServices.layer),
+        Layer.provide(Layer.merge(FileSystem.layerNoop({}), Path.layer)),
+      );
+
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const graphs = yield* TaskGraphService;
+
+        // 1. Upstream impl completed on Claude -> downstream review must auto-route cross-family to Codex.
+        const crossFamilyThread = ThreadId.make("thread-cross-family");
+        const crossFamilyRecord: GraphRecord = {
+          projectId,
+          threadId: crossFamilyThread,
+          revision: 1,
+          phase: "active",
+          completionRule: "explicit",
+          generation: 1,
+          plan: {
+            goal: "Cross-family review test",
+            model: claudeModel,
+            mode: "full-access",
+            nodes: [
+              {
+                id: "impl",
+                title: "Implement",
+                task: "Write code",
+                role: "implementation",
+                after: [],
+                workspace: "shared",
+              },
+              {
+                id: "rev",
+                title: "Review",
+                task: "Review code",
+                role: "review",
+                after: ["impl"],
+                workspace: "shared",
+              },
+            ],
+          },
+          attempts: [
+            {
+              id: "impl",
+              attempt: 1,
+              state: "completed",
+              rolePrompt: "Write code",
+              roleLabel: "开发",
+              model: claudeModel,
+              mode: "full-access",
+              child: ThreadId.make("child-impl-cf"),
+              dispatched: true,
+              handoff: { entryId: "ke_cf1" as never, historyId: "kh_cf1" as never },
+              submission: { key: "kcf1", summary: "Implemented", runId: RunId.make("r-cf-1") },
+            },
+            {
+              id: "rev",
+              attempt: 1,
+              state: "pending",
+              rolePrompt: "Review code",
+              roleLabel: "代码审查",
+              model: claudeModel,
+              mode: "full-access",
+            },
+          ],
+        };
+        yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${crossFamilyThread}, ${projectId}, 1, 'active', ${encodeGraph(crossFamilyRecord)})`;
+        yield* graphs.recover({ projectId, threadId: crossFamilyThread });
+        const afterCrossFamily = yield* graphs.load({ projectId, threadId: crossFamilyThread });
+        const reviewAttempt = afterCrossFamily?.attempts.find((a) => a.id === "rev");
+        assert.equal(reviewAttempt?.model.instanceId, codexModel.instanceId);
+        assert.equal(reviewAttempt?.routingDecision?.strategy, "cross_family_review");
+        assert.equal(reviewAttempt?.routingDecision?.constraintSatisfied, true);
+        assert.equal(launchedModels.at(-1)?.instanceId, codexModel.instanceId);
+
+        // 2. When graph budget is exceeded, pending node is blocked with failureKind="budget_exceeded" without launching.
+        budgetExceeded = true;
+        const launchCountBeforeBudget = launchedModels.length;
+        const budgetThread = ThreadId.make("thread-budget-stop");
+        const budgetRecord: GraphRecord = {
+          projectId,
+          threadId: budgetThread,
+          revision: 1,
+          phase: "active",
+          completionRule: "explicit",
+          generation: 1,
+          plan: {
+            goal: "Budget gate test",
+            model: claudeModel,
+            mode: "full-access",
+            maxCostUsd: 5,
+            nodes: [
+              {
+                id: "step1",
+                title: "Step 1",
+                task: "Do work",
+                role: "implementation",
+                after: [],
+                workspace: "shared",
+              },
+            ],
+          },
+          attempts: [
+            {
+              id: "step1",
+              attempt: 1,
+              state: "pending",
+              rolePrompt: "Do work",
+              roleLabel: "开发",
+              model: claudeModel,
+              mode: "full-access",
+            },
+          ],
+        };
+        yield* sql`INSERT INTO task_graphs(thread_id, project_id, revision, phase, body) VALUES(${budgetThread}, ${projectId}, 1, 'active', ${encodeGraph(budgetRecord)})`;
+        yield* graphs.recover({ projectId, threadId: budgetThread });
+        const afterBudget = yield* graphs.load({ projectId, threadId: budgetThread });
+        const blockedAttempt = afterBudget?.attempts.find((a) => a.id === "step1");
+        assert.equal(blockedAttempt?.state, "failed");
+        assert.equal(blockedAttempt?.failureKind, "budget_exceeded");
+        assert.equal(afterBudget?.phase, "blocked");
+        assert.equal(launchedModels.length, launchCountBeforeBudget);
       }).pipe(Effect.provide(testLayer));
     }),
 );

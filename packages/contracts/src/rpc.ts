@@ -406,6 +406,14 @@ import {
 } from "./providerUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
 import {
+  CostLedgerReadError,
+  GraphCostSummary,
+  GraphCostSummaryInput,
+  ThreadCostSummary,
+  ThreadCostSummaryInput,
+} from "./costLedger.ts";
+import { RoutingDecision, RoutingPreviewInput, RoutingResolutionError } from "./routing.ts";
+import {
   StorageCleanupReport,
   DatabaseReclaimError,
   DatabaseStorageStatus,
@@ -598,6 +606,9 @@ export const WS_METHODS = {
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
+  costLedgerGetThreadSummary: "costLedger.getThreadSummary",
+  costLedgerGetGraphSummary: "costLedger.getGraphSummary",
+  routingResolvePreview: "routing.resolvePreview",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   scheduledTasksUpsert: "scheduledTasks.upsert",
@@ -1077,6 +1088,24 @@ const WsServerRefreshUsageRatesRpc = Rpc.make(WS_METHODS.serverRefreshUsageRates
   payload: Schema.Struct({}),
   success: UsagePricing,
   error: EnvironmentAuthorizationError,
+});
+
+const WsCostLedgerGetThreadSummaryRpc = Rpc.make(WS_METHODS.costLedgerGetThreadSummary, {
+  payload: ThreadCostSummaryInput,
+  success: ThreadCostSummary,
+  error: Schema.Union([EnvironmentAuthorizationError, CostLedgerReadError]),
+});
+
+const WsCostLedgerGetGraphSummaryRpc = Rpc.make(WS_METHODS.costLedgerGetGraphSummary, {
+  payload: GraphCostSummaryInput,
+  success: GraphCostSummary,
+  error: Schema.Union([EnvironmentAuthorizationError, CostLedgerReadError]),
+});
+
+const WsRoutingResolvePreviewRpc = Rpc.make(WS_METHODS.routingResolvePreview, {
+  payload: RoutingPreviewInput,
+  success: RoutingDecision,
+  error: Schema.Union([EnvironmentAuthorizationError, RoutingResolutionError]),
 });
 
 const WsServerSignalProcessRpc = Rpc.make(WS_METHODS.serverSignalProcess, {
@@ -2290,6 +2319,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
+  WsCostLedgerGetThreadSummaryRpc,
+  WsCostLedgerGetGraphSummaryRpc,
+  WsRoutingResolvePreviewRpc,
   WsServerSignalProcessRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
